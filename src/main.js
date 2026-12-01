@@ -35,6 +35,7 @@ document.querySelector('#app').innerHTML = `
       <button type="button" data-workspace="compress">${icon('layers')}<span>Compress</span></button>
       <button type="button" data-workspace="convert">${icon('arrow')}<span>Convert</span></button>
       <button type="button" class="active" data-workspace="vectorize">${icon('spark')}<span>Vectorize</span></button>
+      <button type="button" data-workspace="desynth">${icon('spark')}<span>DeSynth</span></button>
       <button type="button" data-workspace="video">${icon('video')}<span>Video</span></button>
     </nav>
     <div class="sidebar-divider"></div>
@@ -119,6 +120,16 @@ document.querySelector('#app').innerHTML = `
             <div id="image-format-controls"><label class="field-label" for="format">Image output format</label>
             <div class="format-control"><span class="format-icon">${icon('spark')}</span><select id="format"><option value="original">Keep original format</option><option value="webp">WebP</option><option value="jpg">JPEG</option><option value="png">PNG (lossless)</option><option value="avif">AVIF</option><option value="svg" selected>SVG — editable paths</option></select></div>
             <p id="format-hint" class="hint" hidden></p></div>
+            <section id="desynth-controls" class="settings-section" hidden>
+              <h3>DeSynth</h3>
+              <label id="desynth-toggle-row" class="toggle-row"><span><strong>Run DeSynth first</strong></span><input id="desynth-toggle" type="checkbox" role="switch"><span class="switch"></span></label>
+              <p id="desynth-description" class="hint">Research / authorized evaluation only. Reconstructs raster images; pixels and transparency may change. Watermark removal is not verified.</p>
+              <div id="desynth-setup" hidden>
+                <p id="desynth-status" class="hint" role="status">Connect a local installation.</p>
+                <button type="button" class="button secondary" id="desynth-connect">Connect DeSynth</button>
+                <p class="hint">Select a trusted desynth.py and its Python environment. Models and dependencies must be installed separately. Initial model downloads may be large. Processing runs at export.</p>
+              </div>
+            </section>
             <section id="video-controls" class="settings-section" hidden>
               <h3>Video compression</h3>
               <label class="field-label" for="video-preset">Compression</label>
@@ -226,6 +237,9 @@ const isFolderBatch = () => !!items.length && !!folderRoots.length && items.ever
 const mode = () => isFolderBatch() ? document.querySelector('[name="folder-mode"]:checked').value : 'files';
 const urls = new Set();
 let workspaceMode='compress',selectedId=null,previewTimer=null,previewVersion=0,previewWorker=null,previewOriginalUrl=null,previewResultUrl=null;
+let desynthReady=false, desynthConfiguring=false;
+const desynthActive=()=>workspaceMode==='desynth' || (['compress','convert'].includes(workspaceMode) && $('desynth-toggle').checked);
+const desynthEligible=item=>item.kind!=='video' && ['jpg','png','webp','avif'].includes(item.format);
 let videoEngineReady=false, videoEngineVersion='', videoEngineCodecs={}, currentVideoProgress=null;
 let previewZoom=1,previewX=0,previewY=0,previewPanMode=false,previewPointer=null;
 let editorActive=false,editorPending=false,editorSelection=null,editorSvg=null;
@@ -279,15 +293,15 @@ function limitPan(){
   previewY=Math.max(-maxY,Math.min(maxY,previewY));
 }
 const MIME={jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',avif:'image/avif'};
-const workspaceCopy={compress:['Compress','Compression'],convert:['Convert','Conversion'],vectorize:['Vectorize','Vectorization'],video:['Video','Video compression']};
-const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',video:'webp'};
+const workspaceCopy={compress:['Compress','Compression'],convert:['Convert','Conversion'],vectorize:['Vectorize','Vectorization'],video:['Video','Video compression'],desynth:['DeSynth','DeSynth settings']};
+const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',video:'webp',desynth:'png'};
 // The input formats are intentionally shared, including SVG. These lists only
 // restrict OUTPUT choices, so SVG -> PNG/JPEG/WebP/AVIF remains possible in Convert.
 const outputFormats={
   compress:['original','webp','jpg','png','avif'],
   video:['original','webp','jpg','png','avif'],
   convert:['webp','jpg','png','avif'],
-  vectorize:['svg']
+  vectorize:['svg'],desynth:['png']
 };
 const optionLabels=new Map([...$('format').options].map(option=>[option.value,option.textContent]));
 function syncOutputFormats(){
@@ -300,7 +314,7 @@ function syncOutputFormats(){
 }
 function selectedItem(){return items.find(item=>item.id===selectedId)||null;}
 function eligibleItems(){
-  return items.filter(item => workspaceMode==='video' ? item.kind==='video' :
+  return items.filter(item => workspaceMode==='desynth' ? desynthEligible(item) : workspaceMode==='video' ? item.kind==='video' :
     workspaceMode==='compress' ? true : item.kind!=='video');
 }
 const VIDEO_COMPAT={
@@ -323,11 +337,38 @@ function updateVideoChoices(){
     $('video-format').value=supported.includes('mp4')?'mp4':supported[0];
 }
 $('video-codec').onchange=updateVideoChoices;
+function updateDesynthControls(){
+  const standalone=workspaceMode==='desynth';
+  const visible=standalone || ['compress','convert'].includes(workspaceMode);
+  $('desynth-controls').hidden=!visible;
+  $('desynth-toggle-row').hidden=standalone;
+  $('desynth-setup').hidden=!desynthActive();
+  $('desynth-status').textContent=desynthReady?'Local installation connected for this session.':'No local installation connected.';
+  $('desynth-connect').textContent=desynthReady?'Change installation':'Connect DeSynth';
+  $('desynth-connect').disabled=running || scanning || desynthConfiguring || !api?.configureDesynth;
+  $('desynth-description').textContent=(standalone?'Outputs PNG only. ':'Applies to raster images; videos and SVG files are processed normally. ')+
+    'For research / authorized evaluation only. Pixels and transparency may change. Watermark removal is not verified.';
+}
+if(api?.getDesynthEngine)api.getDesynthEngine().then(state=>{desynthReady=!!state.configured;buttonState();}).catch(()=>{});
+$('desynth-connect').onclick=async()=>{
+  if(!api?.configureDesynth || running || desynthConfiguring)return;
+  desynthConfiguring=true;buttonState();
+  try{desynthReady=!!(await api.configureDesynth()).configured;notice('');}
+  catch(error){notice(error.message);}
+  finally{desynthConfiguring=false;buttonState();}
+};
+$('desynth-toggle').onchange=()=>{
+  if(desynthActive() && mode()==='replace'){
+    document.querySelector('[name="folder-mode"][value="images"]').checked=true;
+    syncOutputFormats();
+  }
+  buttonState();queuePreview();
+};
 function updateVideoControls(){
   const visible=workspaceMode==='video' ||
     (workspaceMode==='compress' && items.some(item=>item.kind==='video'));
   $('video-controls').hidden=!visible;
-  $('image-format-controls').hidden=workspaceMode==='video';
+  $('image-format-controls').hidden=workspaceMode==='video' || workspaceMode==='desynth';
 
 }
 async function refreshVideoEngine(){
@@ -993,6 +1034,16 @@ async function renderPreview(){
     releasePreviewUrls();
     previewOriginalUrl=URL.createObjectURL(new Blob([data],{type:MIME[item.format]||'application/octet-stream'}));
     $('original-img').src=previewOriginalUrl;$('original-img').hidden=false;
+    if(desynthActive() && desynthEligible(item)){
+      $('result-img').hidden=true;
+      $('preview-status').textContent='DeSynth runs during export';
+      $('stage-caption').textContent='Original · processed result saved on export';
+      $('metric-output').textContent='—';$('metric-savings').textContent='—';
+      return;
+    }
+    if(workspaceMode==='desynth'){
+      $('result-img').hidden=true;$('preview-status').textContent='Choose a still raster image';return;
+    }
     const target=$('format').value==='original'?item.format:$('format').value;
     const signature=vectorSignature();
     let tracingForEditor=target==='svg' &&
@@ -1088,11 +1139,11 @@ async function renderPreview(){
   }
 }
 function setWorkspace(next){
-  if(running||!workspaceCopy[next])return;
+  if(running||desynthConfiguring||!workspaceCopy[next])return;
   if(next!=='vectorize')closeVectorEditor();
   // Replacing in place must keep the original file format. Switching to a
   // conversion workspace uses images-only export instead of overwriting.
-  if(next!=='compress'&&mode()==='replace')
+  if((next!=='compress'||$('desynth-toggle').checked)&&mode()==='replace')
     document.querySelector('[name="folder-mode"][value="images"]').checked=true;
   workspaceMode=next;
   const [title,settingsTitle]=workspaceCopy[next];
@@ -1113,17 +1164,19 @@ const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)}
 function notice(message) { $('notice').textContent = message; }
 function buttonState() {
   const containsVideo=items.some(item=>item.kind==='video');
-  if(containsVideo && mode()==='replace')
+  if((containsVideo || desynthActive()) && mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
   const eligible=eligibleItems();
   $('compress').disabled = running || scanning || editorPending ||
-    (!replacing && !output) || !eligible.length;
+    (!replacing && !output) || !eligible.length || desynthConfiguring ||
+    (desynthActive() && eligible.some(desynthEligible) && !desynthReady);
   const amount=eligible.length+' file'+(eligible.length===1?'':'s');
   const label=replacing?'Replace original images':
     eligible.length && eligible.every(i=>i.status==='done')?'Export again':
     workspaceMode==='vectorize' && $('format').value==='svg'?'Export '+eligible.length+' SVG'+(eligible.length===1?'':'s'):
     workspaceMode==='convert'?'Convert '+amount:
+    workspaceMode==='desynth'?'Process '+amount:
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
   $('compress').innerHTML=icon('upload')+' '+label;
@@ -1138,7 +1191,7 @@ function buttonState() {
   $('add-folder').disabled = running || scanning;
   $('drop').disabled = running || scanning;
   $('add-sidebar').disabled=running||scanning;
-  document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running);
+  document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running||desynthConfiguring);
   $('folder-modes').disabled = running || scanning;
   $('settings').disabled = running;
   $('total').textContent = items.length ? `${items.filter(i=>i.kind!=='video').length} image(s) · ${items.filter(i=>i.kind==='video').length} video(s) · ${bytes(items.reduce((s, i) => s + i.size, 0))}` : 'No files added yet';
@@ -1147,7 +1200,8 @@ function buttonState() {
   $('drop').hidden=items.length>0;
   $('preview-stage').classList.toggle('is-empty',!items.length);
   $('quick-panel').hidden = !isFolderBatch();
-  document.querySelector('[name="folder-mode"][value="replace"]').disabled=containsVideo;
+  document.querySelector('[name="folder-mode"][value="replace"]').disabled=containsVideo||desynthActive();
+  updateDesynthControls();
   updateVideoControls();
   $('folder-count').textContent = `${folderRoots.length} folder${folderRoots.length === 1 ? '' : 's'}`;
   $('source-folders').textContent = folderRoots.map(root => root.name).join(' · ');
@@ -1157,6 +1211,8 @@ function buttonState() {
   $('format').disabled = actuallyReplacing;
   $('action-note').textContent = scanning ? 'Scanning…' :
     (!replacing && eligible.length && !output) ? 'Choose an output folder.' :
+    workspaceMode==='desynth' && !eligible.length ? 'Add still raster images to begin.' :
+    desynthActive() && eligible.some(desynthEligible) && !desynthReady ? 'Connect DeSynth first.' :
     workspaceMode==='video' && !eligible.length ? 'Add videos to begin.' :
     eligible.some(i=>i.kind==='video') && !videoEngineReady ? 'Video compression unavailable.' : '';
   $('action-note').hidden = !$('action-note').textContent;
@@ -1544,12 +1600,12 @@ $('format').onchange = () => {
   $('quality').disabled = lossless;
   document.querySelectorAll('[data-quality]').forEach(el => el.disabled = lossless);
   $('quality-value').innerHTML = format === 'svg' ? '<span>Vector</span>' : lossless ? '<span>Lossless</span>' : `${$('quality').value}<span>%</span>`;
-  $('trace-controls').hidden = workspaceMode==='video' || format !== 'svg' || svgPassthrough;
-  $('compression-controls').hidden=workspaceMode==='video' || lossless;
+  $('trace-controls').hidden = ['video','desynth'].includes(workspaceMode) || format !== 'svg' || svgPassthrough;
+  $('compression-controls').hidden=['video','desynth'].includes(workspaceMode) || lossless;
   $('limit-section').hidden = workspaceMode==='video' || format === 'svg';
-  $('advanced-settings').hidden = workspaceMode==='video' || svgPassthrough;
-  $('background-section').hidden = workspaceMode==='video' || opaque || svgPassthrough;
-  $('preview-after-label').textContent=format==='svg'?'VECTOR':'RESULT';
+  $('advanced-settings').hidden = ['video','desynth'].includes(workspaceMode) || svgPassthrough;
+  $('background-section').hidden = ['video','desynth'].includes(workspaceMode) || opaque || svgPassthrough;
+  $('preview-after-label').textContent=workspaceMode==='desynth'?'DESYNTH':format==='svg'?'VECTOR':'RESULT';
   $('preview-badge').textContent=format==='svg'?'SVG · transparent':format==='original'?'Original format':format.toUpperCase()+(format==='jpg'?' · opaque':' · transparency');
   $('remove-bg').disabled = opaque || svgPassthrough;
   if ($('remove-bg').disabled && $('remove-bg').checked) { $('remove-bg').checked = false; $('remove-bg').onchange(); }
@@ -1569,17 +1625,22 @@ async function encode(data, settings) {
   });
 }
 function updateItem(item, text, state) { item.status = state; item.el.querySelector('.status').textContent = text; item.el.querySelector('.status').className = `status ${state}`; }
-$('cancel').onclick = () => { stopped = true; api.stopPreparation(); api.stopVideo?.(); $('cancel').disabled = true; $('cancel').textContent = 'Stopping…'; };
+$('cancel').onclick = () => { stopped = true; api.stopPreparation(); api.stopVideo?.(); api.stopDesynth?.(); $('cancel').disabled = true; $('cancel').textContent = 'Stopping…'; };
 $('compress').onclick = async () => {
+  const standaloneDesynth=workspaceMode==='desynth', runDesynth=desynthActive();
   const maxSize = Number($('max-size').value);
-  if (workspaceMode!=='video' && $('resize').checked && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
-  const maxBytes = workspaceMode!=='video' && $('format').value !== 'svg' && $('limit-size').checked ? Math.floor(Number($('max-bytes').value) * Number($('size-unit').value)) : null;
+  if (!standaloneDesynth && workspaceMode!=='video' && $('resize').checked && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
+  const maxBytes = !standaloneDesynth && workspaceMode!=='video' && $('format').value !== 'svg' && $('limit-size').checked ? Math.floor(Number($('max-bytes').value) * Number($('size-unit').value)) : null;
   if (workspaceMode!=='video' && maxBytes !== null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) { notice('Set a file size between 1 KB and 512 MB.'); $('max-bytes').focus(); return; }
   const settings = { format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
-  if (workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
+  if (!standaloneDesynth && workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
   const outputMode = mode();
   const eligible=eligibleItems();
   if(!eligible.length){notice('Add files supported by this tool first.');return;}
+  if(runDesynth && eligible.some(desynthEligible) && (!desynthReady || !api?.processDesynth)){
+    notice('Connect a local DeSynth installation first.');return;
+  }
+  if(runDesynth && outputMode==='replace'){notice('DeSynth never replaces source files. Choose a separate output.');return;}
   if(eligible.some(item=>item.kind==='video')){
     const engine=await api.getVideoEngine();
     videoEngineReady=!!engine.available;videoEngineVersion=engine.version||'';
@@ -1594,7 +1655,7 @@ $('compress').onclick = async () => {
   closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
   $('compress').hidden = true; $('cancel').hidden = false; $('cancel').disabled = false; $('cancel').textContent = 'Stop'; $('progress-wrap').hidden = false;
   document.querySelectorAll('.remove').forEach(el => el.disabled = true);
-  const pending = folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done'); let completed = 0, failed = 0, original = 0, compressed = 0, batch = null, startupError = null;
+  const pending = runDesynth || folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done'); let completed = 0, failed = 0, original = 0, compressed = 0, batch = null, startupError = null;
   $('progress').value = 0;
   try {
     $('progress-text').textContent = outputMode === 'copy' ? 'Copying folder contents…' : 'Preparing output…'; $('progress-count').textContent = '';
@@ -1622,10 +1683,22 @@ $('compress').onclick = async () => {
         } else {
         const data = await api.readImage(item.id);
         const inputSize = data.byteLength;
-        const format = settings.format === 'original' ? item.format : settings.format;
+        const format = standaloneDesynth?'png':settings.format === 'original' ? item.format : settings.format;
         const cache=item.vectorEditor;
         let result;
-        if(cache && cache.signature===vectorSignature() && format==='svg'){
+        if(runDesynth && desynthEligible(item)){
+          // Do not silently flatten an animated raster to its first frame.
+          if(typeof ImageDecoder!=='undefined' && await ImageDecoder.isTypeSupported(MIME[item.format])){
+            const decoder=new ImageDecoder({data,type:MIME[item.format]});
+            try{await decoder.tracks.ready;if(decoder.tracks.selectedTrack?.animated)throw new Error('DeSynth supports still images only.');}
+            finally{decoder.close();}
+          }
+          if(stopped)throw new Error('Stopped.');
+          $('progress-text').textContent='Running DeSynth locally…';
+          const processed=await api.processDesynth({id:item.id,batchId:batch.id});
+          if(stopped)throw new Error('Stopped.');
+          result=standaloneDesynth?processed:await encode(processed.bytes,{...settings,format,sourceFormat:'png'});
+        }else if(cache && cache.signature===vectorSignature() && format==='svg'){
           const hash=await sourceSha256(data);
           if(hash!==cache.sourceHash)
             throw new Error('Source image changed since editing. Remove and add the image again.');
@@ -1633,6 +1706,7 @@ $('compress').onclick = async () => {
         }else{
           result=await encode(data, { ...settings, format, sourceFormat: item.format });
         }
+        if(stopped)throw new Error('Stopped.');
         const saved = await api.saveImage({ id: item.id, batchId: batch.id, format, bytes: result.bytes });
         item.outputSize = result.bytes.byteLength;
         const saving = Math.round((1 - item.outputSize / inputSize) * 100);
@@ -1644,7 +1718,7 @@ $('compress').onclick = async () => {
         }
       } catch (error) {
         currentVideoProgress=null;
-        if(stopped && item.kind==='video'){
+        if(stopped){
           updateItem(item,'Stopped · retry','ready');
           item.el.querySelector('.detail').textContent=bytes(item.size);
           break;

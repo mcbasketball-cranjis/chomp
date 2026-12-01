@@ -165,3 +165,8 @@ powershell.exe -NoProfile -File ".\Sign-Locally.ps1" -Installed
 ```
 
 The script reuses an existing Chomp/GatorSqoosh local signing key when available. No private key is distributed, trust is not installed, and security policy is not changed. Signing a setup executable does not sign the app inside it. Updates replace executables, so sign new copies again as needed. A self-signed file may still be blocked by SmartScreen or company policy.
+
+
+### Optional DeSynth research tool
+
+See [DeSynth external-engine setup](docs/DESYNTH.md) for the standalone tab and optional Compress/Convert pre-processing. Chomp does not bundle DeSynth or its models.
