@@ -5,6 +5,8 @@ const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
 const { createUpdateService } = require('./updater.cjs');
 const { supported, videoSupported, saveUnique } = require('./files.cjs');
+const { createDesynthService, RASTER } = require('./desynth.cjs');
+const desynth = createDesynthService();
 const { VIDEO_LIMIT, processVideo } = require('./video.cjs');
 const { bundledPaths, detectFFmpeg, transcodeFFmpeg, durationOf } = require('./ffmpeg.cjs');
 const { scanFolder, prepareBatch, saveFolderImage, verifyFile, fingerprint, formatFor, contained } = require('./folders.cjs');
@@ -174,6 +176,36 @@ app.whenReady().then(async () => {
     }
     finally { activeWrites--; }
   });
+  handle('get-desynth-engine', () => desynth.status());
+  handle('configure-desynth', async () => {
+    if (activeBatch || preparing || activeWrites) throw new Error('Finish the current batch first.');
+    const selected = await dialog.showOpenDialog(win, {
+      title: 'Select a trusted, authorized local DeSynth script', properties: ['openFile'],
+      filters: [{ name: 'Python script', extensions: ['py'] }]
+    });
+    if (selected.canceled) return desynth.status();
+    const interpreter = await dialog.showOpenDialog(win, {
+      title: 'Select the Python executable with DeSynth dependencies installed',
+      properties: ['openFile'], ...(process.platform === 'win32' ?
+        { filters: [{ name: 'Python executable', extensions: ['exe'] }] } : {})
+    });
+    if (interpreter.canceled) return desynth.status();
+    return desynth.configure(selected.filePaths[0], interpreter.filePaths[0]);
+  });
+  handle('process-desynth', async ({ id, batchId }) => {
+    const entry = inputs.get(id);
+    if (!activeBatch || activeBatch.id !== batchId || !activeBatch.ids.has(id) ||
+        !entry || entry.kind !== 'image' || !RASTER.has(entry.format) || activeBatch.mode === 'replace')
+      throw new Error('Invalid DeSynth batch. Original files cannot be replaced.');
+    activeWrites++;
+    try {
+      await verifyFile(entry, entry.readSnapshot || entry.snapshot);
+      const bytes = new Uint8Array(await fs.readFile(entry.path));
+      await verifyFile(entry, entry.readSnapshot || entry.snapshot);
+      return await desynth.processImage({ bytes, format: entry.format });
+    } finally { activeWrites--; }
+  });
+  handle('stop-desynth', () => desynth.cancel());
   handle('get-video-engine', async () => {
     const engine=await videoEngine();
     return engine ? { available:true,version:engine.version,codecs:engine.codecs,formats:engine.formats,
