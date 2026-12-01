@@ -30,7 +30,7 @@ function pngInfo(bytes) {
 
 // Run only a user-selected, locally installed copy. No shell, no arbitrary
 // renderer arguments, no bundled upstream source, weights or Python runtime.
-function createDesynthService({ timeoutMs = 60 * 60 * 1000 } = {}) {
+function createDesynthService({ timeoutMs = 60 * 60 * 1000, spawnProcess = spawn } = {}) {
   let installation = null, active = null;
   async function configure(script, python) {
     if (active) throw new Error('Finish the current DeSynth job first.');
@@ -68,7 +68,7 @@ function createDesynthService({ timeoutMs = 60 * 60 * 1000 } = {}) {
       if (job.cancelled) throw new Error('DeSynth stopped.');
       await new Promise((resolve, reject) => {
         let tail = '', timedOut = false;
-        const child = spawn(python, ['-u', resolvedScript, input], {
+        const child = spawnProcess(python, ['-u', resolvedScript, input], {
           cwd: root, shell: false, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']
         });
         job.child = child;

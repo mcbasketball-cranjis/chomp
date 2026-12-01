@@ -7,6 +7,7 @@ const { createUpdateService } = require('./updater.cjs');
 const { supported, videoSupported, saveUnique } = require('./files.cjs');
 const { createDesynthService, RASTER } = require('./desynth.cjs');
 const desynth = createDesynthService();
+let desynthPending = null;
 const { VIDEO_LIMIT, processVideo } = require('./video.cjs');
 const { bundledPaths, detectFFmpeg, transcodeFFmpeg, durationOf } = require('./ffmpeg.cjs');
 const { scanFolder, prepareBatch, saveFolderImage, verifyFile, fingerprint, formatFor, contained } = require('./folders.cjs');
@@ -197,15 +198,22 @@ app.whenReady().then(async () => {
     if (!activeBatch || activeBatch.id !== batchId || !activeBatch.ids.has(id) ||
         !entry || entry.kind !== 'image' || !RASTER.has(entry.format) || activeBatch.mode === 'replace')
       throw new Error('Invalid DeSynth batch. Original files cannot be replaced.');
+    if (desynthPending) throw new Error('Another DeSynth image is processing.');
+    const pending = { cancelled: false };
+    desynthPending = pending;
     activeWrites++;
     try {
       await verifyFile(entry, entry.readSnapshot || entry.snapshot);
       const bytes = new Uint8Array(await fs.readFile(entry.path));
       await verifyFile(entry, entry.readSnapshot || entry.snapshot);
+      if (pending.cancelled) throw new Error('DeSynth stopped.');
       return await desynth.processImage({ bytes, format: entry.format });
-    } finally { activeWrites--; }
+    } finally { activeWrites--; desynthPending = null; }
   });
-  handle('stop-desynth', () => desynth.cancel());
+  handle('stop-desynth', () => {
+    if (desynthPending) desynthPending.cancelled = true;
+    desynth.cancel();
+  });
   handle('get-video-engine', async () => {
     const engine=await videoEngine();
     return engine ? { available:true,version:engine.version,codecs:engine.codecs,formats:engine.formats,

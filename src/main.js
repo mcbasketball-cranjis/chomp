@@ -349,6 +349,7 @@ function updateDesynthControls(){
   $('desynth-description').textContent=(standalone?'Outputs PNG only. ':'Applies to raster images; videos and SVG files are processed normally. ')+
     'For research / authorized evaluation only. Pixels and transparency may change. Watermark removal is not verified.';
 }
+if(api?.getDesynthEngine)api.getDesynthEngine().then(state=>{desynthReady=!!state.configured;buttonState();}).catch(()=>{});
 $('desynth-connect').onclick=async()=>{
   if(!api?.configureDesynth || running || desynthConfiguring)return;
   desynthConfiguring=true;buttonState();
@@ -1138,7 +1139,7 @@ async function renderPreview(){
   }
 }
 function setWorkspace(next){
-  if(running||!workspaceCopy[next])return;
+  if(running||desynthConfiguring||!workspaceCopy[next])return;
   if(next!=='vectorize')closeVectorEditor();
   // Replacing in place must keep the original file format. Switching to a
   // conversion workspace uses images-only export instead of overwriting.
@@ -1190,7 +1191,7 @@ function buttonState() {
   $('add-folder').disabled = running || scanning;
   $('drop').disabled = running || scanning;
   $('add-sidebar').disabled=running||scanning;
-  document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running);
+  document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running||desynthConfiguring);
   $('folder-modes').disabled = running || scanning;
   $('settings').disabled = running;
   $('total').textContent = items.length ? `${items.filter(i=>i.kind!=='video').length} image(s) · ${items.filter(i=>i.kind==='video').length} video(s) · ${bytes(items.reduce((s, i) => s + i.size, 0))}` : 'No files added yet';
