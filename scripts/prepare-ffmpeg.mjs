@@ -20,13 +20,13 @@ const archives={
     sha256:'d63ad731cbf1eb71c2055130fedfbd7e49edd60a9815ab763e72ba802c1ac666'
   },
   'win32-x64':{
-    url:'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-15-12-40/ffmpeg-n9.0.2-57-gd838f9f9ae-win64-lgpl-9.0.zip',
-    sha256:'fef892bf0e80c9507c5db75e6cf00104bc622235c6280ea73db0814d684e5f0b'
+    url:'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip',
+    sha256:'6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7'
   }
 };
 async function download(item,target){
   const response=await fetch(item.url,{signal:AbortSignal.timeout(240000)});
-  if(!response.ok||!response.body)throw new Error('FFmpeg download failed: HTTP '+response.status);
+  if(!response.ok||!response.body)throw new Error('FFmpeg download failed: HTTP '+response.status+' ('+item.url+')');
   const hash=createHash('sha256');
   await pipeline(Readable.fromWeb(response.body),new Transform({
     transform(chunk,_encoding,callback){hash.update(chunk);callback(null,chunk);}
@@ -60,8 +60,11 @@ async function stage(target){
   const probe=path.join(output,'bin',target.startsWith('win32')?'ffprobe.exe':'ffprobe');
   try{
     await Promise.all([fs.access(file),fs.access(probe)]);
-    console.log('Bundled FFmpeg already staged for '+target);
-    return;
+    const provenance=await fs.readFile(path.join(output,'CHOMP-PROVENANCE.txt'),'utf8');
+    if(provenance.includes('Origin: '+item.url+'\n') && provenance.includes('SHA256: '+item.sha256+'\n')){
+      console.log('Bundled FFmpeg already staged for '+target);
+      return;
+    }
   }catch{}
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'chomp-ffmpeg-'));
   try{

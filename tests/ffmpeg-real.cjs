@@ -37,7 +37,7 @@ function cmd(tool,args,timeout=30000){
     ]){
       const progresses=[];
       const output=await processVideo({
-        executable,entry,directory,...options,verifySource:()=>verifyFile(entry),
+        entry,directory,...options,verifySource:()=>verifyFile(entry),
         encodeVideo:(source,target,settings,onProgress)=>
           transcodeFFmpeg({...engine,duration},source,target,settings,onProgress),
         onProgress:value=>progresses.push(value)

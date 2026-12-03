@@ -1,82 +1,14 @@
 'use strict';
-// Optional local integration. Chomp never downloads, embeds or runs a shell.
+// Safe local video publication shared by the bundled FFmpeg engine.
 const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
 const { safeStem } = require('./files.cjs');
 
 const videoSupported = /\.(mp4|m4v|mov|mkv|webm|avi|mpg|mpeg|m2v|ts|mts|m2ts|3gp|3g2|ogv|flv|wmv|asf|vob|mxf|gif)$/i;
-const PRESETS = Object.freeze({
-  small: 'Very Fast 720p30',
-  balanced: 'Fast 1080p30',
-  quality: 'HQ 1080p30 Surround'
-});
-const FORMATS = Object.freeze({ mp4: 'av_mp4', mkv: 'av_mkv' });
+const { OUTPUT_FORMATS, QUALITY } = require('./ffmpeg.cjs');
 const VIDEO_LIMIT = 16 * 1024 * 1024 * 1024;
 
-function videoOptions(options) {
-  if (!options || !Object.hasOwn(PRESETS, options.preset) ||
-      !Object.hasOwn(FORMATS, options.format))
-    throw new Error('Invalid video compression settings.');
-  return { preset: PRESETS[options.preset], format: FORMATS[options.format],
-    extension: options.format };
-}
-function handBrakeArgs(input, output, options) {
-  const selected = videoOptions(options);
-  return ['--input', input, '--output', output, '--min-duration', '0',
-    '--preset', selected.preset, '--format', selected.format];
-}
-function progressFromText(value) {
-  const matches = [...String(value).matchAll(/Encoding:\s*task\s+\d+\s+of\s+\d+,\s*([\d.]+)\s*%/gi)];
-  if (!matches.length) return null;
-  const number = Number(matches.at(-1)[1]);
-  return Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : null;
-}
-function defaultCandidates() {
-  const paths = [];
-  if (process.env.CHOMP_HANDBRAKE_CLI) paths.push(process.env.CHOMP_HANDBRAKE_CLI);
-  if (process.platform === 'darwin') paths.push('/opt/homebrew/bin/HandBrakeCLI', '/usr/local/bin/HandBrakeCLI');
-  if (process.platform === 'win32') {
-    for (const root of [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean))
-      paths.push(path.join(root, 'HandBrake', 'HandBrakeCLI.exe'));
-  }
-  paths.push(process.platform === 'win32' ? 'HandBrakeCLI.exe' : 'HandBrakeCLI');
-  return [...new Set(paths)];
-}
-function checkExecutable(executable, timeoutMs = 6000) {
-  return new Promise(resolve => {
-    let child, output = '', settled = false;
-    const finish = value => {
-      if (settled) return;
-      settled = true; clearTimeout(timer);
-      resolve(value);
-    };
-    const timer = setTimeout(() => {
-      child?.kill(); finish(null);
-    }, timeoutMs);
-    try {
-      child = spawn(executable, ['--version'], { shell: false, windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'] });
-      for (const stream of [child.stdout, child.stderr])
-        stream.on('data', data => {
-          output = (output + data.toString()).slice(0, 12000);
-        });
-      child.on('error', () => finish(null));
-      child.on('close', code => {
-        const version = output.match(/HandBrake\s*(?:CLI)?\s*(?:version\s*)?(\d+\.\d+(?:\.\d+)?)/i);
-        finish(code === 0 && version ? { executable, version: version[1] } : null);
-      });
-    } catch { finish(null); }
-  });
-}
-async function findHandBrake(selectedPath = null) {
-  for (const candidate of selectedPath ? [selectedPath] : defaultCandidates()) {
-    const result = await checkExecutable(candidate);
-    if (result) return result;
-  }
-  return null;
-}
 async function uniqueVideoTarget(directory, sourceName, extension, replaceStem = false) {
   const stem = replaceStem ? safeStem(sourceName) : safeStem(sourceName) + '-compressed';
   for (let number = 0; number < 10000; number++) {
@@ -91,44 +23,13 @@ async function uniqueVideoTarget(directory, sourceName, extension, replaceStem =
   }
   throw new Error('Too many videos with the same name.');
 }
-function transcode(executable, input, output, options, onProgress = () => {}, spawnProcess = spawn) {
-  const args = handBrakeArgs(input, output, options);
-  let child, canceled = false, tail = '', outputLog = '';
-  const promise = new Promise((resolve, reject) => {
-    try {
-      child = spawnProcess(executable, args, { shell: false, windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (error) { reject(error); return; }
-    const read = chunk => {
-      const content = String(chunk);
-      tail = (tail + content).slice(-2400);
-      outputLog = (outputLog + content).slice(-6000);
-      const percent = progressFromText(tail);
-      if (percent !== null) onProgress(percent);
-    };
-    child.stdout.on('data', read);
-    child.stderr.on('data', read);
-    child.on('error', reject);
-    child.on('close', code => {
-      if (canceled) return reject(new Error('Video compression canceled.'));
-      if (code !== 0) return reject(new Error('HandBrake could not encode this video. ' +
-        outputLog.replace(/[\r\n]+/g, ' ').slice(-350)));
-      resolve();
-    });
-  });
-  return {
-    promise,
-    cancel() { canceled = true; child?.kill(); }
-  };
-}
-async function processVideo({ executable, entry, directory, format, preset,
+async function processVideo({ entry, directory, format, preset,
   copiedOriginal = null, copySnapshot = null, verifySource, onProgress = () => {},
-  onJob = () => {}, spawnProcess = spawn, encodeVideo = null, codec = null }) {
+  onJob = () => {}, encodeVideo, codec }) {
   const settings = { format, preset, codec };
-  if (encodeVideo) {
-    const { OUTPUT_FORMATS } = require('./ffmpeg.cjs');
-    if (!OUTPUT_FORMATS[format]?.includes(codec)) throw new Error('Unsupported codec/container selection.');
-  } else videoOptions(settings);
+  if (!Object.hasOwn(OUTPUT_FORMATS,format) || !OUTPUT_FORMATS[format].includes(codec) || !Object.hasOwn(QUALITY,preset))
+    throw new Error('Unsupported video settings.');
+  if (typeof encodeVideo !== 'function') throw new Error('FFmpeg engine unavailable.');
   const source = entry.path;
   if (!videoSupported.test(source)) throw new Error('Unsupported video format.');
   await verifySource();
@@ -137,17 +38,16 @@ async function processVideo({ executable, entry, directory, format, preset,
     ? copiedOriginal
     : await uniqueVideoTarget(destination, copiedOriginal ? path.basename(copiedOriginal) : path.basename(source), format, !!copiedOriginal);
   // Encode into a fresh private directory, using a filename that does not exist.
-  // HandBrake can create its output normally; the final publication is no-clobber.
+  // FFmpeg creates the temporary output; final publication is no-clobber.
   const tempDirectory=await fs.mkdtemp(path.join(destination,'.chomp-video-'));
   const temporary=path.join(tempDirectory,'encoded.'+format);
   try {
-    const job = encodeVideo ? encodeVideo(source, temporary, settings, onProgress) :
-      transcode(executable, source, temporary, settings, onProgress, spawnProcess);
+    const job = encodeVideo(source, temporary, settings, onProgress);
     onJob(job);
     await job.promise;
     const result = await fs.lstat(temporary);
     if (!result.isFile() || result.isSymbolicLink() || result.size <= 0)
-      throw new Error('HandBrake produced no video output.');
+      throw new Error('FFmpeg produced no video output.');
     await verifySource();
     if (copiedOriginal && target === copiedOriginal) {
       const stat = await fs.lstat(copiedOriginal);
@@ -195,6 +95,4 @@ async function processVideo({ executable, entry, directory, format, preset,
     await fs.rm(tempDirectory,{recursive:true,force:true}).catch(() => {});
   }
 }
-module.exports = { videoSupported, VIDEO_LIMIT, PRESETS, FORMATS, videoOptions,
-  handBrakeArgs, progressFromText, defaultCandidates, checkExecutable, findHandBrake,
-  transcode, uniqueVideoTarget, processVideo };
+module.exports = { videoSupported, VIDEO_LIMIT, uniqueVideoTarget, processVideo };
