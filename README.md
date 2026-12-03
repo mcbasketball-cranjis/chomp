@@ -25,6 +25,8 @@ preserved. The video encoder and source terms are documented in
 
 ## Image Cleanup
 
+The optional **Correct sensor spots** control treats isolated, extreme hot/dead pixels only when the eight surrounding opaque pixels agree closely. It is off by default and shares the existing pre-encoding fidelity guard. Synthetic flat-field tests verify correction against known clean pixel values and preservation of high-contrast edges and transparency.
+
 The Image Cleanup workspace reduces mild photographic noise in smooth areas while protecting strong edges and alpha boundaries. It runs in the existing local JavaScript image worker without external libraries, model downloads, or uploads. Adjust the strength and use the comparison slider; the preview reports pixel-level PSNR and percentage of modified pixels **before** export encoding. The processing stage retains dimensions, preserves alpha values, and has a 40 dB PSNR floor. Lossy output, resizing and other optional transformations can change final fidelity. Default PNG export avoids additional lossy compression.
 
 Cleanup also works as an optional toggle in Compress, Convert and Vectorize (raster paths); video and original SVG passthrough are unaffected. Cleanup is disabled in replace-originals mode and has a 24-megapixel processing limit. This is an ordinary image restoration tool, not a SynthID detector or watermark removal guarantee. Chomp's existing re-encoding can discard metadata; edited exports are derivatives and originals should be kept for provenance.

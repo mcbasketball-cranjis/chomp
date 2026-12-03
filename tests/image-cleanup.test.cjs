@@ -18,3 +18,19 @@ test('hard edges and transparency boundaries stay intact',async()=>{
 test('repeat runs are deterministic and invalid options fail',async()=>{
  const {cleanupImage}=await load();const a=image(20,20,(x,y,c)=>c===3?255:100+((x+y)%3-1)*4);const b={...a,data:a.data.slice()};assert.deepEqual(cleanupImage(a),cleanupImage(b));assert.deepEqual(a.data,b.data);assert.throws(()=>cleanupImage(a,{strength:NaN}));assert.throws(()=>cleanupImage({width:2,height:2,data:new Uint8ClampedArray(2)}));
 });
+
+test('optional sensor spot correction restores isolated hot and dead pixels in a synthetic flat-field camera fixture',async()=>{
+ const {cleanupImage}=await load();const clean=image(64,64,(x,y,c)=>c===3?255:100);
+ const im={...clean,data:clean.data.slice()};const hot=(32*64+32)*4,dead=(20*64+20)*4;
+ im.data[hot]=230;im.data[dead+1]=5;const original=im.data.slice();
+ const baseline={...im,data:im.data.slice()};cleanupImage(baseline,{strength:100});
+ assert.deepEqual(baseline.data,original);
+ const report=cleanupImage(im,{strength:100,correctSensorSpots:true});
+ assert.deepEqual(im.data,clean.data);assert.equal(report.changedPixels,2);assert.ok(report.psnr>=40);
+});
+test('sensor correction does not alter a hard edge, transparent pixels or a thin high-contrast line',async()=>{
+ const {cleanupImage}=await load();
+ const im=image(40,40,(x,y,c)=>c===3?(x<3?128:255):x===20?240:x<10?70:150);
+ const original=im.data.slice();cleanupImage(im,{strength:100,correctSensorSpots:true});
+ assert.deepEqual(im.data,original);
+});
