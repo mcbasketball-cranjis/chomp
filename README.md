@@ -25,7 +25,7 @@ preserved. The video encoder and source terms are documented in
 
 ## Metadata editor
 
-The Metadata workspace replaces Image Cleanup. It reads recorded EXIF camera and lens information (including iPhone photos in supported containers), capture timestamps, exposure, focal length, ISO and software without rewriting the source. Edit title, description, credit, copyright, keywords and rating per selected JPEG, PNG or WebP image; export a standard XMP sidecar through a native save dialog. This leaves the original image, embedded metadata and provenance intact. Existing sidecars are not overwritten. HEIC/AVIF EXIF reading, embedded metadata writing and sidecar import are not implemented.
+The Metadata workspace replaces Image Cleanup. It reads recorded EXIF camera and lens information (including iPhone photos in supported containers), capture timestamps, exposure, focal length, ISO and software without rewriting the source. Edit title, description, credit, copyright, keywords and rating per selected JPEG, PNG or WebP image; export a standard XMP sidecar through a native save dialog. This leaves the original image, embedded metadata and provenance intact. Camera and lens corrections can be entered manually even when original EXIF values are missing. These are explicitly labeled user-supplied annotations in a separate Chomp XMP namespace, not replacement EXIF capture fields or verified provenance. Existing sidecars are not overwritten. HEIC/AVIF EXIF reading, embedded metadata writing and sidecar import are not implemented.
 
 ## Image metadata
 

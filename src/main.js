@@ -165,7 +165,25 @@ document.querySelector('#app').innerHTML = `
             </section>
             <section id="metadata-controls" class="settings-section" hidden>
               <h3>Recorded camera and lens</h3><dl id="metadata-capture" class="metadata-capture"></dl>
-              <p class="hint">Read from original EXIF. Capture information is not rewritten.</p>
+              <p class="hint">Read from original EXIF. These values are retained for comparison.</p>
+              <details id="metadata-corrections" class="trace-advanced">
+                <summary>Camera and lens corrections</summary>
+                <div class="advanced-fields">
+                  <p class="hint">Enter corrected or missing information. These are user-supplied annotations in the XMP sidecar, not authenticated capture records.</p>
+                  <label class="field-label" for="meta-cameraMake">Manufacturer</label><input id="meta-cameraMake" type="text" maxlength="256" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraModel">Camera model</label><input id="meta-cameraModel" type="text" maxlength="256" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraLensMake">Lens manufacturer</label><input id="meta-cameraLensMake" type="text" maxlength="256" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraLensModel">Lens model</label><input id="meta-cameraLensModel" type="text" maxlength="512" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraFocalLength">Focal length (mm)</label><input id="meta-cameraFocalLength" type="text" maxlength="32" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraFocalLength35mm">35 mm equivalent (mm)</label><input id="meta-cameraFocalLength35mm" type="text" maxlength="32" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraAperture">Aperture (f-number)</label><input id="meta-cameraAperture" type="text" maxlength="32" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraExposure">Exposure (seconds)</label><input id="meta-cameraExposure" type="text" maxlength="32" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraISO">ISO</label><input id="meta-cameraISO" type="text" maxlength="32" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraCaptured">Capture date and time</label><input id="meta-cameraCaptured" type="text" maxlength="80" placeholder="Not specified">
+                  <label class="field-label" for="meta-cameraOffset">Time zone</label><input id="meta-cameraOffset" type="text" maxlength="16" placeholder="Not specified">
+                  <button type="button" id="metadata-clear-corrections" class="text-button">Clear corrections</button>
+                </div>
+              </details>
               <h3>Descriptive metadata</h3>
               <label class="field-label" for="meta-title">Title</label><input id="meta-title" type="text" maxlength="512">
               <label class="field-label" for="meta-description">Description</label><textarea id="meta-description" maxlength="4096" rows="4"></textarea>
@@ -256,7 +274,8 @@ let sampleCanvas=null,sampleContext=null,sampleImageId=null;
 const inspectorBoundsCache=new Map();
 const INSPECTOR_PAGE_SIZE=48;
 const SVG_NS='http://www.w3.org/2000/svg';
-const metadataFields=['title','description','creator','copyright','keywords','rating'];
+const correctionFields=["cameraMake","cameraModel","cameraLensMake","cameraLensModel","cameraFocalLength","cameraFocalLength35mm","cameraAperture","cameraExposure","cameraISO","cameraCaptured","cameraOffset"];
+const metadataFields=['title','description','creator','copyright','keywords','rating',...correctionFields];
 const captureLabels={make:'Manufacturer',model:'Camera model',lensMake:'Lens manufacturer',lensModel:'Lens model',focalLength:'Focal length (mm)',focalLength35mm:'35 mm equivalent',aperture:'Aperture (f/)',exposure:'Exposure (seconds)',iso:'ISO',captured:'Capture date',offsetTime:'Time zone',digitized:'Digitized date',modified:'Recorded modification date',software:'Software'};
 function metadataEligible(item=selectedItem()){return !!item&&item.kind!=='video'&&['jpg','png','webp'].includes(item.format);}
 function renderMetadataEditor(item=selectedItem()){
@@ -267,6 +286,7 @@ function renderMetadataEditor(item=selectedItem()){
  if(!list.children.length){const dd=document.createElement('dd');dd.textContent=ready?'No recorded camera fields found.':metadataEligible(item)?'Wait for the image preview.':'Select a JPEG, PNG or WebP image.';list.append(dd);}
  if(ready&&!item.metadataDraft)item.metadataDraft={title:'',description:record.description||'',creator:record.creator||'',copyright:record.copyright||'',keywords:'',rating:''};
  for(const key of metadataFields){const el=$('meta-'+key);el.disabled=!ready||running;el.value=ready?(item.metadataDraft[key]||''):'';}
+ $('metadata-clear-corrections').disabled=!ready||running;
 }
 function updateMetadataControls(){
  const active=workspaceMode==='metadata';$('metadata-controls').hidden=!active;
@@ -1540,6 +1560,7 @@ $('folder').onclick = async () => { if (!api) return; try { const folder = await
 function quality() { $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
 $('quality').oninput = quality;
 for(const key of metadataFields)$('meta-'+key).oninput=()=>{const item=selectedItem();if(workspaceMode==='metadata'&&item?.metadataDraft)item.metadataDraft[key]=$('meta-'+key).value;};
+$('metadata-clear-corrections').onclick=()=>{const item=selectedItem();if(running||workspaceMode!=='metadata'||!item?.metadataDraft)return;for(const key of correctionFields)delete item.metadataDraft[key];renderMetadataEditor(item);};
 document.querySelectorAll('[data-quality]').forEach(el => el.onclick = () => { $('quality').value = el.dataset.quality; quality(); });
 $('resize').onchange=()=>{$('resize-options').hidden=!$('resize').checked;queuePreview();};
 $('limit-size').onchange=()=>{$('limit-options').hidden=!$('limit-size').checked;queuePreview();};
