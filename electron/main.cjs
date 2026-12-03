@@ -100,7 +100,6 @@ app.whenReady().then(async () => {
   handle('check-for-updates', () => updates.check());
   handle('download-update', () => updates.download());
   handle('install-update', () => updates.install());
-  handle('open-synthid', () => shell.openExternal('https://synthid.com/'));
   handle('get-appearance', () => themeState());
   handle('set-appearance', async theme => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Invalid theme.');

@@ -467,7 +467,7 @@ progress{width:100%;height:6px;margin-bottom:10px;accent-color:var(--accent)}
 .preview-panel:has(.video-preview:not([hidden])) .preview-switch,
 .preview-panel:has(.video-preview:not([hidden])) .preview-zoom{display:none}
 
-/* Compact provenance help. Only a fixed official URL opens in the system browser. */
+/* Local image metadata notification and accessible help. */
 .provenance-banner{display:flex;align-items:center;gap:9px;flex-shrink:0;margin:0 14px 8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font-size:11px}
 .provenance-icon{display:flex;color:var(--muted)}.provenance-icon svg{width:17px;height:17px}
 .provenance-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}.provenance-copy strong{font-size:11px}.provenance-copy span{font-size:10px;color:var(--muted)}
@@ -477,4 +477,4 @@ progress{width:100%;height:6px;margin-bottom:10px;accent-color:var(--accent)}
 #provenance-info{border:0;background:transparent;font-size:16px;padding:2px 4px;color:var(--muted)}
 #provenance-tooltip{position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:250px;max-width:65vw;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--raised);box-shadow:0 4px 14px #0002;line-height:1.5;color:var(--ink);visibility:hidden;opacity:0;pointer-events:none}
 #provenance-info:hover + #provenance-tooltip,#provenance-info:focus + #provenance-tooltip{visibility:visible;opacity:1}
-@media(max-width:1050px){.provenance-banner{gap:6px;margin-inline:8px}.provenance-copy span{display:none}}
+@media(max-width:1050px){.provenance-banner{gap:6px;margin-inline:8px}.provenance-copy span{overflow-wrap:anywhere}}
