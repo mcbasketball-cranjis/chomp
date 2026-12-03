@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('desktop', {
   dropImages: (files,metadataOnly) => ipcRenderer.invoke('drop-images', files.map(file => webUtils.getPathForFile(file)),metadataOnly===true),
   readImage: id => ipcRenderer.invoke('read-image', id),
   openMetadataSidecar: id => ipcRenderer.invoke('open-metadata-sidecar',id),
+  saveMetadataEmbedded: payload => ipcRenderer.invoke('save-metadata-embedded',payload),
   saveMetadataSidecar: payload => ipcRenderer.invoke('save-metadata-sidecar',payload),
   forgetImages: ids => ipcRenderer.invoke('forget-images', ids),
   clearInputs: () => ipcRenderer.invoke('clear-inputs'),

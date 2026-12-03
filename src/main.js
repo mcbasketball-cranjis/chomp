@@ -2,6 +2,7 @@ import { decodeSvgBitmap } from './svg-input.js';
 import { inspectMetadata } from './metadata-inspect.js';
 import { readCameraMetadata } from './camera-metadata.js';
 import { parseSidecar } from './metadata-import.js';
+import { iphoneModels } from './iphone-models.js';
 import { normalizeTraceOptions } from './trace-options.js';
 import { snapShapeTranslation } from './vector-snap.js';
 import { vectorPathBounds, vectorPathPoints, moveVectorPathPoint,
@@ -170,7 +171,11 @@ document.querySelector('#app').innerHTML = `
               <details id="metadata-corrections" class="trace-advanced">
                 <summary>Camera and lens corrections</summary>
                 <div class="advanced-fields">
-                  <p class="hint">Enter corrected or missing information. These are user-supplied annotations in the XMP sidecar, not authenticated capture records.</p>
+                  <p class="hint">Enter corrected or missing information. Saved values are user edits, not proof of capture.</p>
+                  <label class="field-label" for="metadata-iphone">iPhone model reference</label><select id="metadata-iphone"><option value="">Choose model</option></select>
+                  <label class="field-label" for="metadata-lens">Camera reference</label><select id="metadata-lens"><option value="">Choose camera</option></select>
+                  <button type="button" id="metadata-apply-model" class="text-button">Apply model and camera</button>
+                  <p class="hint">Camera categories are descriptive labels, not exact Apple EXIF lens strings. Enter the recorded focal length and aperture manually.</p>
                   <label class="field-label" for="meta-cameraMake">Manufacturer</label><input id="meta-cameraMake" type="text" maxlength="256" placeholder="Not specified">
                   <label class="field-label" for="meta-cameraModel">Camera model</label><input id="meta-cameraModel" type="text" maxlength="256" placeholder="Not specified">
                   <label class="field-label" for="meta-cameraLensMake">Lens manufacturer</label><input id="meta-cameraLensMake" type="text" maxlength="256" placeholder="Not specified">
@@ -193,7 +198,9 @@ document.querySelector('#app').innerHTML = `
               <label class="field-label" for="meta-copyright">Copyright</label><input id="meta-copyright" type="text" maxlength="512">
               <label class="field-label" for="meta-keywords">Keywords (comma-separated)</label><input id="meta-keywords" type="text" maxlength="2048">
               <label class="field-label" for="meta-rating">Rating</label><select id="meta-rating"><option value="">Not set</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
-              <p class="hint">Save an XMP sidecar for photo catalogs. The source image and its embedded metadata stay unchanged.</p>
+              <p class="hint">Save an XMP sidecar for photo catalogs, or a JPEG copy with edited EXIF. Source files remain unchanged.</p>
+              <button type="button" id="metadata-save-embedded" class="button secondary">Save JPEG with edited EXIF</button>
+              <p class="hint">JPEG copy retains compressed image data and unrelated metadata. Blank fields keep existing tags; title, keywords and rating are XMP-only. Signed provenance files are not edited.</p>
             </section>
             <div class="settings-section" id="background-section">
               <label class="toggle-row"><span><strong>Remove background</strong></span><input id="remove-bg" type="checkbox" role="switch"><span class="switch"></span></label>
@@ -290,6 +297,9 @@ function renderMetadataEditor(item=selectedItem()){
  for(const key of metadataFields){const el=$('meta-'+key);el.disabled=!ready||running;el.value=ready?(item.metadataDraft[key]||''):'';}
  $('metadata-clear-corrections').disabled=!ready||running;
  $('metadata-import').disabled=!ready||running||!api?.openMetadataSidecar;
+ $('metadata-save-embedded').disabled=!ready||running||item.format!=='jpg'||!api?.saveMetadataEmbedded;
+ $('metadata-iphone').disabled=!ready||running;$('metadata-lens').disabled=!ready||running;
+ $('metadata-apply-model').disabled=!ready||running;
 }
 function updateMetadataControls(){
  const active=workspaceMode==='metadata';$('metadata-controls').hidden=!active;
@@ -1566,6 +1576,11 @@ $('folder').onclick = async () => { if (!api) return; try { const folder = await
 function quality() { $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
 $('quality').oninput = quality;
 for(const key of metadataFields)$('meta-'+key).oninput=()=>{const item=selectedItem();if(workspaceMode==='metadata'&&item?.metadataDraft)item.metadataDraft[key]=$('meta-'+key).value;};
+for(const name of Object.keys(iphoneModels))$('metadata-iphone').append(new Option(name,name));
+$('metadata-iphone').onchange=()=>{const lenses=iphoneModels[$('metadata-iphone').value]||[];$('metadata-lens').replaceChildren(new Option('Choose camera',''),...lenses.map(name=>new Option(name,name)));};
+$('metadata-apply-model').onclick=()=>{const item=selectedItem(),model=$('metadata-iphone').value,lens=$('metadata-lens').value;if(!item?.metadataDraft||running||!iphoneModels[model])return;Object.assign(item.metadataDraft,{cameraMake:'Apple',cameraModel:model});if(lens&&iphoneModels[model].includes(lens))Object.assign(item.metadataDraft,{cameraLensMake:'Apple',cameraLensModel:model+' '+lens});renderMetadataEditor(item);};
+$('metadata-save-embedded').onclick=async()=>{const item=selectedItem();if(running||item?.format!=='jpg'||!item.metadataDraft||!api?.saveMetadataEmbedded)return;
+ running=true;buttonState();renderMetadataEditor(item);try{const saved=await api.saveMetadataEmbedded({id:item.id,fields:{...item.metadataDraft}});if(saved)notice('Saved '+saved.filename+' · Original unchanged.');}catch(error){notice(error.message||'Could not save edited JPEG.');}finally{running=false;buttonState();renderMetadataEditor();}};
 $('metadata-import').onclick=async()=>{
  const item=selectedItem();if(running||workspaceMode!=='metadata'||!item?.metadataDraft||!api?.openMetadataSidecar)return;
  running=true;buttonState();renderMetadataEditor(item);

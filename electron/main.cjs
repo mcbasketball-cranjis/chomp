@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
 const { createSidecar } = require('./metadata-sidecar.cjs');
+const { editJpegExif } = require('./metadata-embedded.cjs');
 const { createUpdateService } = require('./updater.cjs');
 const { supported, videoSupported, saveUnique } = require('./files.cjs');
 const { VIDEO_LIMIT, processVideo } = require('./video.cjs');
@@ -140,6 +141,18 @@ app.whenReady().then(async () => {
       const filename=pick.filePaths[0],stat=await fs.lstat(filename);
       if(!stat.isFile()||stat.isSymbolicLink()||stat.size>1048576||path.extname(filename).toLowerCase()!=='.xmp')throw Error('Select a regular XMP file no larger than 1 MB.');
       const file=await fs.open(filename,'r');try{const current=await file.stat();if(!current.isFile()||current.size>1048576)throw Error('Invalid XMP file.');const buffer=Buffer.alloc(1048577);const {bytesRead}=await file.read(buffer,0,buffer.length,0);if(bytesRead>1048576)throw Error('XMP file is too large.');return buffer.subarray(0,bytesRead).toString('utf8');}finally{await file.close();}
+    }finally{activeWrites--;}
+  });
+  handle('save-metadata-embedded',async ({id,fields}={})=>{
+    if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
+    const entry=inputs.get(id);if(!entry||entry.kind!=='image'||! /\.(jpe?g)$/i.test(entry.path))throw Error('Select a JPEG original.');
+    activeWrites++;try{
+      const stat=await verifyFile(entry);if(stat.size>64*1024*1024)throw Error('Metadata editing limit: 64 MB.');
+      const source=await fs.readFile(entry.path);await verifyFile(entry);const result=editJpegExif(source,fields);
+      const target=await dialog.showSaveDialog(win,{title:'Save JPEG with edited EXIF',defaultPath:path.join(path.dirname(entry.path),path.basename(entry.path,path.extname(entry.path))+'-metadata.jpg'),filters:[{name:'JPEG image',extensions:['jpg','jpeg']}]});
+      if(target.canceled||!target.filePath)return null;
+      if(!/\.(jpe?g)$/i.test(target.filePath))throw Error('Choose a JPEG filename.');await verifyFile(entry);
+      try{await fs.writeFile(target.filePath,result,{flag:'wx'});}catch(error){if(error.code==='EEXIST')throw Error('Choose a new filename. Originals are not overwritten.');throw error;}return {filename:path.basename(target.filePath)};
     }finally{activeWrites--;}
   });
   handle('save-metadata-sidecar', async ({id,fields}={}) => {
