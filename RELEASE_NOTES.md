@@ -1,17 +1,23 @@
-# Chomp 2.4.1
+# Chomp 2.5.0
 
-## Video workspace polish
+## Image Cleanup
 
-- Removed the unnecessary technical engine/install messages from the Video tab and video previews. Compression works normally without exposing the underlying encoding implementation.
-- Corrected the **Stop** control across video and image compression. It no longer says "Stop after this image" when compressing videos.
-- Updated the empty dropzone to clearly accept both images and videos.
+- New dedicated Image Cleanup workspace, with adjustable local photographic noise reduction and lossless PNG as the default output.
+- Optional cleanup in Compress, Convert and raster Vectorize workflows, including bulk processing.
+- Before/after previews and pre-encoding fidelity statistics. The cleanup engine uses a conservative 40 dB PSNR floor, preserves alpha values, and supports images up to 24 megapixels.
+- No additional runtime dependencies, downloads or uploads. This is ordinary image restoration, not a SynthID detector or verified watermark remover.
 
-## Verified mixed-media bulk compression
+## Local metadata inspection
 
-- Added a real desktop integration test for compressing a PNG image **and** an AVI video in the same **Compress** batch.
-- Verified actual WebP image output and VP9/WebM video output from the same queue, including **Duplicate folder** processing.
-- Confirmed originals remain unchanged and that the existing photo, video, and vector tests continue to pass.
+- A compact preview banner appears when recognized metadata is found in JPEG, PNG or WebP files.
+- Detects common EXIF, XMP, text, comments and Photoshop/IPTC containers, and flags possible provenance data without claiming signature verification.
+- Information is accessible on hover and keyboard focus. No external verification links, services or automatic uploads.
+- Raster exports generally omit original source metadata. Keep originals when metadata and provenance matter.
 
-All of the new features from **Chomp 2.4.0** remain: built-in, offline video compression with no separate CLI installation, codec-aware MP4/MOV/MKV/WebM/GIF output, additional video input formats, and Vector Studio editing tools.
+## Video and packaging
 
-Windows and macOS binaries are published only after the production release checks pass. The Microsoft Store update follows its separate certification process. macOS installers are still ad-hoc signed; Apple Developer ID signing/notarization is not yet configured.
+- Removed the remaining legacy HandBrake runtime, tests and CI installation. Video compression uses bundled FFmpeg exclusively.
+- Replaced an unavailable Windows FFmpeg archive with a checksum-pinned LGPL shared build from a retained month-end release.
+- Preserved mixed-media processing, video cancellation and safe output publication.
+
+Windows and macOS binaries are published only after the production release checks pass. The Microsoft Store update follows its separate certification process. macOS installers remain ad-hoc signed; Apple Developer ID signing/notarization is not configured.
