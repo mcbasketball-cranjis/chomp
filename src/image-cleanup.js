@@ -1,5 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Independent, local photographic noise reduction. No provenance detector or watermark-specific processing.
+function isolatedSensorCorrection(data,i,stride,strength,neighbors,out) {
+  // A sensor defect is an isolated extreme value surrounded by eight near-identical
+  // opaque neighbors. Do not touch thin edges, texture, or semi-transparent pixels.
+  if(data[i+3]!==255)return false;
+  for(let k=0;k<8;k++)if(data[i+neighbors[k]+3]!==255)return false;
+  for(let c=0;c<3;c++){
+    let lo=255,hi=0,sum=0;
+    for(let k=0;k<8;k++){
+      const value=data[i+neighbors[k]+c];
+      lo=Math.min(lo,value);hi=Math.max(hi,value);sum+=value;
+    }
+    if(hi-lo>8)return false;
+    // Check all channels before changing any pixels.
+  }
+  let changed=false;
+  for(let c=0;c<3;c++){
+    let lo=255,hi=0,sum=0;
+    for(let k=0;k<8;k++){const v=data[i+neighbors[k]+c];lo=Math.min(lo,v);hi=Math.max(hi,v);sum+=v;}
+    if(data[i+c]>hi+48||data[i+c]<lo-48){
+      const value=Math.round(data[i+c]+strength*(sum/8-data[i+c]));
+      out[i+c]=value;changed=changed||value!==data[i+c];
+    }
+  }
+  return changed;
+}
+
 export function cleanupImage(image, options = {}) {
   const {width:w,height:h,data}=image;
   const intensity=Number(options.strength ?? 40);
@@ -11,11 +37,17 @@ export function cleanupImage(image, options = {}) {
   // Work on the immutable source to prevent order-dependent smoothing.
   const out=new Uint8ClampedArray(data);
   const blend=.55*strength, maxDelta=2+10*strength, edgeLimit=9+17*strength;
+  const correctSensorSpots=options.correctSensorSpots===true;
+  const stride=w*4, neighbors=[-stride-4,-stride,-stride+4,-4,4,stride-4,stride,stride+4];
   let squared=0;
   for(let y=1;y<h-1;y++){
     for(let x=1;x<w-1;x++){
       const i=(y*w+x)*4;
       if(data[i+3]!==255)continue;
+      if(correctSensorSpots && isolatedSensorCorrection(data,i,stride,strength,neighbors,out)){
+        for(let c=0;c<3;c++)squared+=(out[i+c]-data[i+c])**2;
+        continue;
+      }
       const n=i-w*4,s=i+w*4,e=i+4,a=i-4;
       if(data[n+3]!==255||data[s+3]!==255||data[e+3]!==255||data[a+3]!==255)continue;
       // Only treat neighborhoods with low variation across all color channels.

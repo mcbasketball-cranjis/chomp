@@ -167,7 +167,8 @@ document.querySelector('#app').innerHTML = `
               <div id="cleanup-options" hidden>
                 <div class="label-row"><label class="field-label" for="cleanup-strength">Noise reduction</label><output id="cleanup-value">40</output></div>
                 <input id="cleanup-strength" type="range" min="0" max="100" value="40"><div class="range-labels"><span>Gentle</span><span>Stronger</span></div>
-                <p class="hint">Reduces mild noise in smooth areas while protecting edges and transparency. Up to 24 MP. Exports are edited derivatives; retain originals for provenance.</p>
+                <label class="toggle-row"><span><strong>Correct sensor spots</strong></span><input id="cleanup-sensor-spots" type="checkbox" role="switch"><span class="switch"></span></label>
+                <p class="hint">Optional correction for isolated hot or dead pixels in otherwise smooth areas. Fine texture and transparency are protected. Up to 24 MP; keep the original image.</p>
                 <p id="cleanup-metrics" class="hint" aria-live="polite"></p>
               </div>
             </section>
@@ -252,7 +253,7 @@ let sampleCanvas=null,sampleContext=null,sampleImageId=null;
 const inspectorBoundsCache=new Map();
 const INSPECTOR_PAGE_SIZE=48;
 const SVG_NS='http://www.w3.org/2000/svg';
-const cleanupSettings = () => ({ enabled: workspaceMode!=='video' && mode()!=='replace' && (workspaceMode==='cleanup'||$('cleanup-enabled').checked), strength:Number($('cleanup-strength').value) });
+const cleanupSettings = () => ({ enabled: workspaceMode!=='video' && mode()!=='replace' && (workspaceMode==='cleanup'||$('cleanup-enabled').checked), strength:Number($('cleanup-strength').value), correctSensorSpots:$('cleanup-sensor-spots').checked });
 function updateCleanupControls(){
   const available=workspaceMode!=='video'&&mode()!=='replace';
   $('cleanup-controls').hidden=!available;
@@ -1528,6 +1529,7 @@ function quality() { $('quality-value').innerHTML = `${$('quality').value}<span>
 $('quality').oninput = quality;
 $('cleanup-enabled').onchange=()=>{updateCleanupControls();queuePreview();};
 $('cleanup-strength').oninput=()=>{$('cleanup-value').textContent=$('cleanup-strength').value;queuePreview();};
+$('cleanup-sensor-spots').onchange=queuePreview;
 document.querySelectorAll('[data-quality]').forEach(el => el.onclick = () => { $('quality').value = el.dataset.quality; quality(); });
 $('resize').onchange=()=>{$('resize-options').hidden=!$('resize').checked;queuePreview();};
 $('limit-size').onchange=()=>{$('limit-options').hidden=!$('limit-size').checked;queuePreview();};
