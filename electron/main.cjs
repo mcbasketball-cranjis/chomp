@@ -41,14 +41,14 @@ function updateTheme() {
   if (process.platform === 'win32') win.setTitleBarOverlay({ color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 });
   win.webContents.send('theme-changed', themeState());
 }
-async function register(paths) {
+async function register(paths, metadataOnly=false) {
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
   let skipped = 0, ignored = 0;
   const addedRoots = [], warnings = [];
   function addEntry(entry, root) {
     const id = randomUUID();
-    const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.video ? 'video' : 'image' });
+    const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.metadataOnly ? 'metadata' : entry.video ? 'video' : 'image' });
     inputs.set(id, input);
     result.push({ id, name: path.basename(entry.path), size: entry.snapshot.size, key: entry.path, relative: entry.relative, rootId: root?.id, format: input.format, kind: input.kind });
   }
@@ -63,6 +63,8 @@ async function register(paths) {
         roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos });
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
         skipped += root.skipped; ignored += root.ignored;
+      } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
+        addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
         (videoSupported.test(file) && stat.size <= VIDEO_LIMIT))) {
         addEntry({ path: await fs.realpath(file), relative: path.basename(file), snapshot: fingerprint(stat), video: videoSupported.test(file) });
@@ -108,29 +110,41 @@ app.whenReady().then(async () => {
     await fs.writeFile(path.join(app.getPath('userData'), 'preferences.json'), JSON.stringify({ theme }));
     updateTheme(); return themeState();
   });
-  handle('pick-images', async () => {
-    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif','svg','mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
-    return register(pick.canceled ? [] : pick.filePaths);
+  handle('pick-images', async metadataOnly => {
+    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg','mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true);
   });
   handle('pick-folders', async () => {
     const pick = await dialog.showOpenDialog(win, { title: 'Add folders', properties: ['openDirectory', 'multiSelections'] });
     return register(pick.canceled ? [] : pick.filePaths);
   });
-  handle('drop-images', paths => {
+  handle('drop-images', (paths,metadataOnly) => {
     if (!Array.isArray(paths) || paths.length > 10000 || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list.');
-    return register(paths);
+    return register(paths,metadataOnly===true);
   });
   handle('read-image', async id => {
-    if (!inputs.has(id) || inputs.get(id).kind !== 'image') throw new Error('Please add this image again.');
+    if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
     const entry = inputs.get(id);
     await verifyFile(entry);
     const data = new Uint8Array(await fs.readFile(entry.path));
     await verifyFile(entry); entry.readSnapshot = { ...entry.snapshot };
     return data;
   });
+  handle('open-metadata-sidecar',async id=>{
+    if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
+    const entry=inputs.get(id);if(!entry||!['image','metadata'].includes(entry.kind))throw Error('Select an original image.');
+    activeWrites++;try{
+      await verifyFile(entry);
+      const pick=await dialog.showOpenDialog(win,{title:'Import XMP sidecar',defaultPath:path.dirname(entry.path),properties:['openFile'],filters:[{name:'XMP metadata',extensions:['xmp']}]});
+      if(pick.canceled||!pick.filePaths[0])return null;
+      const filename=pick.filePaths[0],stat=await fs.lstat(filename);
+      if(!stat.isFile()||stat.isSymbolicLink()||stat.size>1048576||path.extname(filename).toLowerCase()!=='.xmp')throw Error('Select a regular XMP file no larger than 1 MB.');
+      const file=await fs.open(filename,'r');try{const current=await file.stat();if(!current.isFile()||current.size>1048576)throw Error('Invalid XMP file.');const buffer=Buffer.alloc(1048577);const {bytesRead}=await file.read(buffer,0,buffer.length,0);if(bytesRead>1048576)throw Error('XMP file is too large.');return buffer.subarray(0,bytesRead).toString('utf8');}finally{await file.close();}
+    }finally{activeWrites--;}
+  });
   handle('save-metadata-sidecar', async ({id,fields}={}) => {
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
-    const entry=inputs.get(id);if(!entry||entry.kind!=='image'||! /\.(jpe?g|png|webp)$/i.test(entry.path))throw Error('Select a supported original image.');
+    const entry=inputs.get(id);if(!entry||!['image','metadata'].includes(entry.kind)||! /\.(jpe?g|png|webp|avif|heic|heif)$/i.test(entry.path))throw Error('Select a supported original image.');
     const xml=createSidecar(fields);activeWrites++;
     try{await verifyFile(entry);const target=await dialog.showSaveDialog(win,{title:'Save XMP metadata sidecar',defaultPath:path.join(path.dirname(entry.path),path.basename(entry.path,path.extname(entry.path))+'.xmp'),filters:[{name:'XMP metadata',extensions:['xmp']}]});if(target.canceled||!target.filePath)return null;
     if(path.extname(target.filePath).toLowerCase()!=='.xmp')throw Error('Choose an .xmp filename.');await verifyFile(entry);
@@ -148,7 +162,7 @@ app.whenReady().then(async () => {
   handle('clear-inputs', () => { if (activeBatch || preparing) throw new Error('Finish the batch first.'); inputs.clear(); roots.clear(); });
   handle('begin-batch', async ({ ids, mode, maxBytes }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
-    if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id))) throw new Error('Invalid image selection.');
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');
     const selected = new Set(ids.map(id => inputs.get(id).rootId).filter(Boolean));
     if (!['copy', 'images', 'replace', 'files'].includes(mode)) throw new Error('Invalid output mode.');
     if (maxBytes != null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) throw new Error('Size limit must be between 1 KB and 512 MB.');
