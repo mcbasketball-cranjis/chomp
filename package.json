@@ -1,6 +1,6 @@
 {
   "name": "chomp",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "Local image and video compression with SVG vector tracing for Windows and macOS",
@@ -13,7 +13,7 @@
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
     "test:desktop": "node tests/desktop.cjs",
-    "test:video:real": "node tests/handbrake-smoke.cjs",
+    "test:video:real": "node tests/ffmpeg-real.cjs",
     "test:vector": "node tests/vector-desktop.cjs",
     "test:folders": "node tests/folder-desktop.cjs",
     "pack": "node scripts/prepare-ffmpeg.mjs && node scripts/icons.mjs && vite build && electron-builder --dir --publish never",

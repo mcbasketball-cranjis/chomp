@@ -205,7 +205,7 @@ app.whenReady().then(async () => {
     try{
       const duration=await durationOf(engine.probe,entry.path);
       return await processVideo({
-        executable:engine.executable,entry,directory,format,preset,codec,
+        entry,directory,format,preset,codec,
         copiedOriginal,copySnapshot,verifySource:()=>verifyFile(entry),
         encodeVideo:(source,target,options,onProgress)=>
           transcodeFFmpeg({...engine,duration},source,target,options,onProgress),

@@ -3,10 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const { EventEmitter } = require('node:events');
-const { PassThrough } = require('node:stream');
-const { videoSupported, VIDEO_LIMIT, videoOptions, handBrakeArgs,
-  progressFromText, processVideo, findHandBrake } = require('../electron/video.cjs');
+const { videoSupported, VIDEO_LIMIT, processVideo } = require('../electron/video.cjs');
 const { scanFolder, prepareBatch, fingerprint, verifyFile } = require('../electron/folders.cjs');
 
 async function withFixture(run) {
@@ -22,47 +19,35 @@ async function withFixture(run) {
   finally { await fs.rm(temp, { recursive: true, force: true }); }
 }
 
-function fakeSpawn({ fail = false, delay = 0, onEncode = () => {} } = {}) {
-  return (_binary, args, options) => {
-    assert.equal(options.shell, false);
-    const job = new EventEmitter();
-    job.stdout = new PassThrough(); job.stderr = new PassThrough();
-    const output = args[args.indexOf('--output')+1];
-    let stopped = false;
-    job.kill = () => { stopped = true; setImmediate(() => job.emit('close', -1)); };
-    setTimeout(async () => {
-      if (stopped) return;
-      try {
-        await fs.writeFile(output, Buffer.from('smaller synthetic encoded video'));
-        onEncode(output, args);
-        job.stderr.write('Encoding: task 1 of 1, 51.25 %\r');
-        job.stdout.write('Encoding: task 1 of 1, 100.00 %\r');
-        job.emit('close', fail ? 1 : 0);
-      } catch (err) { job.emit('error', err); }
-    }, delay);
-    return job;
+function fakeEncode({ fail = false, delay = 0, onEncode = () => {} } = {}) {
+  return (_source, output, _settings, onProgress) => {
+    let timer, rejectJob;
+    const promise = new Promise((resolve, reject) => {
+      rejectJob = reject;
+      timer = setTimeout(async () => {
+        try {
+          await fs.writeFile(output, Buffer.from('smaller synthetic encoded video'));
+          onEncode(output);
+          onProgress(51.25);
+          if(fail) throw new Error('FFmpeg encoding failed.');
+          onProgress(100); resolve();
+        } catch(error) { reject(error); }
+      }, delay);
+    });
+    return {promise,cancel(){clearTimeout(timer);rejectJob(new Error('Video compression canceled.'));}};
   };
 }
 
-test('HandBrake arguments use an allowlist and never a shell', () => {
+test('video imports accept video extensions and enforce the input limit', () => {
   assert.equal(videoSupported.test('clip.MOV'), true);
   assert.equal(videoSupported.test('photo.png'), false);
   assert.equal(VIDEO_LIMIT, 16*1024*1024*1024);
-  assert.deepEqual(handBrakeArgs('/tmp/source mov', '/tmp/out.mp4', {preset:'balanced',format:'mp4'}),
-    ['--input','/tmp/source mov','--output','/tmp/out.mp4',
-      '--min-duration','0','--preset','Fast 1080p30','--format','av_mp4']);
-  assert.equal(videoOptions({preset:'quality',format:'mp4'}).preset,'HQ 1080p30 Surround');
-  assert.deepEqual(videoOptions({preset:'small',format:'mkv'}),
-    {preset:'Very Fast 720p30',format:'av_mkv',extension:'mkv'});
-  assert.throws(()=>handBrakeArgs('a','b',{preset:'--help',format:'mp4'}),/Invalid video/);
-  assert.throws(()=>handBrakeArgs('a','b',{preset:'quality',format:'../../bad'}),/Invalid video/);
-  assert.equal(progressFromText('Encoding: task 1 of 2, 12.50 % (35 fps)'), 12.5);
-  assert.equal(progressFromText('scanning title...'), null);
-  assert.equal(progressFromText('Encoding: task 1 of 1, 150 %'), 100);
 });
 
-test('external engine detection does not accept an arbitrary command', async () => {
-  assert.equal(await findHandBrake(process.execPath), null);
+test('video publication requires a valid codec, preset and FFmpeg encoder', async () => {
+  for(const options of [{format:'mp4',codec:'vp9',preset:'balanced'},{format:'__proto__',codec:'h264',preset:'balanced'},{format:'mp4',codec:'h264',preset:'--help'}])
+    await assert.rejects(processVideo(options),/Unsupported video settings/);
+  await assert.rejects(processVideo({format:'mp4',codec:'h264',preset:'balanced'}),/FFmpeg engine unavailable/);
 });
 
 test('video file export publishes unique names and preserves untouched source', async () =>
@@ -70,17 +55,17 @@ test('video file export publishes unique names and preserves untouched source', 
     const progress = [];
     const input = await fs.readFile(file);
     const result = await processVideo({
-      executable:'fake-handbrake',entry,directory:destination,preset:'balanced',format:'mp4',
+      codec:'h264',entry,directory:destination,preset:'balanced',format:'mp4',
       verifySource:()=>verifyFile(entry),onProgress:value=>progress.push(value),
-      spawnProcess:fakeSpawn()
+      encodeVideo:fakeEncode()
     });
     assert.equal(result.filename,'clip-compressed.mp4');
     assert.equal((await fs.readFile(result.path)).toString(),'smaller synthetic encoded video');
     assert.deepEqual(await fs.readFile(file),input);
     assert.ok(progress.some(p=>p>=51));
     const next=await processVideo({
-      executable:'fake-handbrake',entry,directory:destination,preset:'quality',format:'mp4',
-      verifySource:()=>verifyFile(entry),spawnProcess:fakeSpawn()
+      codec:'h264',entry,directory:destination,preset:'quality',format:'mp4',
+      verifySource:()=>verifyFile(entry),encodeVideo:fakeEncode()
     });
     assert.equal(next.filename,'clip-compressed (1).mp4');
     assert.equal((await fs.readdir(destination)).length,2,'temporary outputs are removed');
@@ -96,10 +81,10 @@ test('duplicated folders include video files and replace their copied version sa
     const entry=root.entries.find(e=>e.video);
     const copiedOriginal=path.join(batch.paths[0],entry.relative);
     const result=await processVideo({
-      executable:'fake-handbrake',entry,directory:batch.paths[0],
+      codec:'h264',entry,directory:batch.paths[0],
       format:'mkv',preset:'small', copiedOriginal,
       copySnapshot:batch.copySnapshots.get(copiedOriginal),
-      verifySource:()=>verifyFile(entry),spawnProcess:fakeSpawn()
+      verifySource:()=>verifyFile(entry),encodeVideo:fakeEncode()
     });
     assert.equal(path.basename(result.path),'clip.mkv');
     await assert.rejects(fs.stat(copiedOriginal),{code:'ENOENT'});
@@ -110,15 +95,16 @@ test('duplicated folders include video files and replace their copied version sa
 test('cancellation deletes partial outputs and retains copied input',async()=>
   withFixture(async ({entry,destination})=>{
     const original=await fs.readFile(entry.path);
-    let active;
+    let active, started;
+    const ready=new Promise(resolve=>{started=resolve;});
     const encoding=processVideo({
-      executable:'fake-handbrake',entry,directory:destination,
+      codec:'h264',entry,directory:destination,
       format:'mp4',preset:'balanced',
       verifySource:()=>verifyFile(entry),
-      onJob:job=>{if(job)active=job;},
-      spawnProcess:fakeSpawn({delay:100})
+      onJob:job=>{if(job){active=job;started();}},
+      encodeVideo:fakeEncode({delay:100})
     });
-    await new Promise(resolve=>setTimeout(resolve,20));
+    await ready;
     assert.ok(active);
     active.cancel();
     await assert.rejects(encoding,/canceled/);
@@ -129,9 +115,9 @@ test('cancellation deletes partial outputs and retains copied input',async()=>
 test('video export refuses stale source and cleans temp file after encode',async()=>
   withFixture(async ({entry,destination})=>{
     await assert.rejects(processVideo({
-      executable:'fake-handbrake',entry,directory:destination,
+      codec:'h264',entry,directory:destination,
       format:'mp4',preset:'balanced',verifySource:()=>verifyFile(entry),
-      spawnProcess:fakeSpawn({onEncode:()=>{entry.snapshot.mtimeMs=-123;}})
+      encodeVideo:fakeEncode({onEncode:()=>{entry.snapshot.mtimeMs=-123;}})
     }),/Source changed/);
     assert.deepEqual(await fs.readdir(destination),[]);
   }));

@@ -5,7 +5,7 @@ Local image/video compression and vector conversion for Windows and macOS. Uses 
 ## Usage
 
 1. Windows: run `Chomp-<version>-win-x64-Setup.exe`. It installs the supporting files and a Start menu shortcut. macOS: open the DMG, drag Chomp into Applications.
-2. Drop images, videos, or folders into the window, or click **Add media** / **Add folder**. Video compression requires a separately installed HandBrakeCLI.
+2. Drop images, videos, or folders into the window, or click **Add media** / **Add folder**. Packaged video compression uses the built-in FFmpeg engine.
 3. Choose an output format. Select **SVG (editable vectors)** to trace raster artwork into actual vector paths, or choose PNG/WebP/JPEG/AVIF to rasterize an SVG. Optionally resize or remove a solid background.
 4. Choose an output folder and click **Compress batch** (or **Compress videos** in the Video workspace).
 
@@ -22,6 +22,16 @@ No external tool installation or media upload is required. The existing
 **Compress** workspace still handles mixed image/video folders. Originals are
 preserved. The video encoder and source terms are documented in
 [Bundled FFmpeg](docs/BUNDLED_FFMPEG.md).
+
+## Image Cleanup
+
+The Image Cleanup workspace reduces mild photographic noise in smooth areas while protecting strong edges and alpha boundaries. It runs in the existing local JavaScript image worker without external libraries, model downloads, or uploads. Adjust the strength and use the comparison slider; the preview reports pixel-level PSNR and percentage of modified pixels **before** export encoding. The processing stage retains dimensions, preserves alpha values, and has a 40 dB PSNR floor. Lossy output, resizing and other optional transformations can change final fidelity. Default PNG export avoids additional lossy compression.
+
+Cleanup also works as an optional toggle in Compress, Convert and Vectorize (raster paths); video and original SVG passthrough are unaffected. Cleanup is disabled in replace-originals mode and has a 24-megapixel processing limit. This is an ordinary image restoration tool, not a SynthID detector or watermark removal guarantee. Chomp's existing re-encoding can discard metadata; edited exports are derivatives and originals should be kept for provenance.
+
+## Image metadata
+
+When a JPEG, PNG or WebP preview is loaded, Chomp inspects recognized source metadata containers locally. A compact banner lists detected EXIF, XMP, text, comments or Photoshop/IPTC data, and flags possible provenance containers when recognized. The information icon works with hover and keyboard focus. No files, metadata values or verification requests are sent anywhere. This is a container-level indication, not a complete metadata inventory or signature validation; AVIF, SVG, video, oversized previews and other unsupported inputs are not scanned. Existing raster re-encoding generally omits source metadata, so no redundant removal toggle is needed. Preserve originals for provenance. The scan does not detect SynthID.
 
 ## Appearance and size limits
 

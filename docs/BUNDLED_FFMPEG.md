@@ -1,4 +1,4 @@
-# Built-in video engine (FFmpeg, planned for Chomp 2.4)
+# Built-in video engine (FFmpeg)
 
 Chomp can ship a **native, local FFmpeg engine** inside its Windows and macOS
 installation packages. End users do not need to install FFmpeg or HandBrakeCLI
@@ -52,8 +52,9 @@ The current pinned upstream source distributions are:
   library source archives, build scripts and bundled licenses are in the
   upstream release and repository.
 - **Windows x64:** FFmpeg-Builds/FFmpeg-Builds
-  [autobuild-2026-11-15-12-40](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-15-12-40),
-  LGPL FFmpeg 9.0.2 branch compiled without GPL-only x264/x265 components.
+  [autobuild-2026-11-30-12-45](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45),
+  LGPL FFmpeg 9.1 branch shared build without GPL-only x264/x265 components.
+  This month-end release is retained by upstream for two years; refresh the pin before expiry.
   Build scripts, source revision and reproducibility information are available
   from that pinned release/tag and the project's public build repository.
 
@@ -75,12 +76,10 @@ Apple signing/notarization and legal obligations before publishing this build.
 `pnpm test` checks codec and container selection, process argument safety,
 and progress parsing without any real codec dependencies.
 
-`pnpm test:ffmpeg:real` (planned in CI) exercises synthetic media and a native
+`pnpm test:ffmpeg:real` (run in CI) exercises synthetic media and a native
 FFmpeg build on Linux, including the safe output writer. This is not a substitute
 for the Windows and macOS packaged-app smoke checks. Native packages must be
 built and inspected on their respective runners, and macOS arm64 execution
 must be verified on Apple Silicon before declaring full support.
 
-The pre-existing HandBrake unit tests remain as regression coverage for the
-legacy path, but the new user-facing workflow no longer requires HandBrakeCLI
-installation. No HandBrake binaries are distributed.
+Video publication and cancellation tests use a synthetic encoder stub; actual FFmpeg encoding is tested separately with generated media. No legacy video engine is required.
