@@ -29,6 +29,10 @@ The Image Cleanup workspace reduces mild photographic noise in smooth areas whil
 
 Cleanup also works as an optional toggle in Compress, Convert and Vectorize (raster paths); video and original SVG passthrough are unaffected. Cleanup is disabled in replace-originals mode and has a 24-megapixel processing limit. This is an ordinary image restoration tool, not a SynthID detector or watermark removal guarantee. Chomp's existing re-encoding can discard metadata; edited exports are derivatives and originals should be kept for provenance.
 
+## SynthID verification
+
+When a raster image is selected, the preview includes a compact SynthID verification banner with keyboard-accessible information. **Verify SynthID** opens the official public detector (https://synthid.com/) in the system browser. Chomp does not send the selected file or obtain a result automatically; the user chooses the file in the external service. The banner therefore says "not checked," not "detected" or "clean." The official detection API is not generally available, and ordinary image cleanup is not a SynthID removal feature.
+
 ## Appearance and size limits
 
 Appearance follows the system theme. Mac users can optionally select System, Light, or Dark from the Appearance menu. 

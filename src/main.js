@@ -54,6 +54,11 @@ document.querySelector('#app').innerHTML = `
       <div class="center-column">
         <section class="preview-panel" aria-label="Image comparison">
           <header class="preview-heading"><div><strong>Preview</strong><span id="selected-name" class="selected-filename"></span></div><div class="preview-heading-right"><span id="preview-badge" class="format-badge">SVG · transparent</span><span id="preview-status">Ready</span></div></header>
+          <div id="provenance-banner" class="provenance-banner" hidden>
+            <span class="provenance-icon">${icon('shield')}</span><div class="provenance-copy"><strong id="provenance-label">SynthID not checked</strong><span id="provenance-detail">Verify the original image with the official detector.</span></div>
+            <div class="provenance-actions"><button type="button" id="provenance-verify">Verify SynthID</button><button type="button" id="provenance-info" aria-label="About SynthID and Content Credentials" aria-describedby="provenance-tooltip">ⓘ</button>
+            <div role="tooltip" id="provenance-tooltip">SynthID is an invisible digital watermark embedded in some AI-generated or AI-edited media. It is different from Content Credentials (C2PA), which record provenance in metadata. A negative result does not prove an image is human-made. Chomp does not upload your files or remove provenance watermarks.</div></div>
+          </div>
           <div class="preview-stage" id="preview-stage">
             <div class="preview-image-wrap result-image" id="result-layer"><img id="result-img" alt="Processed image preview" hidden><img id="vector-source-overlay" class="vector-source-overlay" alt="" aria-hidden="true" hidden></div>
             <div class="preview-image-wrap original-image" id="original-layer"><img id="original-img" alt="Original image preview" hidden></div>
@@ -957,9 +962,22 @@ function afterShapeEdit(){
   refreshEditedPreview();
 }
 
+function updateProvenanceBanner(item=selectedItem()){
+  const visible=!!item && item.kind!=='video' && item.format!=='svg' && workspaceMode!=='video';
+  $('provenance-banner').hidden=!visible;
+  $('provenance-verify').disabled=running||!api?.openSynthID;
+}
+$('provenance-verify').onclick=async()=>{
+  if(running||!api?.openSynthID)return;
+  try{
+    await api.openSynthID();
+    notice('Official detector opened. Choose the original file there if you want to verify it. Chomp has not uploaded anything.');
+  }catch(error){notice(error.message||'Could not open the official detector.');}
+};
 function selectItem(item){
   closeVectorEditor();
   selectedId=item?.id??null;
+  updateProvenanceBanner(item);
   previewPanMode=false;previewPointer=null;setZoom(1);
   document.querySelectorAll('.image-row').forEach(el=>el.classList.toggle('selected',el.dataset.id===String(selectedId)));
   $('selected-name').textContent=item?(item.relative||item.name):'No media selected';
@@ -1162,6 +1180,7 @@ function buttonState() {
   document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running);
   $('folder-modes').disabled = running || scanning;
   $('settings').disabled = running;
+  updateProvenanceBanner();
   $('total').textContent = items.length ? `${items.filter(i=>i.kind!=='video').length} image(s) · ${items.filter(i=>i.kind==='video').length} video(s) · ${bytes(items.reduce((s, i) => s + i.size, 0))}` : 'No files added yet';
   $('count').textContent = items.length;
   $('empty-note').hidden = items.length > 0;
