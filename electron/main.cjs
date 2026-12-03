@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
+const { createSidecar } = require('./metadata-sidecar.cjs');
 const { createUpdateService } = require('./updater.cjs');
 const { supported, videoSupported, saveUnique } = require('./files.cjs');
 const { VIDEO_LIMIT, processVideo } = require('./video.cjs');
@@ -126,6 +127,15 @@ app.whenReady().then(async () => {
     const data = new Uint8Array(await fs.readFile(entry.path));
     await verifyFile(entry); entry.readSnapshot = { ...entry.snapshot };
     return data;
+  });
+  handle('save-metadata-sidecar', async ({id,fields}={}) => {
+    if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
+    const entry=inputs.get(id);if(!entry||entry.kind!=='image'||! /\.(jpe?g|png|webp)$/i.test(entry.path))throw Error('Select a supported original image.');
+    const xml=createSidecar(fields);activeWrites++;
+    try{await verifyFile(entry);const target=await dialog.showSaveDialog(win,{title:'Save XMP metadata sidecar',defaultPath:path.join(path.dirname(entry.path),path.basename(entry.path,path.extname(entry.path))+'.xmp'),filters:[{name:'XMP metadata',extensions:['xmp']}]});if(target.canceled||!target.filePath)return null;
+    if(path.extname(target.filePath).toLowerCase()!=='.xmp')throw Error('Choose an .xmp filename.');await verifyFile(entry);
+    try{await fs.writeFile(target.filePath,xml,{flag:'wx',encoding:'utf8'});}catch(error){if(error.code==='EEXIST')throw Error('A file already exists. Choose a different sidecar name.');throw error;}
+    return {filename:path.basename(target.filePath)};}finally{activeWrites--;}
   });
   handle('forget-images', ids => {
     if (activeBatch || preparing) return;

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('desktop', {
   pickFolders: () => ipcRenderer.invoke('pick-folders'),
   dropImages: files => ipcRenderer.invoke('drop-images', files.map(file => webUtils.getPathForFile(file))),
   readImage: id => ipcRenderer.invoke('read-image', id),
+  saveMetadataSidecar: payload => ipcRenderer.invoke('save-metadata-sidecar',payload),
   forgetImages: ids => ipcRenderer.invoke('forget-images', ids),
   clearInputs: () => ipcRenderer.invoke('clear-inputs'),
   beginBatch: options => ipcRenderer.invoke('begin-batch', options),
