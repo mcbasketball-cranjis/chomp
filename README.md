@@ -23,6 +23,12 @@ No external tool installation or media upload is required. The existing
 preserved. The video encoder and source terms are documented in
 [Bundled FFmpeg](docs/BUNDLED_FFMPEG.md).
 
+## Image Cleanup
+
+The Image Cleanup workspace reduces mild photographic noise in smooth areas while protecting strong edges and alpha boundaries. It runs in the existing local JavaScript image worker without external libraries, model downloads, or uploads. Adjust the strength and use the comparison slider; the preview reports pixel-level PSNR and percentage of modified pixels **before** export encoding. The processing stage retains dimensions, preserves alpha values, and has a 40 dB PSNR floor. Lossy output, resizing and other optional transformations can change final fidelity. Default PNG export avoids additional lossy compression.
+
+Cleanup also works as an optional toggle in Compress, Convert and Vectorize (raster paths); video and original SVG passthrough are unaffected. Cleanup is disabled in replace-originals mode and has a 24-megapixel processing limit. This is an ordinary image restoration tool, not a SynthID detector or watermark removal guarantee. Chomp's existing re-encoding can discard metadata; edited exports are derivatives and originals should be kept for provenance.
+
 ## Appearance and size limits
 
 Appearance follows the system theme. Mac users can optionally select System, Light, or Dark from the Appearance menu. 

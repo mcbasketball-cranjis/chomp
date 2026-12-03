@@ -35,6 +35,7 @@ document.querySelector('#app').innerHTML = `
       <button type="button" data-workspace="compress">${icon('layers')}<span>Compress</span></button>
       <button type="button" data-workspace="convert">${icon('arrow')}<span>Convert</span></button>
       <button type="button" class="active" data-workspace="vectorize">${icon('spark')}<span>Vectorize</span></button>
+      <button type="button" data-workspace="cleanup">${icon('spark')}<span>Image Cleanup</span></button>
       <button type="button" data-workspace="video">${icon('video')}<span>Video</span></button>
     </nav>
     <div class="sidebar-divider"></div>
@@ -155,6 +156,15 @@ document.querySelector('#app').innerHTML = `
               </details>
               
             </section>
+            <section id="cleanup-controls" class="settings-section">
+              <label id="cleanup-toggle-row" class="toggle-row"><span><strong>Image cleanup</strong></span><input id="cleanup-enabled" type="checkbox" role="switch"><span class="switch"></span></label>
+              <div id="cleanup-options" hidden>
+                <div class="label-row"><label class="field-label" for="cleanup-strength">Noise reduction</label><output id="cleanup-value">40</output></div>
+                <input id="cleanup-strength" type="range" min="0" max="100" value="40"><div class="range-labels"><span>Gentle</span><span>Stronger</span></div>
+                <p class="hint">Reduces mild noise in smooth areas while protecting edges and transparency. Up to 24 MP. Exports are edited derivatives; retain originals for provenance.</p>
+                <p id="cleanup-metrics" class="hint" aria-live="polite"></p>
+              </div>
+            </section>
             <div class="settings-section" id="background-section">
               <label class="toggle-row"><span><strong>Remove background</strong></span><input id="remove-bg" type="checkbox" role="switch"><span class="switch"></span></label>
               <div id="background-controls" hidden>
@@ -236,6 +246,13 @@ let sampleCanvas=null,sampleContext=null,sampleImageId=null;
 const inspectorBoundsCache=new Map();
 const INSPECTOR_PAGE_SIZE=48;
 const SVG_NS='http://www.w3.org/2000/svg';
+const cleanupSettings = () => ({ enabled: workspaceMode!=='video' && mode()!=='replace' && (workspaceMode==='cleanup'||$('cleanup-enabled').checked), strength:Number($('cleanup-strength').value) });
+function updateCleanupControls(){
+  const available=workspaceMode!=='video'&&mode()!=='replace';
+  $('cleanup-controls').hidden=!available;
+  $('cleanup-toggle-row').hidden=workspaceMode==='cleanup';
+  $('cleanup-options').hidden=!available||!cleanupSettings().enabled;
+}
 const traceControls = () => normalizeTraceOptions({
   mode:$('trace-mode').value, colors:$('trace-colors').value,
   smoothing:$('trace-smoothing').value,corners:$('trace-corners').value,
@@ -279,14 +296,15 @@ function limitPan(){
   previewY=Math.max(-maxY,Math.min(maxY,previewY));
 }
 const MIME={jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',avif:'image/avif'};
-const workspaceCopy={compress:['Compress','Compression'],convert:['Convert','Conversion'],vectorize:['Vectorize','Vectorization'],video:['Video','Video compression']};
-const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',video:'webp'};
+const workspaceCopy={compress:['Compress','Compression'],convert:['Convert','Conversion'],vectorize:['Vectorize','Vectorization'],cleanup:['Image Cleanup','Cleanup settings'],video:['Video','Video compression']};
+const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',cleanup:'png',video:'webp'};
 // The input formats are intentionally shared, including SVG. These lists only
 // restrict OUTPUT choices, so SVG -> PNG/JPEG/WebP/AVIF remains possible in Convert.
 const outputFormats={
   compress:['original','webp','jpg','png','avif'],
   video:['original','webp','jpg','png','avif'],
   convert:['webp','jpg','png','avif'],
+  cleanup:['png','webp','jpg','avif'],
   vectorize:['svg']
 };
 const optionLabels=new Map([...$('format').options].map(option=>[option.value,option.textContent]));
@@ -367,7 +385,7 @@ async function sourceSha256(data){
 }
 function vectorSignature(){
   return JSON.stringify({
-    detail:$('trace-detail').value, options:traceControls(),
+    detail:$('trace-detail').value, options:traceControls(), cleanup:cleanupSettings(),
     removeBackground:$('remove-bg').checked, tolerance:$('bg-tolerance').value,
     area:document.querySelector('[name="bg-mode"]:checked').value,
     background:$('bg-color-source').value==='manual' ? $('bg-color').value : null,
@@ -980,6 +998,7 @@ function queuePreview(){
   }
   sampleContext=null;sampleCanvas=null;sampleImageId=null;
   stopPreview();$('preview-status').textContent='Rendering…';
+  $('cleanup-metrics').textContent='';
   $('metric-output').textContent='—';$('metric-savings').textContent='—';
   previewTimer=setTimeout(renderPreview,350);
 }
@@ -1049,6 +1068,7 @@ async function renderPreview(){
       const percent=Math.round((1-result.bytes.byteLength/item.size)*100);
       $('metric-savings').textContent=percent>=0?percent+'% smaller':Math.abs(percent)+'% larger';
       $('preview-status').textContent='Preview ready';
+      if(result.cleanupMetrics){const m=result.cleanupMetrics;$('cleanup-metrics').textContent=m.changedPixels ? m.psnr.toFixed(1)+' dB PSNR · '+m.changedPercent.toFixed(1)+'% of pixels adjusted (before encoding)' : 'No pixel changes needed';}
       $('stage-caption').textContent=item.format.toUpperCase()+' · '+result.width+' × '+result.height;
       if(editorPending && currentVectorEditor(item)){
         editorPending=false;
@@ -1074,7 +1094,7 @@ async function renderPreview(){
       bytes:data,bitmap,format:target,sourceFormat:item.format,
       quality:Number($('quality').value),maxSize:$('resize').checked?Number($('max-size').value):null,
       maxBytes:$('limit-size').checked?Math.floor(Number($('max-bytes').value)*Number($('size-unit').value)):null,
-      traceDetail:$('trace-detail').value,traceOptions:traceControls(),traceEditable:tracingForEditor,removeBackground:$('remove-bg').checked,
+      traceDetail:$('trace-detail').value,traceOptions:traceControls(),traceEditable:tracingForEditor,cleanup:cleanupSettings(),removeBackground:$('remove-bg').checked,
       bgTolerance:Number($('bg-tolerance').value),bgMode:document.querySelector('[name="bg-mode"]:checked').value,
       bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null
     };
@@ -1123,6 +1143,7 @@ function buttonState() {
   const label=replacing?'Replace original images':
     eligible.length && eligible.every(i=>i.status==='done')?'Export again':
     workspaceMode==='vectorize' && $('format').value==='svg'?'Export '+eligible.length+' SVG'+(eligible.length===1?'':'s'):
+    workspaceMode==='cleanup'?'Clean up '+amount:
     workspaceMode==='convert'?'Convert '+amount:
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
@@ -1148,7 +1169,7 @@ function buttonState() {
   $('preview-stage').classList.toggle('is-empty',!items.length);
   $('quick-panel').hidden = !isFolderBatch();
   document.querySelector('[name="folder-mode"][value="replace"]').disabled=containsVideo;
-  updateVideoControls();
+  updateVideoControls();updateCleanupControls();
   $('folder-count').textContent = `${folderRoots.length} folder${folderRoots.length === 1 ? '' : 's'}`;
   $('source-folders').textContent = folderRoots.map(root => root.name).join(' · ');
   const actuallyReplacing=mode()==='replace';
@@ -1486,6 +1507,8 @@ $('new-batch').onclick = clearBatch;
 $('folder').onclick = async () => { if (!api) return; try { const folder = await api.pickOutput(); if (folder) { output = folder; $('folder-label').textContent = folder.split(/[\\/]/).filter(Boolean).pop() || folder; $('folder').title = folder; buttonState(); } } catch (e) { notice(e.message); } };
 function quality() { $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
 $('quality').oninput = quality;
+$('cleanup-enabled').onchange=()=>{updateCleanupControls();queuePreview();};
+$('cleanup-strength').oninput=()=>{$('cleanup-value').textContent=$('cleanup-strength').value;queuePreview();};
 document.querySelectorAll('[data-quality]').forEach(el => el.onclick = () => { $('quality').value = el.dataset.quality; quality(); });
 $('resize').onchange=()=>{$('resize-options').hidden=!$('resize').checked;queuePreview();};
 $('limit-size').onchange=()=>{$('limit-options').hidden=!$('limit-size').checked;queuePreview();};
@@ -1549,7 +1572,7 @@ $('format').onchange = () => {
   $('limit-section').hidden = workspaceMode==='video' || format === 'svg';
   $('advanced-settings').hidden = workspaceMode==='video' || svgPassthrough;
   $('background-section').hidden = workspaceMode==='video' || opaque || svgPassthrough;
-  $('preview-after-label').textContent=format==='svg'?'VECTOR':'RESULT';
+  $('preview-after-label').textContent=format==='svg'?'VECTOR':workspaceMode==='cleanup'?'CLEANED':'RESULT';
   $('preview-badge').textContent=format==='svg'?'SVG · transparent':format==='original'?'Original format':format.toUpperCase()+(format==='jpg'?' · opaque':' · transparency');
   $('remove-bg').disabled = opaque || svgPassthrough;
   if ($('remove-bg').disabled && $('remove-bg').checked) { $('remove-bg').checked = false; $('remove-bg').onchange(); }
@@ -1575,7 +1598,7 @@ $('compress').onclick = async () => {
   if (workspaceMode!=='video' && $('resize').checked && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
   const maxBytes = workspaceMode!=='video' && $('format').value !== 'svg' && $('limit-size').checked ? Math.floor(Number($('max-bytes').value) * Number($('size-unit').value)) : null;
   if (workspaceMode!=='video' && maxBytes !== null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) { notice('Set a file size between 1 KB and 512 MB.'); $('max-bytes').focus(); return; }
-  const settings = { format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
+  const settings = { format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), cleanup:cleanupSettings(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
   if (workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
   const outputMode = mode();
   const eligible=eligibleItems();

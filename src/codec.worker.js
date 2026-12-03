@@ -10,6 +10,7 @@ import { initEmscriptenModule } from '@jsquash/avif/utils.js';
 import { defaultOptions as avifOptions } from '@jsquash/avif/meta.js';
 import avifWasm from '@jsquash/avif/codec/enc/avif_enc.wasm?url';
 import { fitImage } from './fit-size.js';
+import { cleanupImage } from './image-cleanup.js';
 import { removeBackgroundColor, traceImageData, tracePreset } from './vectorize.js';
 import { normalizeTraceOptions, tracePixelBudget } from './trace-options.js';
 import { sampleSolidMatte } from './logo-trace.js';
@@ -31,7 +32,7 @@ function validateSvg(bytes) {
   return source;
 }
 
-self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize, maxBytes, traceDetail, traceOptions, traceEditable, removeBackground, bgTolerance, bgMode, bgColor, bitmap: decodedBitmap } }) => {
+self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize, maxBytes, traceDetail, traceOptions, traceEditable, removeBackground, bgTolerance, bgMode, bgColor, cleanup, bitmap: decodedBitmap } }) => {
   let bitmap;
   try {
     if (!['jpg', 'png', 'webp', 'avif', 'svg'].includes(format)) throw new Error('Unsupported output format.');
@@ -53,6 +54,12 @@ self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize,
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bitmap, 0, 0, width, height); bitmap.close(); bitmap = null;
+    let cleanupMetrics=null;
+    if(cleanup?.enabled && (!svgSource || format!=='svg')){
+      const pixels=ctx.getImageData(0,0,width,height);
+      cleanupMetrics=cleanupImage(pixels,cleanup);
+      ctx.putImageData(pixels,0,0);
+    }
     let removedMatte = null;
     if (removeBackground && (!svgSource || format !== 'svg')) {
       const pixels = ctx.getImageData(0, 0, width, height);
@@ -119,7 +126,7 @@ self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize,
     const small = new OffscreenCanvas(80, 80), preview = small.getContext('2d');
     preview.drawImage(previewCanvas, 0, 0, 80, 80);
     const thumbnail = await (await small.convertToBlob({ type: 'image/webp', quality: .7 })).arrayBuffer();
-    self.postMessage({ bytes: result, thumbnail, width: resultWidth, height: resultHeight, quality: resultQuality }, [result.buffer, thumbnail]);
+    self.postMessage({ bytes: result, thumbnail, width: resultWidth, height: resultHeight, quality: resultQuality, cleanupMetrics }, [result.buffer, thumbnail]);
   } catch (error) { self.postMessage({ error: error.message || 'Could not decode this image.' }); }
   finally { if (bitmap) bitmap.close(); }
 };
