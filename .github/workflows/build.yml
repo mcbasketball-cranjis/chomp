@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'release/2.6.0-beta.3']
     tags: ['v*']
 permissions:
   contents: read
@@ -49,12 +49,16 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]; then
             channel=beta
-            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
-              echo "Beta publishing requires an explicit version tag." >&2
+            if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "release/$version" ]]; then
+              echo "Beta publishing requires an explicit matching version tag or release branch." >&2
               exit 1
             fi
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             channel=stable
+            if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "main" ]]; then
+              echo "Stable publishing from a preview branch is forbidden." >&2
+              exit 1
+            fi
           else
             echo "Unsupported release version." >&2
             exit 1
@@ -89,6 +93,31 @@ jobs:
             gh release create "$tag" "${args[@]}"
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
+  beta-validate:
+    needs: prepare-release
+    if: needs.prepare-release.outputs.channel == 'beta' && needs.prepare-release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq inkscape ghostscript poppler-utils ffmpeg
+      - run: pnpm test:documents:real
+      - run: pnpm build
+      - run: node node_modules/electron/install.js
+      - run: xvfb-run --auto-servernum pnpm test:vector
+      - run: xvfb-run --auto-servernum pnpm test:desktop
+      - run: xvfb-run --auto-servernum node tests/mixed-media-desktop.cjs
+      - run: xvfb-run --auto-servernum pnpm test:folders
+      - run: xvfb-run --auto-servernum pnpm test:appearance
   build:
     needs: prepare-release
     if: needs.prepare-release.outputs.skip != 'true'
@@ -122,8 +151,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - run: pnpm test
-      - name: Stage and verify approved bundled document tools before release
+      - name: Stage and verify approved bundled document tools before stable release
+        if: needs.prepare-release.outputs.channel == 'stable'
         run: node scripts/stage-document-tools.mjs
+      - name: Explicit beta limitation — document helpers are external
+        if: needs.prepare-release.outputs.channel == 'beta'
+        run: node scripts/verify-document-tools.mjs
       - name: Build Windows packages
         if: matrix.platform == 'win'
         run: pnpm dist:win
@@ -156,7 +189,7 @@ jobs:
         run: pnpm store:msix
 
       - name: Verify Mac in-place update, rollback and tamper rejection
-        if: matrix.platform == 'mac' && needs.prepare-release.outputs.channel == 'stable'
+        if: matrix.platform == 'mac'
         run: node scripts/test-mac-updater.mjs
       - name: Cross-package Apple Silicon (arm64) on Intel macOS
         if: matrix.platform == 'mac'
@@ -241,8 +274,8 @@ jobs:
             echo "::endgroup::"
           done
   release:
-    needs: [prepare-release, build, video-smoke]
-    if: needs.prepare-release.outputs.skip != 'true'
+    needs: [prepare-release, build, video-smoke, beta-validate]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write

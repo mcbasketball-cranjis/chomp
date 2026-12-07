@@ -54,7 +54,7 @@ document.querySelector('#app').innerHTML = `
       <button type="button" id="add-folder" class="add-folder">${icon('folder')} Add folder</button>
     </div>
     <div class="queue-footer"><span id="total">No images added yet</span><button id="clear" class="text-button" disabled>Clear all</button></div>
-    <div class="sidebar-updates"><button id="updates-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.5.2</span></div>
+    <div class="sidebar-updates"><button id="updates-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.6.0-beta.3</span></div>
   </aside>
   <main class="main-content" id="processing-workspace">
     <header class="intro"><h1 id="workspace-title">Compress</h1><div class="header-actions"><button type="button" class="button secondary" id="new-batch" hidden>Clear all</button><button type="button" class="button secondary" id="add">${icon('upload')} Add images</button></div></header>
@@ -255,7 +255,7 @@ document.querySelector('#app').innerHTML = `
     <section class="updates-dialog" role="dialog" aria-modal="true" aria-labelledby="updates-heading">
       <header class="updates-dialog-header"><h2 id="updates-heading">Software update</h2></header>
       <div class="updates-dialog-body">
-        <div class="updates-version" id="updates-version">Chomp 2.5.2</div>
+        <div class="updates-version" id="updates-version">Chomp 2.6.0-beta.3</div>
         <p id="updates-message">Check for updates.</p>
         <div class="updates-progress" id="updates-progress-wrap" hidden><progress max="100" value="0" id="updates-progress"></progress><span id="updates-percent"></span></div>
         <p id="updates-warning" class="updates-warning" hidden></p>
@@ -1791,7 +1791,7 @@ $('compress').onclick = async () => {
     if(selectedItem())queuePreview();
   }
 };
-let updateState = { version: '2.5.2', mode: 'unavailable', status: 'idle', availableVersion: null, progress: 0 };
+let updateState = { version: '2.6.0-beta.3', mode: 'unavailable', status: 'idle', availableVersion: null, progress: 0 };
 let lastUpdateNotice = '';
 let updateDialogOpen = false;
 let updateReturnFocus = null;
