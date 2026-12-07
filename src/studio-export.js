@@ -24,7 +24,7 @@ export function vectorSvg(layers,w,h){
     if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='text')node='<text x="0" y="'+l.size+'" font-family="'+xml(l.font||'sans-serif')+'" font-size="'+l.size+'" fill="'+fill+'">'+xml(l.text)+'</text>';
-    else if(l.type==='brush'||l.type==='line')node='<polyline points="'+(l.type==='line'?('0,0 '+l.w+','+l.h):l.points.map(p=>p.join(',')).join(' '))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="round" stroke-linejoin="round"/>';
+    else if(l.type==='brush'||l.type==='line')node='<polyline transform="scale('+(l.w/(l.originalW||l.w))+' '+(l.h/(l.originalH||l.h))+')" points="'+(l.type==='line'?('0,0 '+l.w+','+l.h):l.points.map(p=>p.join(',')).join(' '))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="round" stroke-linejoin="round"/>';
     else continue;
     body.push('<g opacity="'+l.opacity+'" transform="'+layerTransform(l)+'">'+node+'</g>');
   }return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+body.join('')+'</svg>';
