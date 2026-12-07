@@ -36,6 +36,7 @@ jobs:
     outputs:
       tag: ${{ steps.prepare.outputs.tag }}
       skip: ${{ steps.prepare.outputs.skip }}
+      channel: ${{ steps.prepare.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
       - name: Create or resume an unpublished release
@@ -46,6 +47,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version="$(node -p "require('./package.json').version")"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]; then
+            channel=beta
+            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+              echo "Beta publishing requires an explicit version tag." >&2
+              exit 1
+            fi
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            channel=stable
+          else
+            echo "Unsupported release version." >&2
+            exit 1
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           tag="v${version}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "$tag" ]]; then
@@ -66,7 +80,9 @@ jobs:
             fi
             echo "Resuming draft $tag."
           else
-            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md
+            args=(--draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md)
+            if [[ "$channel" == "beta" ]]; then args+=(--prerelease --latest=false); fi
+            gh release create "$tag" "${args[@]}"
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
   build:
@@ -130,11 +146,11 @@ jobs:
       - run: pnpm test:ffmpeg:package
       - run: pnpm test:package
       - name: Build Microsoft Store MSIX when Partner Center identity is configured
-        if: matrix.platform == 'win' && hashFiles('store/identity.json') != ''
+        if: matrix.platform == 'win' && needs.prepare-release.outputs.channel == 'stable' && hashFiles('store/identity.json') != ''
         run: pnpm store:msix
 
       - name: Verify Mac in-place update, rollback and tamper rejection
-        if: matrix.platform == 'mac'
+        if: matrix.platform == 'mac' && needs.prepare-release.outputs.channel == 'stable'
         run: node scripts/test-mac-updater.mjs
       - name: Cross-package Apple Silicon (arm64) on Intel macOS
         if: matrix.platform == 'mac'
@@ -182,7 +198,7 @@ jobs:
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             files=(release/*.dmg release/*.zip)
           else
-            files=(release/*-Setup.exe release/*-Portable.exe release/*-Store-unsigned.msix release/*.zip release/latest.yml release/Defender-*.json release/Defender-*.txt)
+            files=(release/*-Setup.exe release/*-Portable.exe release/*-Store-unsigned.msix release/*.zip release/latest.yml release/beta.yml release/Defender-*.json release/Defender-*.txt)
           fi
           if (( ${#files[@]} == 0 )); then
             echo "No distributable packages found" >&2
@@ -231,7 +247,7 @@ jobs:
     name: Submit new MSIX release to Microsoft Store
     # Opt-in only after the first Store version is certified and published.
     needs: [prepare-release, release]
-    if: needs.release.result == 'success' && vars.CHOMP_STORE_AUTO_PUBLISH == 'true'
+    if: needs.release.result == 'success' && needs.prepare-release.outputs.channel == 'stable' && vars.CHOMP_STORE_AUTO_PUBLISH == 'true'
     runs-on: windows-2022
     timeout-minutes: 50
     permissions:
@@ -294,7 +310,8 @@ jobs:
   update-smoke:
     # Only after 2.1.1 is published: verify the ACTUAL 2.1.0 Windows
     # installer detects and downloads 2.1.1 from GitHub Releases.
-    needs: release
+    needs: [prepare-release, release]
+    if: needs.prepare-release.outputs.channel == 'stable'
     runs-on: windows-2022
     timeout-minutes: 25
     permissions:
