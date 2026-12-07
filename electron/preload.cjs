@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('desktop', {
   setPdfExtraction:value=>ipcRenderer.invoke('set-pdf-extraction',value),
   sendFeedback:payload=>ipcRenderer.invoke('send-feedback',payload),
   studioSave:bytes=>ipcRenderer.invoke('studio-save',bytes),
+  studioSaveProject:bytes=>ipcRenderer.invoke('studio-save-project',bytes),
+  studioDirty:value=>ipcRenderer.invoke('studio-dirty',value),
   onOpenSettings:callback=>{const listener=()=>callback();ipcRenderer.on('open-settings',listener);return()=>ipcRenderer.removeListener('open-settings',listener);},
   getAppearance: () => ipcRenderer.invoke('get-appearance'),
   setAppearance: theme => ipcRenderer.invoke('set-appearance', theme),

@@ -1,10 +1,11 @@
+import {encodeProject,decodeProject} from './studio-project.js';
 import {decodeIco,encodeIco} from './ico.js';
 import {decodeSvgBitmap} from './svg-input.js';
 import {presets,exportDimensions,vectorSvg} from './studio-export.js';
 export function mountStudio({api,selectedItem,isBusy,notify}){
   const d=document.createElement('dialog');d.className='chomp-dialog studio-dialog';
-  d.innerHTML='<header><div><h2>Chomp Studio <small class="brand-version">Alpha</small></h2><small class="hint">Make something, or edit a photo.</small></div><div class="studio-header-actions"><button id="s-undo">Undo</button><button id="s-redo">Redo</button><button id="s-export" class="button primary">Export…</button><button data-close aria-label="Close studio">×</button></div></header>'+
-  '<div class="studio-body"><aside class="studio-tools"><h3>Start</h3><button id="s-open">Open image…</button><input id="s-file" type="file" accept=".png,.jpg,.jpeg,.webp,.avif,.ico,.svg" hidden><button id="s-add">Add image layer…</button><button id="s-queue">Add selected queue image</button><button id="s-new">New canvas</button><details><summary>Canvas size</summary><label>Width <input id="s-width" type="number" min="1" max="4096" value="1200"></label><label>Height <input id="s-height" type="number" min="1" max="4096" value="800"></label><button id="s-resize">Resize canvas</button></details>'+
+  d.innerHTML='<header><div><h2>Chomp Studio <small class="brand-version">Alpha</small></h2><small class="hint">Make something, or edit a photo.</small></div><div class="studio-header-actions"><button id="s-undo">Undo</button><button id="s-redo">Redo</button><button id="s-project-save">Save project…</button><button id="s-export" class="button primary">Export…</button><button data-close aria-label="Close studio">×</button></div></header>'+
+  '<div class="studio-body"><aside class="studio-tools"><h3>Start</h3><button id="s-project-open">Open project…</button><input id="s-project-file" type="file" accept=".chomp" hidden><button id="s-open">Open image…</button><input id="s-file" type="file" accept=".png,.jpg,.jpeg,.webp,.avif,.ico,.svg" hidden><button id="s-add">Add image layer…</button><button id="s-queue">Add selected queue image</button><button id="s-new">New canvas</button><details><summary>Canvas size</summary><label>Width <input id="s-width" type="number" min="1" max="4096" value="1200"></label><label>Height <input id="s-height" type="number" min="1" max="4096" value="800"></label><button id="s-resize">Resize canvas</button></details>'+
   '<h3>Tools</h3><div class="studio-tool-grid" role="group" aria-label="Drawing tools"><button data-tool="move">Select / Move</button><button data-tool="crop">Crop</button><button data-tool="brush">Brush</button><button data-tool="text">Text</button><button data-tool="rect">Rectangle</button><button data-tool="ellipse">Ellipse</button></div><p id="s-tool-hint" class="hint"></p><div id="s-draw-controls"><label>Color <input id="s-color" type="color" value="#00aa91"></label><label id="s-draw-size-label">Size <input id="s-size" type="number" min="1" max="200" value="24"></label><label id="s-draw-text-label">Text <input id="s-text" maxlength="200" value="Text"></label></div><label>Zoom <input id="s-zoom" type="range" min="25" max="200" step="25" value="100"></label><button id="s-fit">Fit canvas</button></aside>'+
   '<div class="studio-board"><div class="studio-canvas-wrap"><canvas width="1200" height="800" aria-label="Artwork canvas"></canvas><div id="s-selection" hidden></div><div id="s-crop-box" hidden></div></div></div>'+
   '<aside class="studio-inspector"><h3>Layers</h3><div class="studio-layers" id="s-layers"></div><p id="s-no-selection" class="hint">Select an object or add a layer.</p><div id="s-properties" hidden><label>Name<input id="s-name" maxlength="80"></label><label>Opacity<input id="s-opacity" type="range" min="0" max="100" value="100"></label><div class="studio-inline"><button id="s-up">Up</button><button id="s-down">Down</button><button id="s-hide">Hide</button><button id="s-duplicate">Duplicate</button><button id="s-delete">Delete</button></div>'+
@@ -17,7 +18,8 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
   const status=msg=>q('status').textContent=msg,active=()=>layers[selected],clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
   const clone=()=>({width:canvas.width,height:canvas.height,layers:structuredClone(layers),selected});
   function pruneImages(){const used=new Set([...layers,...history.flatMap(s=>s.layers),...future.flatMap(s=>s.layers)].filter(l=>l.type==='image').map(l=>l.image));for(const [id,img] of images)if(!used.has(id)){img.close?.();images.delete(id);}}
-  function record(){history.push(clone());if(history.length>35)history.shift();future=[];dirty=true;pruneImages();}
+  function setDirty(value){dirty=value;api?.studioDirty?.(value).catch(()=>{});}
+  function record(){history.push(clone());if(history.length>35)history.shift();future=[];setDirty(true);pruneImages();}
   function restore(s){canvas.width=s.width;canvas.height=s.height;layers=s.layers;selected=s.selected;draw();}
   function transform(l){ctx.translate(l.x+l.w/2,l.y+l.h/2);ctx.rotate((l.rotation||0)*Math.PI/180);ctx.scale(l.flipX?-1:1,l.flipY?-1:1);ctx.translate(-l.w/2,-l.h/2);}
   function paint(l){
@@ -53,11 +55,33 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
       const id=++serial;images.set(id,im);const scale=Math.min(1,canvas.width/im.width,canvas.height/im.height),w=im.width*scale,h=im.height*scale;
       layers.push({type:'image',image:id,name,x:(canvas.width-w)/2,y:(canvas.height-h)/2,w,h,opacity:1,adjust:{}});selected=layers.length-1;selectTool('move');draw();status(ext==='svg'?'SVG imported as a raster layer. Use Vectorize for original vector editing.':ext==='ico'?'Largest decodable ICO frame imported.':'Image loaded.');}catch(e){status(e.message);}finally{loading=false;}
   }
+  q('project-save').onclick=async()=>{
+    if(loading||gesture)return;loading=true;
+    try{
+      if(!api?.studioSaveProject)throw Error('Use the desktop app to save a project.');
+      const assets=[];for(const id of new Set(layers.filter(l=>l.type==='image').map(l=>l.image))){
+        const im=images.get(id);if(!im)throw Error('Missing image layer.');const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);assets.push({id,width:c.width,height:c.height,png:c.toDataURL('image/png')});
+      }
+      const bytes=encodeProject({format:'chomp-studio',version:1,width:canvas.width,height:canvas.height,layers,assets});
+      if(await api.studioSaveProject(bytes)){setDirty(false);status('Editable project saved.');}
+    }catch(e){status(e.code==='EEXIST'?'Choose a new project filename; existing projects are not overwritten.':e.message);}finally{loading=false;}
+  };
+  q('project-open').onclick=()=>{if(!loading&&(!dirty||window.confirm('Open another project and discard unsaved changes?')))q('project-file').click();};
+  q('project-file').onchange=async()=>{const file=q('project-file').files[0];q('project-file').value='';if(!file||loading)return;loading=true;const decoded=new Map();
+    try{
+      if(file.size>128*1024*1024)throw Error('Project exceeds 128 MB.');
+      const p=decodeProject(new Uint8Array(await file.arrayBuffer()));
+      for(const a of p.assets){const raw=atob(a.png.slice(a.png.indexOf(',')+1));const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));if(bytes.length<24||bytes[0]!==137||bytes[1]!==80||bytes[2]!==78||bytes[3]!==71||new DataView(bytes.buffer).getUint32(16)!==a.width||new DataView(bytes.buffer).getUint32(20)!==a.height)throw Error('Invalid project image.');const im=await createImageBitmap(new Blob([bytes],{type:'image/png'}));if(im.width!==a.width||im.height!==a.height){im.close();throw Error('Project image dimensions do not match.');}decoded.set(a.id,im);}
+      if(!d.open)throw Error('Studio was closed.');
+      for(const im of images.values())im.close?.();images.clear();for(const [id,im] of decoded)images.set(id,im);decoded.clear();
+      history=[];future=[];serial=Math.max(serial,...p.assets.map(a=>a.id));restore({width:p.width,height:p.height,layers:p.layers,selected:p.layers.length-1});selectTool('move');setDirty(false);status('Editable project opened.');
+    }catch(e){status(e.message);}finally{for(const im of decoded.values())im.close?.();loading=false;}
+  };
   q('open').onclick=()=>{fileMode='open';q('file').click();};q('add').onclick=()=>{fileMode='add';q('file').click();};
   q('file').onchange=()=>{const f=q('file').files[0];if(f)addImage(f,f.name,fileMode);q('file').value='';};
   q('queue').onclick=async()=>{try{const i=selectedItem();if(!i||!['jpg','png','webp','avif','ico','svg'].includes(i.format)||!api)throw Error('Select an image in the Chomp queue first.');await addImage(new Blob([await api.readImage(i.id)]),i.name,'add');}catch(e){status(e.message);}};
-  q('undo').onclick=()=>{if(history.length){future.push(clone());restore(history.pop());dirty=true;}};
-  q('redo').onclick=()=>{if(future.length){history.push(clone());restore(future.pop());dirty=true;}};
+  q('undo').onclick=()=>{if(history.length){future.push(clone());restore(history.pop());setDirty(true);}};
+  q('redo').onclick=()=>{if(future.length){history.push(clone());restore(future.pop());setDirty(true);}};
   q('name').onchange=()=>mutate(l=>l.name=q('name').value.trim()||l.name);
   q('opacity').onchange=()=>mutate(l=>l.opacity=Number(q('opacity').value)/100);
   for(const k of ['x','y','w','h'])q(k).onchange=()=>{const value=Number(q(k).value);if(Number.isFinite(value))mutate(l=>l[k]=clamp(value,['w','h'].includes(k)?1:-8192,8192));};
@@ -87,7 +111,7 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
   function applyPreset(){const p=presets.find(p=>p.id===e('preset').value),[w,h]=exportDimensions(p,canvas.width,canvas.height);e('format').value=p.format;e('ex-width').value=w;e('ex-height').value=h;e('quality').value=Math.round((p.quality??.92)*100);exportControls();}
   e('preset').onchange=applyPreset;e('format').onchange=()=>{e('preset').value='custom';exportControls();};for(const k of ['ex-width','ex-height','quality'])e(k).oninput=()=>e('preset').value='custom';
   q('export').onclick=()=>{if(gesture||loading)return;e('preset').value='original';applyPreset();e('export-status').textContent='';ex.showModal();};ex.querySelector('[data-close]').onclick=()=>ex.close();
-  e('save').onclick=async()=>{e('save').disabled=true;try{if(!api)throw Error('Use the desktop app to export.');const format=e('format').value,p=presets.find(p=>p.id===e('preset').value);let bytes;if(format==='ico')bytes=await encodeIco(canvas,p.sizes);else if(format==='svg')bytes=new TextEncoder().encode(vectorSvg(layers,canvas.width,canvas.height));else{const w=Number(e('ex-width').value),h=Number(e('ex-height').value);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>4096||h>4096)throw Error('Export dimensions must be 1–4096 pixels.');const c=document.createElement('canvas');c.width=w;c.height=h;const cx=c.getContext('2d');cx.imageSmoothingQuality='high';if(format==='jpg'){cx.fillStyle='#fff';cx.fillRect(0,0,w,h);}const s=Math.min(w/canvas.width,h/canvas.height);cx.drawImage(canvas,(w-canvas.width*s)/2,(h-canvas.height*s)/2,canvas.width*s,canvas.height*s);const type='image/'+(format==='jpg'?'jpeg':format),blob=await new Promise(resolve=>c.toBlob(resolve,type,Number(e('quality').value)/100));if(!blob||blob.type!==type)throw Error('Selected format could not be encoded.');bytes=new Uint8Array(await blob.arrayBuffer());}if(await api.studioSave({format,bytes})){dirty=false;status(format.toUpperCase()+' exported.');ex.close();}}catch(err){e('export-status').textContent=err.message;}finally{e('save').disabled=false;}};
+  e('save').onclick=async()=>{e('save').disabled=true;try{if(!api)throw Error('Use the desktop app to export.');const format=e('format').value,p=presets.find(p=>p.id===e('preset').value);let bytes;if(format==='ico')bytes=await encodeIco(canvas,p.sizes);else if(format==='svg')bytes=new TextEncoder().encode(vectorSvg(layers,canvas.width,canvas.height));else{const w=Number(e('ex-width').value),h=Number(e('ex-height').value);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>4096||h>4096)throw Error('Export dimensions must be 1–4096 pixels.');const c=document.createElement('canvas');c.width=w;c.height=h;const cx=c.getContext('2d');cx.imageSmoothingQuality='high';if(format==='jpg'){cx.fillStyle='#fff';cx.fillRect(0,0,w,h);}const s=Math.min(w/canvas.width,h/canvas.height);cx.drawImage(canvas,(w-canvas.width*s)/2,(h-canvas.height*s)/2,canvas.width*s,canvas.height*s);const type='image/'+(format==='jpg'?'jpeg':format),blob=await new Promise(resolve=>c.toBlob(resolve,type,Number(e('quality').value)/100));if(!blob||blob.type!==type)throw Error('Selected format could not be encoded.');bytes=new Uint8Array(await blob.arrayBuffer());}if(await api.studioSave({format,bytes})){status(format.toUpperCase()+' exported. Save a project to keep editable layers.');ex.close();}}catch(err){e('export-status').textContent=err.message;}finally{e('save').disabled=false;}};
   d.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();q(e.shiftKey?'redo':'undo').click();}else if(e.key==='Delete'&&active())q('delete').click();});
   d.querySelector('[data-close]').onclick=()=>d.close();
   document.getElementById('studio-open').onclick=()=>{if(isBusy()){notify('Finish the current operation first.');return;}if(!d.open)d.showModal();if(dirty)status('Unsaved artwork is still in memory.');selectTool(tool);draw();};

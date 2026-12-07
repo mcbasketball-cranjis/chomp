@@ -137,6 +137,18 @@ app.whenReady().then(async () => {
     await shell.openExternal('mailto:support@pajic.us?subject='+encodeURIComponent('[Chomp] '+category)+'&body='+encodeURIComponent(message+details));
     return true;
   });
+  let studioDirty=false;
+  handle('studio-dirty',value=>{studioDirty=value===true;});
+  handle('studio-save-project',async bytes=>{
+    if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
+    if(!(bytes instanceof Uint8Array)||bytes.length>128*1024*1024||bytes.length<20)throw Error('Invalid project.');
+    activeWrites++;
+    try{const target=await dialog.showSaveDialog(win,{title:'Save editable Chomp project',defaultPath:'Artwork.chomp',filters:[{name:'Chomp Studio project',extensions:['chomp']}]});
+      if(target.canceled||!target.filePath)return false;
+      if(path.extname(target.filePath).toLowerCase()!=='.chomp')throw Error('Choose a .chomp filename.');
+      await fs.writeFile(target.filePath,bytes,{flag:'wx'});return true;
+    }finally{activeWrites--;}
+  });
   handle('studio-save',async ({format,bytes}={})=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
     if(!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>128*1024*1024)throw Error('Invalid artwork export.');
@@ -301,7 +313,7 @@ app.whenReady().then(async () => {
     // Let macOS use the native Icon Composer asset in the packaged app.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
-    win.on('close', event => { if (activeWrites || preparing || activeBatch || documentImporter.busy) event.preventDefault(); });
+    win.on('close', event => { if (activeWrites || preparing || activeBatch || documentImporter.busy){event.preventDefault();return;} if(studioDirty&&dialog.showMessageBoxSync(win,{type:'warning',buttons:['Keep editing','Discard and quit'],defaultId:0,cancelId:0,message:'Your Studio project has unsaved editable changes.'})!==1)event.preventDefault();else studioDirty=false; });
     win.loadURL('chomp://app/index.html');
     win.webContents.once('did-finish-load', () => win.webContents.send('update-status', updates.getState()));
   }
