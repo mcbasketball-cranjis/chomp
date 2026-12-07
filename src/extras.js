@@ -5,7 +5,7 @@ export function mountExtras({api,selectedItem,isBusy,notify}){
   <section class="extras-body"><h3>Appearance</h3><label>Theme <select id="pref-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
   <h3>Updates</h3><label>Update channel <select id="pref-channel"><option value="stable">Stable (recommended)</option><option value="beta">Beta program</option></select></label><p class="hint" id="pref-channel-hint">Beta builds may contain bugs. Leaving beta stops future beta offers; it does not downgrade the installed version. Preview updates open the official installer download.</p>
   <h3>Import</h3><label><input type="checkbox" id="pref-pdf"> Extract embedded pictures from PDFs when importing</label>
-  <p class="hint">PDF extraction requires Poppler (pdfimages). EPS import requires Inkscape with EPS support. Use trusted documents only; these optional local tools are not bundled.</p>
+  <p class="hint">PDF extraction requires Poppler (pdfimages). EPS import requires Inkscape with EPS support. Use trusted documents only. Development builds may require separate local tools.</p>
   <h3>Feedback</h3><p>Send a bug report, suggestion or general feedback to support@pajic.us.</p>
   <label>Category <select id="feedback-category"><option>Bug report</option><option>Feature request</option><option>General feedback</option></select></label>
   <textarea id="feedback-message" maxlength="3000" rows="5" placeholder="What happened, or what would you like to see?" aria-label="Your feedback"></textarea>

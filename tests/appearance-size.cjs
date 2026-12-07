@@ -23,6 +23,15 @@ const root = path.resolve(__dirname, '..');
       assert.equal((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toLowerCase(), theme === 'dark' ? '#101e25' : '#f1f8f7');
       assert.ok(await page.locator('.brand-mark').evaluate(img => img.complete && img.naturalWidth > 0));
       await page.screenshot({ path: path.join(root, 'test-results', `Chomp-${theme}.png`), fullPage: true });
+      for(const [w,h] of [[1240,940],[960,720]]){
+        await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(...size),[w,h]);
+        await page.click('#studio-open');await expect(page.locator('.studio-dialog')).toBeVisible();
+        const bounds=await page.locator('.studio-dialog').evaluate(el=>{const r=el.getBoundingClientRect(),canvas=el.querySelector('canvas').getBoundingClientRect();return {within:r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,canvas:canvas.width>0&&canvas.height>0};});
+        assert.deepEqual(bounds,{within:true,canvas:true});
+        await expect(page.locator('#s-export')).toBeVisible();
+        await page.screenshot({path:path.join(root,'test-results','Studio-'+theme+'-'+w+'.png')});
+        await page.locator('.studio-dialog [data-close]').click();
+      }
     }
     const drag = await page.locator('.titlebar').evaluate(el => getComputedStyle(el).webkitAppRegion); assert.equal(drag, 'drag');
     if (process.platform === 'win32') assert.equal(await page.evaluate(() => navigator.windowControlsOverlay.visible), true);

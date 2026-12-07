@@ -118,8 +118,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - run: pnpm test
-      - name: Require approved bundled document tools before release
-        run: node scripts/verify-document-tools.mjs --required
+      - name: Stage and verify approved bundled document tools before release
+        run: node scripts/stage-document-tools.mjs
       - name: Build Windows packages
         if: matrix.platform == 'win'
         run: pnpm dist:win
