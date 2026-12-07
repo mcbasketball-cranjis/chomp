@@ -1,0 +1,56 @@
+name: Beta 4 source recovery only
+on:
+  push:
+    branches: ['maintenance/beta4-source-recovery']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Locate exact upstream revisions and source build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/chomp-source-inventory"
+          cd "$RUNNER_TEMP/chomp-source-inventory"
+          npm view @wasmedia/wghostscript@0.2.0 --json > wghostscript-npm.json
+          npm view mupdf@1.28.6 --json > mupdf-npm.json
+          node -e 'for(const f of ["wghostscript-npm.json","mupdf-npm.json"]){const p=require("./"+f);console.log(JSON.stringify({name:p.name,version:p.version,license:p.license,gitHead:p.gitHead,repository:p.repository,dist:p.dist},null,2))}'
+          echo '--- Ghostscript wrapper tags ---'
+          git ls-remote --tags https://gitlab.com/wasmedia/wghostscript.git | tail -60
+          rev="$(node -p 'require("./wghostscript-npm.json").gitHead || ""')"
+          git init wghostscript
+          git -C wghostscript remote add origin https://gitlab.com/wasmedia/wghostscript.git
+          if [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+            git -C wghostscript fetch --depth=1 origin "$rev"
+          else
+            git -C wghostscript fetch --depth=1 origin refs/tags/v0.2.0 || git -C wghostscript fetch --depth=1 origin refs/tags/0.2.0
+          fi
+          git -C wghostscript checkout --detach FETCH_HEAD
+          git -C wghostscript submodule update --init --recursive --depth=1
+          git -C wghostscript rev-parse HEAD
+          node -e 'const p=require("./wghostscript/package.json");if(p.version!=="0.2.0")throw Error("Wrong wrapper version")'
+          echo '--- Ghostscript build inputs and scripts ---'
+          find wghostscript/native -maxdepth 4 -type f | sort | head -200 || true
+          git -C wghostscript grep -n -i -E 'ghostscript.*(version|tar|github|sha256)|GS_VERSION|GHOSTSCRIPT_VERSION|emscripten|emsdk|URW' -- ':!package-lock.json' ':!*.wasm' ':!*.map' | cut -c1-400 | head -200 || true
+          echo '--- MuPDF 1.28.6 verified upstream source archive ---'
+          curl --fail --location --retry 2 --max-time 300 --output mupdf-1.28.6-source.tar.gz https://github.com/ArtifexSoftware/mupdf-downloads/releases/download/1.28.6/mupdf-1.28.6-source.tar.gz
+          printf '%s  %s\n' dc85000640a45d90ca9b77b061f6ca67cce0c4d4fbecf8819647baf573eef101 mupdf-1.28.6-source.tar.gz | sha256sum --check -
+          tar -tzf mupdf-1.28.6-source.tar.gz > mupdf-files.txt
+          grep -E 'platform/wasm/(BUILDING|tools/|package.json)' mupdf-files.txt | head -60 || true
+          echo 'Source inventory complete; not a distribution compliance determination.'
+      - name: Preserve source inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta4-source-inventory
+          path: ${{ runner.temp }}/chomp-source-inventory/
+          if-no-files-found: ignore
+          retention-days: 7
