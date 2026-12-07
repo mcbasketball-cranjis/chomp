@@ -12,6 +12,9 @@ const root = path.resolve(__dirname, '..');
   let app = await electron.launch(options);
   try {
     let page = await app.firstWindow(); await page.waitForSelector('.brand'); const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.click('#updates-open');await expect(page.locator('#updates-channel')).toHaveValue('stable');
+    await page.evaluate(()=>window.desktop.setUpdateChannel('beta'));await expect(page.locator('#updates-channel')).toHaveValue('beta');
+    await page.click('#updates-close');
     for (const theme of ['dark', 'light']) {
       await page.evaluate(async theme => window.desktop.setAppearance(theme), theme); await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), theme);
@@ -54,6 +57,8 @@ const root = path.resolve(__dirname, '..');
     await page.evaluate(async theme => window.desktop.setAppearance(theme), 'dark'); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await app.close(); app = await electron.launch(options); page = await app.firstWindow();
     await expect(page.locator('html')).toHaveAttribute('data-theme', (await app.evaluate(({nativeTheme})=>nativeTheme.shouldUseDarkColors)) ? 'dark' : 'light');
+    await page.click('#updates-open');await expect(page.locator('#updates-channel')).toHaveValue('beta');
+    await page.evaluate(()=>window.desktop.setUpdateChannel('stable'));await expect(page.locator('#updates-channel')).toHaveValue('stable');await page.click('#updates-close');
     await page.evaluate(async theme => window.desktop.setAppearance(theme), 'system');  assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'system');
     console.log('PASS: Icon loading, light/dark/system themes, persisted appearance, native title-bar overlay, maximize/restore, strict size caps for all four formats, invalid limits, and original preservation.');
   } finally { await app.close(); }

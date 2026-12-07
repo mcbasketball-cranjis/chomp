@@ -4,32 +4,29 @@ const REPO = 'mcbasketball-cranjis/chomp';
 const API_URL = 'https://api.github.com/repos/' + REPO + '/releases/latest';
 const RELEASE_BASE = 'https://github.com/' + REPO + '/releases/download/';
 
-function parts(value) {
-  const match = /^(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(String(value));
-  if (!match) return null;
-  return match.slice(1).map(Number);
+const LIST_URL='https://api.github.com/repos/'+REPO+'/releases?per_page=100';
+function parts(value){
+  const m=/^(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.([1-9]\d*))?$/.exec(String(value));
+  if(!m)return null;const numbers=m.slice(1,4).map(Number),beta=m[4]===undefined?null:Number(m[4]);if(!numbers.every(Number.isSafeInteger)||beta!==null&&!Number.isSafeInteger(beta))return null;
+  return {numbers,beta,label:numbers.join('.')+(beta===null?'':'-beta.'+beta)};
 }
-
-function newer(remote, local) {
-  const a = parts(remote), b = parts(local);
-  if (!a || !b || a.some(n => !Number.isSafeInteger(n)) || b.some(n => !Number.isSafeInteger(n))) return false;
-  for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] > b[i];
-  }
-  return false;
+function compare(a,b){for(let i=0;i<3;i++)if(a.numbers[i]!==b.numbers[i])return a.numbers[i]>b.numbers[i]?1:-1;if(a.beta===b.beta)return 0;if(a.beta===null)return 1;if(b.beta===null)return -1;return a.beta>b.beta?1:-1;}
+function newer(remote,local){const a=parts(remote),b=parts(local);return !!(a&&b&&compare(a,b)>0);}
+function expectedAsset(platform,arch,version){const v=parts(version);if(!v||!['arm64','x64'].includes(arch))return null;if(platform==='darwin')return 'Chomp-'+v.label+'-mac-'+arch+'.dmg';if(platform==='win32'&&arch==='x64')return 'Chomp-'+v.label+'-win-x64-Setup.exe';return null;}
+function verifiedChannelRelease(release,platform,arch,currentVersion,channel='stable'){
+  const v=parts(release?.tag_name);if(!v||release.tag_name!=='v'+v.label||release.draft!==false||release.prerelease!==(v.beta!==null)||v.beta!==null&&channel!=='beta'||!newer(v.label,currentVersion))return null;
+  const filename=expectedAsset(platform,arch,v.label);if(!filename)return null;
+  const asset=Array.isArray(release.assets)?release.assets.find(a=>a.name===filename):null;
+  const url=RELEASE_BASE+encodeURIComponent(release.tag_name)+'/'+encodeURIComponent(filename);
+  if(!asset||asset.browser_download_url!==url||!Number.isSafeInteger(asset.size)||asset.size<1||!/^sha256:[a-f0-9]{64}$/i.test(asset.digest||''))return null;
+  return {version:v.label,url,filename,prerelease:v.beta!==null};
 }
-
-function expectedAsset(platform, arch, version) {
-  const v = parts(version);
-  if (!v || !['arm64', 'x64'].includes(arch)) return null;
-  const label = v.join('.');
-  if (platform === 'darwin') return `Chomp-${label}-mac-${arch}.dmg`;
-  if (platform === 'win32' && arch === 'x64') return `Chomp-${label}-win-x64-Setup.exe`;
-  return null;
+function selectChannelRelease(releases,platform,arch,currentVersion,channel='stable'){
+  if(!Array.isArray(releases))throw Error('Invalid GitHub releases response.');
+  return releases.map(r=>verifiedChannelRelease(r,platform,arch,currentVersion,channel)).filter(Boolean).sort((a,b)=>compare(parts(b.version),parts(a.version)))[0]||null;
 }
-
 function verifiedRelease(release, platform, arch, currentVersion) {
-  if (!release || release.draft || release.prerelease || !newer(release.tag_name, currentVersion)) return null;
+  if (!release || release.draft || release.prerelease || parts(release.tag_name)?.beta!==null || !newer(release.tag_name, currentVersion)) return null;
   const version = release.tag_name.replace(/^v/, '');
   const filename = expectedAsset(platform, arch, version);
   if (!filename) return null;
@@ -42,7 +39,7 @@ function verifiedRelease(release, platform, arch, currentVersion) {
 // macOS currently uses a custom verified ZIP installer instead of Squirrel.Mac:
 // ad-hoc signatures cannot establish a stable Apple Team ID for Squirrel updates.
 function verifiedMacRelease(release, arch, currentVersion) {
-  if (!release || release.draft || release.prerelease || !newer(release.tag_name, currentVersion)) return null;
+  if (!release || release.draft || release.prerelease || parts(release.tag_name)?.beta!==null || !newer(release.tag_name, currentVersion)) return null;
   if (!['x64','arm64'].includes(arch)) return null;
   const version = release.tag_name.replace(/^v/, '');
   const filename = `Chomp-${version}-mac-${arch}.zip`;
@@ -53,4 +50,4 @@ function verifiedMacRelease(release, arch, currentVersion) {
       !Number.isSafeInteger(asset.size) || asset.size < 1024*1024 || asset.size > 512*1024*1024) return null;
   return { version, filename, url, sha256: hash[1].toLowerCase(), size: asset.size, arch };
 }
-module.exports = { REPO, API_URL, newer, expectedAsset, verifiedRelease, verifiedMacRelease };
+module.exports = { REPO, API_URL, LIST_URL, newer, expectedAsset, verifiedRelease, verifiedMacRelease, selectChannelRelease };

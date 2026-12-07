@@ -32,6 +32,13 @@ async function videoEngine() {
 }
 let activeVideoJob = null;
 let themePreference = 'system';
+let updateChannel='stable';
+let preferenceWrites=Promise.resolve();
+function savePreferences(){
+  const contents=JSON.stringify({theme:themePreference,updateChannel});
+  preferenceWrites=preferenceWrites.catch(()=>{}).then(()=>fs.writeFile(path.join(app.getPath('userData'),'preferences.json'),contents));
+  return preferenceWrites;
+}
 const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform });
 function updateTheme() {
   if (!win || win.isDestroyed()) return;
@@ -77,7 +84,7 @@ function handle(name, fn) {
   });
 }
 app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; } catch {}
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
   if (process.platform !== 'darwin') themePreference = 'system';
   nativeTheme.themeSource = themePreference;
   nativeTheme.on('updated', updateTheme);
@@ -94,9 +101,11 @@ app.whenReady().then(async () => {
     send: state => {
       if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('update-status', state);
     },
+    initialChannel:updateChannel,
     canRestart: () => !activeBatch && !preparing && activeWrites === 0
   });
   handle('get-update-state', () => updates.getState());
+  handle('set-update-channel',async value=>{const state=updates.setChannel(value);updateChannel=state.channel;await savePreferences();return state;});
   handle('check-for-updates', () => updates.check());
   handle('download-update', () => updates.download());
   handle('install-update', () => updates.install());
@@ -104,7 +113,7 @@ app.whenReady().then(async () => {
   handle('set-appearance', async theme => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Invalid theme.');
     themePreference = theme; nativeTheme.themeSource = theme;
-    await fs.writeFile(path.join(app.getPath('userData'), 'preferences.json'), JSON.stringify({ theme }));
+    await savePreferences();
     updateTheme(); return themeState();
   });
   handle('pick-images', async () => {
@@ -229,7 +238,7 @@ app.whenReady().then(async () => {
     win.loadURL('chomp://app/index.html');
     win.webContents.once('did-finish-load', () => win.webContents.send('update-status', updates.getState()));
   }
-  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await fs.writeFile(path.join(app.getPath('userData'),'preferences.json'),JSON.stringify({theme})); updateTheme(); } })) }, { role: 'windowMenu' }]));
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await savePreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
   else Menu.setApplicationMenu(null);
   createWindow();
   updates.start();

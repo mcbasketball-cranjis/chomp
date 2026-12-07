@@ -478,3 +478,5 @@ progress{width:100%;height:6px;margin-bottom:10px;accent-color:var(--accent)}
 #provenance-tooltip{position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:250px;max-width:65vw;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--raised);box-shadow:0 4px 14px #0002;line-height:1.5;color:var(--ink);visibility:hidden;opacity:0;pointer-events:none}
 #provenance-info:hover + #provenance-tooltip,#provenance-info:focus + #provenance-tooltip{visibility:visible;opacity:1}
 @media(max-width:1050px){.provenance-banner{gap:6px;margin-inline:8px}.provenance-copy span{overflow-wrap:anywhere}}
+
+.updates-channel-panel{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;display:grid;gap:7px}.updates-channel-panel label{font-size:12px;font-weight:650}.updates-channel-panel select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--ink);padding:6px 9px;font:inherit}.updates-channel-panel p{font-size:11px;color:var(--muted);line-height:1.5;margin:0}

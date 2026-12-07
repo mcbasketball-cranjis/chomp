@@ -61,3 +61,14 @@ test('macOS update selects exact ZIP for the running CPU and requires GitHub SHA
     assert.equal(verifiedMacRelease({...valid, assets: [{...valid.assets[0], browser_download_url:'https://evil.example.com/app.zip'}]}, arch, '2.1.1'), null);
   }
 });
+
+test('beta releases are opt-in, sorted semantically, never drafts or downgrades',()=>{
+ const {selectChannelRelease}=require('../electron/update-utils.cjs');
+ const mk=(v,pre=false)=>{const a=release(v,'win32','x64');a.prerelease=pre;a.assets[0].digest='sha256:'+'a'.repeat(64);return a;};
+ const candidates=[mk('2.6.0-beta.2',true),mk('2.6.0-beta.10',true),mk('2.5.1'),{...mk('2.7.0-beta.1',true),draft:true},mk('2.8.0-beta.1',false)];
+ assert.equal(selectChannelRelease(candidates,'win32','x64','2.5.0','stable').version,'2.5.1');
+ assert.equal(selectChannelRelease(candidates,'win32','x64','2.5.0','beta').version,'2.6.0-beta.10');
+ assert.equal(selectChannelRelease(candidates,'win32','x64','2.6.0-beta.10','stable'),null);
+ assert.equal(selectChannelRelease([...candidates,mk('2.6.0')],'win32','x64','2.6.0-beta.10','stable').version,'2.6.0');
+ assert.equal(selectChannelRelease([mk('2.6.0-beta.1',true)],'win32','x64','2.6.0','beta'),null);
+});
