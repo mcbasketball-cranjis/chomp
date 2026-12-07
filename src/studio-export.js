@@ -1,0 +1,31 @@
+export const presets=[
+  {id:'original',label:'Original size · PNG',format:'png'},
+  {id:'web',label:'Web image · WebP',format:'webp',edge:1600,quality:.82},
+  {id:'photo',label:'Photo · JPEG',format:'jpg',quality:.92},
+  {id:'logo',label:'Transparent logo · PNG',format:'png',width:1024,height:1024},
+  {id:'social',label:'Social post · 1080 × 1080',format:'png',width:1080,height:1080},
+  {id:'story',label:'Story · 1080 × 1920',format:'jpg',width:1080,height:1920,quality:.92},
+  {id:'thumb',label:'Video thumbnail · 1280 × 720',format:'jpg',width:1280,height:720,quality:.92},
+  {id:'icon',label:'Windows app icon · ICO (7 sizes)',format:'ico'},
+  {id:'favicon',label:'Website favicon · ICO (3 sizes)',format:'ico',sizes:[16,32,48]},
+  {id:'vector',label:'Editable vector artwork · SVG',format:'svg'},
+  {id:'custom',label:'Custom size and format',format:'png'}
+];
+export function exportDimensions(p,w,h){
+  if(p.width&&p.height)return [p.width,p.height];
+  const s=p.edge?Math.min(1,p.edge/Math.max(w,h)):1;return [Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s))];
+}
+const xml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+export function layerTransform(l){return 'translate('+l.x+' '+l.y+') translate('+l.w/2+' '+l.h/2+') rotate('+(l.rotation||0)+') scale('+(l.flipX?-1:1)+' '+(l.flipY?-1:1)+') translate('+(-l.w/2)+' '+(-l.h/2)+')';}
+export function vectorSvg(layers,w,h){
+  const body=[];
+  for(const l of layers){if(l.hidden)continue;if(l.type==='image')throw Error('SVG export supports shape, text and brush layers only. Choose PNG for photo or imported image layers.');
+    const fill=xml(l.color),stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;
+    if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+    else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+    else if(l.type==='text')node='<text x="0" y="'+l.size+'" font-family="'+xml(l.font||'sans-serif')+'" font-size="'+l.size+'" fill="'+fill+'">'+xml(l.text)+'</text>';
+    else if(l.type==='brush'||l.type==='line')node='<polyline points="'+(l.type==='line'?('0,0 '+l.w+','+l.h):l.points.map(p=>p.join(',')).join(' '))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="round" stroke-linejoin="round"/>';
+    else continue;
+    body.push('<g opacity="'+l.opacity+'" transform="'+layerTransform(l)+'">'+node+'</g>');
+  }return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+body.join('')+'</svg>';
+}

@@ -137,13 +137,17 @@ app.whenReady().then(async () => {
     await shell.openExternal('mailto:support@pajic.us?subject='+encodeURIComponent('[Chomp] '+category)+'&body='+encodeURIComponent(message+details));
     return true;
   });
-  handle('studio-save',async bytes=>{
+  handle('studio-save',async ({format,bytes}={})=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
-    if(!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>128*1024*1024||!Buffer.from(bytes.subarray(0,8)).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('Invalid PNG export.');
+    if(!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>128*1024*1024)throw Error('Invalid artwork export.');
+    const b=Buffer.from(bytes),formats={png:['PNG image','png'],jpg:['JPEG image','jpg'],webp:['WebP image','webp'],ico:['Windows icon','ico'],svg:['SVG artwork','svg']};
+    if(!Object.hasOwn(formats,format))throw Error('Unsupported export format.');
+    const valid=format==='png'?b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):format==='jpg'?b[0]===255&&b[1]===216:format==='webp'?b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP':format==='ico'?b[0]===0&&b[1]===0&&b[2]===1&&b[3]===0&&b.readUInt16LE(4)>0: b.toString('utf8',0,64).startsWith('<svg ');
+    if(!valid)throw Error('Artwork does not match the selected format.');
     activeWrites++;
-    try{const target=await dialog.showSaveDialog(win,{title:'Export Chomp Studio artwork',defaultPath:'Artwork.png',filters:[{name:'PNG image',extensions:['png']}]});
+    try{const [name,ext]=formats[format],target=await dialog.showSaveDialog(win,{title:'Export Chomp Studio artwork',defaultPath:'Artwork.'+ext,filters:[{name,extensions:[ext]}]});
     if(target.canceled||!target.filePath)return false;
-    if(path.extname(target.filePath).toLowerCase()!=='.png')throw Error('Choose a PNG filename.');
+    if(path.extname(target.filePath).toLowerCase()!=='.'+ext)throw Error('Choose a '+ext.toUpperCase()+' filename.');
     await fs.writeFile(target.filePath,bytes,{flag:'wx'});return true;}finally{activeWrites--;}
   });
   handle('pick-images', async metadataOnly => {
