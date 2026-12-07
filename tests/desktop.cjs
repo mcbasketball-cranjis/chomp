@@ -48,6 +48,22 @@ const work = path.join(root, 'test-results');
     await page.click('#s-project-save');await expect(page.locator('#s-status')).toContainText('Editable project saved.');
     const savedProject=JSON.parse(await fs.readFile(project,'utf8'));assert.equal(savedProject.layers.length,2);
     await page.locator('#s-project-file').setInputFiles(project);await expect(page.locator('#s-status')).toContainText('Editable project opened.');
+    // Add a small editable SVG, use the pen and paint a reversible mask.
+    const svgInput=path.join(work,'studio-editable.svg');await fs.writeFile(svgInput,'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10L90 10L90 90Z" fill="#123456"/></svg>');
+    await page.locator('#s-file').setInputFiles(svgInput);
+    await expect(page.locator('#s-status')).toContainText('SVG imported as editable vector layers');
+    await page.locator('[data-tool="nodes"]').click();await expect(page.locator('#s-handles circle').first()).toBeVisible();
+    await page.locator('[data-tool="pen"]').click();const board=await canvas.boundingBox();
+    await page.mouse.click(board.x+board.width*.2,board.y+board.height*.2);
+    await page.mouse.click(board.x+board.width*.8,board.y+board.height*.2);
+    await page.mouse.click(board.x+board.width*.8,board.y+board.height*.8);
+    await page.click('#s-pen-close');await expect(page.locator('#s-layers button')).toHaveCount(2);
+    await page.locator('[data-tool="mask"]').click();await page.mouse.click(board.x+board.width*.6,board.y+board.height*.4);await expect(page.locator('#s-clear-mask')).toBeVisible();
+    await page.click('#s-clear-mask');await expect(page.locator('#s-clear-mask')).toBeHidden();
+    const editedProject=path.join(work,'studio-edited-'+Date.now()+'.chomp');
+    await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},editedProject);
+    await page.click('#s-project-save');await expect(page.locator('#s-status')).toContainText('Editable project saved.');
+    assert.equal(JSON.parse(await fs.readFile(editedProject,'utf8')).layers[1].type,'path');
     await page.locator('.studio-dialog [data-close]').click();
     await expect(page.locator('.studio-dialog')).toBeHidden();
     const fixture = await page.evaluate(() => {

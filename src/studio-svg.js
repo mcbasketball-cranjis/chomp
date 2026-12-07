@@ -3,6 +3,22 @@ const finite=v=>Number.isFinite(v)&&Math.abs(v)<=32768;
 function invalid(){throw Error('Some SVG features are not supported by editable import.');}
 function num(s,fallback=0){if(s==null||s==='')return fallback;const n=Number(String(s).replace(/px$/,''));if(!finite(n))invalid();return n;}
 function list(s){const v=s.trim().split(/[\s,]+/).filter(Boolean).map(Number);if(!v.every(finite))invalid();return v;}
+// SVG endpoint-parameterized elliptical arc -> cubic segments (at most 90° each).
+function arc(x,y,rx,ry,rotation,large,sweep,ex,ey){
+  rx=Math.abs(rx);ry=Math.abs(ry);if(x===ex&&y===ey)return [];if(!rx||!ry)return [{type:'L',values:[ex,ey]}];
+  if(![0,1].includes(large)||![0,1].includes(sweep))invalid();
+  const phi=rotation*Math.PI/180,cp=Math.cos(phi),sp=Math.sin(phi),dx=(x-ex)/2,dy=(y-ey)/2,u=cp*dx+sp*dy,v=-sp*dx+cp*dy;
+  const factor=Math.sqrt(u*u/(rx*rx)+v*v/(ry*ry));if(factor>1){rx*=factor;ry*=factor;}
+  const den=rx*rx*v*v+ry*ry*u*u,k=(large===sweep?-1:1)*Math.sqrt(Math.max(0,(rx*rx*ry*ry-den)/Math.max(den,1e-20)));
+  const a=k*rx*v/ry,b=-k*ry*u/rx,cx=cp*a-sp*b+(x+ex)/2,cy=sp*a+cp*b+(y+ey)/2;
+  const start=Math.atan2((v-b)/ry,(u-a)/rx),end=Math.atan2((-v-b)/ry,(-u-a)/rx);
+  let delta=end-start;if(sweep&&delta<0)delta+=2*Math.PI;if(!sweep&&delta>0)delta-=2*Math.PI;
+  const count=Math.max(1,Math.ceil(Math.abs(delta)/(Math.PI/2))),step=delta/count,out=[];
+  const point=t=>[cx+rx*cp*Math.cos(t)-ry*sp*Math.sin(t),cy+rx*sp*Math.cos(t)+ry*cp*Math.sin(t)];
+  const tangent=t=>[-rx*cp*Math.sin(t)-ry*sp*Math.cos(t),-rx*sp*Math.sin(t)+ry*cp*Math.cos(t)];
+  for(let i=0;i<count;i++){const t=start+i*step,z=t+step,m=4/3*Math.tan(step/4),p=point(t),q=point(z),a=tangent(t),b=tangent(z);out.push({type:'C',values:[p[0]+m*a[0],p[1]+m*a[1],q[0]-m*b[0],q[1]-m*b[1],...(i===count-1?[ex,ey]:q)]});}
+  return out;
+}
 export function normalizePath(d){
   if(typeof d!=='string'||d.length>500000)invalid();
   const t=d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)||[];
@@ -14,11 +30,12 @@ export function normalizePath(d){
     if(/^[a-zA-Z]$/.test(t[i]))cmd=t[i++];if(!cmd)invalid();
     const upper=cmd.toUpperCase(),rel=cmd!==upper,px=()=>read()+(rel?x:0),py=()=>read()+(rel?y:0);
     if(upper==='Z'){emit('Z');x=sx;y=sy;last='Z';cmd='';continue;}
-    if(!['M','L','H','V','C','S','Q','T'].includes(upper))invalid();
+    if(!['M','L','H','V','C','S','Q','T','A'].includes(upper))invalid();
     if(upper==='M'||upper==='L'){const nx=px(),ny=py();if(upper==='M'){if(out.length&&out.at(-1).type!=='Z')invalid();sx=nx;sy=ny;}emit(upper,[nx,ny]);x=nx;y=ny;if(upper==='M')cmd=rel?'l':'L';}
     else if(upper==='H'){x=px();emit('L',[x,y]);}
     else if(upper==='V'){y=py();emit('L',[x,y]);}
     else if(upper==='C'||upper==='S'){const a=upper==='C'?[px(),py()]:['C','S'].includes(last)?[2*x-cx,2*y-cy]:[x,y],b=[px(),py()],end=[px(),py()];emit('C',[...a,...b,...end]);[cx,cy]=b;[x,y]=end;}
+    else if(upper==='A'){const rx=read(),ry=read(),rotation=read(),large=read(),sweep=read(),ex=px(),ey=py();for(const c of arc(x,y,rx,ry,rotation,large,sweep,ex,ey))emit(c.type,c.values);x=ex;y=ey;}
     else{const q=upper==='Q'?[px(),py()]:['Q','T'].includes(last)?[2*x-qx,2*y-qy]:[x,y],end=[px(),py()];emit('C',[x+2*(q[0]-x)/3,y+2*(q[1]-y)/3,end[0]+2*(q[0]-end[0])/3,end[1]+2*(q[1]-end[1])/3,...end]);[qx,qy]=q;[x,y]=end;}
     last=upper;
   }
@@ -28,7 +45,7 @@ function matrix(s){let m=new DOMMatrix();let rest=(s||'').trim();while(rest){con
 function color(s){s=s.trim().toLowerCase();if(s==='none')return null;if(!CSS.supports('color',s)||/var\(|currentcolor|inherit|transparent/.test(s))invalid();const c=document.createElement('canvas').getContext('2d');c.fillStyle='#000';c.fillStyle=s;if(/^#[\da-f]{6}$/i.test(c.fillStyle))return c.fillStyle;invalid();}
 function shapePath(el){const a=n=>num(el.getAttribute(n)),tag=el.localName;
  if(tag==='path')return normalizePath(el.getAttribute('d'));
- if(tag==='rect'){const x=a('x'),y=a('y'),w=a('width'),h=a('height');if(w<=0||h<=0||a('rx')||a('ry'))invalid();return 'M'+x+' '+y+'L'+(x+w)+' '+y+'L'+(x+w)+' '+(y+h)+'L'+x+' '+(y+h)+'Z';}
+ if(tag==='rect'){const x=a('x'),y=a('y'),w=a('width'),h=a('height');if(w<=0||h<=0)invalid();const rx=Math.min(w/2,Math.max(0,num(el.getAttribute('rx'),a('ry')))),ry=Math.min(h/2,Math.max(0,num(el.getAttribute('ry'),rx)));if(!rx||!ry)return 'M'+x+' '+y+'L'+(x+w)+' '+y+'L'+(x+w)+' '+(y+h)+'L'+x+' '+(y+h)+'Z';return normalizePath('M'+(x+rx)+' '+y+'H'+(x+w-rx)+'A'+rx+' '+ry+' 0 0 1 '+(x+w)+' '+(y+ry)+'V'+(y+h-ry)+'A'+rx+' '+ry+' 0 0 1 '+(x+w-rx)+' '+(y+h)+'H'+(x+rx)+'A'+rx+' '+ry+' 0 0 1 '+x+' '+(y+h-ry)+'V'+(y+ry)+'A'+rx+' '+ry+' 0 0 1 '+(x+rx)+' '+y+'Z');}
  if(tag==='circle'||tag==='ellipse'){const x=a('cx'),y=a('cy'),rx=tag==='circle'?a('r'):a('rx'),ry=tag==='circle'?rx:a('ry'),k=.55228475;if(rx<=0||ry<=0)invalid();return serializeVectorPath([{type:'M',values:[x+rx,y]},{type:'C',values:[x+rx,y+k*ry,x+k*rx,y+ry,x,y+ry]},{type:'C',values:[x-k*rx,y+ry,x-rx,y+k*ry,x-rx,y]},{type:'C',values:[x-rx,y-k*ry,x-k*rx,y-ry,x,y-ry]},{type:'C',values:[x+k*rx,y-ry,x+rx,y-k*ry,x+rx,y]},{type:'Z',values:[]}]);}
  if(tag==='line')return 'M'+a('x1')+' '+a('y1')+'L'+a('x2')+' '+a('y2');
  if(tag==='polygon'||tag==='polyline'){const p=list(el.getAttribute('points')||'');if(p.length<4||p.length%2)invalid();return 'M'+p.slice(0,2).join(' ')+Array.from({length:p.length/2-1},(_,i)=>'L'+p.slice(i*2+2,i*2+4).join(' ')).join('')+(tag==='polygon'?'Z':'');}

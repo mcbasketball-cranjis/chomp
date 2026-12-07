@@ -14,3 +14,9 @@ test('export presets preserve web aspect ratio and SVG escapes text',async()=>{
  const l={type:'text',x:0,y:0,w:100,h:30,size:24,color:'#ff0000',opacity:1,text:'<script>&'};
  const svg=vectorSvg([l],120,80);assert.match(svg,/&lt;script&gt;&amp;/);assert.doesNotMatch(svg,/<script>/);assert.throws(()=>vectorSvg([{type:'image'}],120,80),/shape/);
 });
+
+test('SVG exports reversible vector masks and blend styles',async()=>{
+ const {vectorSvg}=await import('../src/studio-export.js');
+ const s=vectorSvg([{type:'path',x:0,y:0,w:100,h:100,originalW:100,originalH:100,d:'M0 0L100 0L100 100Z',color:'#ff0000',opacity:1,blend:'multiply',mask:[{size:.2,points:[[.1,.1],[.5,.5]],restore:false}]}],100,100);
+ assert.match(s,/<mask id="chomp-mask-0"/);assert.match(s,/mask="url\(#chomp-mask-0\)"/);assert.match(s,/mix-blend-mode:multiply/);assert.match(s,/stroke="black"/);
+});
