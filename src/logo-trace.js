@@ -71,13 +71,16 @@ function binColors(image, matte, matteAware, detail, colorLimit = 0) {
     if(matteAware && colorDistance2(rgb,matte)<53*53)continue;
     const key=(rgb[0]>>4)*256+(rgb[1]>>4)*16+(rgb[2]>>4);
     let bin=bins.get(key);
-    if(!bin){bin={n:0,r:0,g:0,b:0};bins.set(key,bin);}
+    if(!bin){bin={n:0,core:0,r:0,g:0,b:0};bins.set(key,bin);}
+    const x=i%image.width,y=Math.floor(i/image.width);
+    if(x>0&&x+1<image.width&&y>0&&y+1<image.height &&
+       [i-1,i+1,i-image.width,i+image.width].every(j=>data[j*4+3]>=alpha-12&&colorDistance2(rgb,colorAt(data,j))<=18*18))bin.core++;
     bin.n++;bin.r+=rgb[0];bin.g+=rgb[1];bin.b+=rgb[2];count++;
   }
   if(count<3)return null;
   const candidates=[...bins.values()].map(bin=>({
-    n:bin.n,rgb:[Math.round(bin.r/bin.n),Math.round(bin.g/bin.n),Math.round(bin.b/bin.n)]
-  })).sort((a,b)=>b.n*(matteAware?colorDistance2(b.rgb,matte):65536)-a.n*(matteAware?colorDistance2(a.rgb,matte):65536));
+    n:bin.n,core:bin.core,rgb:[Math.round(bin.r/bin.n),Math.round(bin.g/bin.n),Math.round(bin.b/bin.n)]
+  })).sort((a,b)=>b.core-a.core||b.n-a.n);
   const maxColors=colorLimit ? Math.min(12, colorLimit) : detail==='simple'?3:detail==='detailed'?6:5;
   const seeds=[];
   for(const candidate of candidates){
@@ -85,7 +88,11 @@ function binColors(image, matte, matteAware, detail, colorLimit = 0) {
     const rgb=candidate.rgb;
     if(matteAware && colorDistance2(rgb,matte)<65*65)continue;
     const error=seeds.length?Math.min(...seeds.map(seed=>matteAware?lineMatch(rgb,seed,matte).error:Math.sqrt(colorDistance2(rgb,seed)))):Infinity;
-    if(error>37)seeds.push(rgb);
+    // A frequent, locally flat color is an actual ink, even if it lies
+    // on another ink's matte-to-color line (e.g. two shades of red).
+    const direct=seeds.length?Math.min(...seeds.map(seed=>Math.sqrt(colorDistance2(rgb,seed)))):Infinity;
+    const solid=candidate.core>=Math.max(4,Math.ceil(count*.008))&&candidate.core>=candidate.n*.45;
+    if(direct>30&&(error>37||solid))seeds.push(rgb);
     if(seeds.length>=maxColors)break;
   }
   if(!seeds.length)return null;
@@ -169,9 +176,12 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
       // Weak but real edge coverage is useful to interpolate the 50% boundary.
       // Do not throw away everything below the hard binary 42% cutoff.
       if(match.coverage<.06)continue;
-      if(match.error<bestError){bestError=match.error;best=c;bestCoverage=match.coverage;}
+      // Prefer a true color match over a projected matte match. Exact
+      // pastel interiors must not become translucent darker ink.
+      const score=match.error+Math.sqrt(colorDistance2(rgb,seeds[c]))*.24;
+      if(score<bestError){bestError=score;best=c;bestCoverage=match.coverage;}
     }
-    if(best>=0 && bestError < (matteAware?45:34)){
+    if(best>=0 && (matteAware?lineMatch(rgb,seeds[best],matte).error:Math.sqrt(colorDistance2(rgb,seeds[best]))) < (matteAware?45:34)){
       if(coverage){
         const visibleCoverage=clamp(bestCoverage,0,1)*(alpha/255);
         coverage[best][i]=Math.round(visibleCoverage*255);
