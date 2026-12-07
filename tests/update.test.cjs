@@ -72,3 +72,20 @@ test('beta releases are opt-in, sorted semantically, never drafts or downgrades'
  assert.equal(selectChannelRelease([...candidates,mk('2.6.0')],'win32','x64','2.6.0-beta.10','stable').version,'2.6.0');
  assert.equal(selectChannelRelease([mk('2.6.0-beta.1',true)],'win32','x64','2.6.0','beta'),null);
 });
+
+test('installed beta clients choose verified Mac ZIP and pinned Windows beta feed',()=>{
+ const {selectMacChannelRelease,selectWindowsChannelRelease,matchesWindowsUpdate}=require('../electron/update-utils.cjs');
+ const version='2.6.0-beta.1',base='https://github.com/'+REPO+'/releases/download/v'+version+'/';
+ const asset=name=>({name,size:4000000,digest:'sha256:'+'a'.repeat(64),browser_download_url:base+name});
+ const release={tag_name:'v'+version,draft:false,prerelease:true,assets:[asset('Chomp-'+version+'-mac-arm64.zip'),asset('Chomp-'+version+'-win-x64-Setup.exe'),{...asset('beta.yml'),size:300}]};
+ assert.equal(selectMacChannelRelease([release],'arm64','2.5.2','stable'),null);
+ assert.equal(selectMacChannelRelease([release],'arm64','2.5.2','beta').filename,'Chomp-'+version+'-mac-arm64.zip');
+ assert.equal(selectMacChannelRelease([release],'x64','2.5.2','beta'),null);
+ assert.equal(selectWindowsChannelRelease([release],'x64','2.5.2','stable'),null);
+ const win=selectWindowsChannelRelease([release],'x64','2.5.2','beta');assert.equal(win.feed,base);assert.equal(win.channel,'beta');
+ assert.equal(selectWindowsChannelRelease([{...release,assets:release.assets.slice(0,2)}],'x64','2.5.2','beta'),null);
+ const info={version,files:[{url:win.filename,sha512:Buffer.alloc(64).toString('base64')}]};
+ assert.equal(matchesWindowsUpdate(info,win),true);
+ assert.equal(matchesWindowsUpdate({...info,version:'2.7.0'},win),false);
+ assert.equal(matchesWindowsUpdate({...info,files:[{...info.files[0],url:'https://example.com/evil.exe'}]},win),false);
+});
