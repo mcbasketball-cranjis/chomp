@@ -36,7 +36,8 @@ async function videoEngine() {
 }
 let activeVideoJob = null;
 let themePreference = 'system';
-let preferences = { pdfImages: false };
+let preferences = { pdfImages: false, updateChannel:'stable' };
+let studioDirty=false;
 const preferencePath=()=>path.join(app.getPath('userData'),'preferences.json');
 let preferenceWrites=Promise.resolve();
 function persistPreferences(){
@@ -100,7 +101,7 @@ function handle(name, fn) {
   });
 }
 app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; preferences.pdfImages=saved.pdfImages===true; } catch {}
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; preferences.pdfImages=saved.pdfImages===true; preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
   nativeTheme.themeSource = themePreference;
   nativeTheme.on('updated', updateTheme);
   protocol.handle('chomp', request => {
@@ -116,7 +117,8 @@ app.whenReady().then(async () => {
     send: state => {
       if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('update-status', state);
     },
-    canRestart: () => !activeBatch && !preparing && !documentImporter.busy && activeWrites === 0
+    initialChannel:preferences.updateChannel,
+    canRestart: () => !studioDirty && !activeBatch && !preparing && !documentImporter.busy && activeWrites === 0
   });
   handle('get-update-state', () => updates.getState());
   handle('check-for-updates', () => updates.check());
@@ -130,6 +132,7 @@ app.whenReady().then(async () => {
     updateTheme(); return themeState();
   });
   handle('get-preferences',()=>({...preferences,theme:themePreference,version:app.getVersion()}));
+  handle('set-update-channel',async value=>{const state=updates.setChannel(value);preferences.updateChannel=state.channel;await persistPreferences();return state;});
   handle('set-pdf-extraction',async value=>{if(typeof value!=='boolean')throw Error('Invalid preference.');preferences.pdfImages=value;await persistPreferences();return value;});
   handle('send-feedback',async ({category,message,includeVersion}={})=>{
     if(!['Bug report','Feature request','General feedback'].includes(category)||typeof message!=='string'||!message.trim()||message.length>3000)throw Error('Enter feedback (up to 3,000 characters).');
@@ -137,7 +140,6 @@ app.whenReady().then(async () => {
     await shell.openExternal('mailto:support@pajic.us?subject='+encodeURIComponent('[Chomp] '+category)+'&body='+encodeURIComponent(message+details));
     return true;
   });
-  let studioDirty=false;
   handle('studio-dirty',value=>{studioDirty=value===true;});
   handle('studio-save-project',async bytes=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');

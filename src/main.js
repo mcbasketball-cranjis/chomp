@@ -1186,10 +1186,10 @@ function setWorkspace(next){
   // conversion workspace uses images-only export instead of overwriting.
   if(next!=='compress'&&mode()==='replace')
     document.querySelector('[name="folder-mode"][value="images"]').checked=true;
-  workspaceMode=next;document.documentElement.dataset.workspace=next;renderMetadataEditor();
+  workspaceMode=next;document.documentElement.dataset.activeWorkspace=next;renderMetadataEditor();
   const [title,settingsTitle]=workspaceCopy[next];
   $('workspace-title').textContent=title;$('settings-title').textContent=settingsTitle;
-  document.querySelectorAll('[data-workspace]').forEach(el=>{
+  document.querySelectorAll('button[data-workspace]').forEach(el=>{
     el.classList.toggle('active',el.dataset.workspace===next);
     el.setAttribute('aria-current',el.dataset.workspace===next?'page':'false');
   });
@@ -1231,7 +1231,7 @@ function buttonState() {
   $('pdf-import-toggle').disabled=running||scanning;
   $('drop').disabled = running || scanning;
   $('add-sidebar').disabled=running||scanning;
-  document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running);
+  document.querySelectorAll('button[data-workspace]').forEach(el=>el.disabled=running);
   $('folder-modes').disabled = running || scanning;
   $('settings').disabled = running;
   updateProvenanceBanner();
@@ -1316,7 +1316,7 @@ async function add(result) {
 async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { await add(await load()); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); } }
 async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata')); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
-document.querySelectorAll('[data-workspace]').forEach(el=>el.onclick=()=>setWorkspace(el.dataset.workspace));
+document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>setWorkspace(el.dataset.workspace));
 $('compare-slider').oninput=updatePreviewSplit;
 $('vector-move-mode').onclick=()=>{
   if(!editorActive||!editorSelection||!currentVectorEditor())return;
@@ -1797,7 +1797,7 @@ function renderUpdateState(state) {
   if (!state || typeof state !== 'object') return;
   updateState = state;
   $('app-version').textContent = 'v' + state.version;
-  $('updates-version').textContent = 'Chomp ' + state.version;
+  $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
   const available = ['available', 'downloading', 'ready'].includes(state.status);
   $('update-indicator').hidden = !available;
   const messages = {
@@ -1822,9 +1822,9 @@ function renderUpdateState(state) {
   $('updates-action').disabled = state.status === 'downloading' || running;
   $('updates-action').textContent = state.status === 'ready' ? 'Restart & install' :
     state.mode === 'mac-move' ? 'Move to Applications' :
-    ['automatic', 'mac'].includes(state.mode) ? 'Download update' : 'Get update';
-  $('updates-warning').hidden = state.mode !== 'manual' && state.mode !== 'mac-move';
-  $('updates-warning').textContent = state.mode === 'mac-move'
+    state.manualChannelDownload ? 'Get installer' : ['automatic', 'mac'].includes(state.mode) ? 'Download update' : 'Get update';
+  $('updates-warning').hidden = !state.manualChannelDownload && state.mode !== 'manual' && state.mode !== 'mac-move';
+  $('updates-warning').textContent = state.manualChannelDownload ? 'Preview channel updates use the official GitHub installer. Save your work before installing.' : state.mode === 'mac-move'
     ? 'Move Chomp to Applications once to enable in-app updates.'
     : state.mode === 'manual' ? 'Portable builds require manual installation.' : '';
   if ((state.status === 'available' || state.status === 'ready') &&

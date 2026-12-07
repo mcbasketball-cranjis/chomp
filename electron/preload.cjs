@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('update-status', listener);
     return () => ipcRenderer.removeListener('update-status', listener);
   },
+  setUpdateChannel:value=>ipcRenderer.invoke('set-update-channel',value),
   getPreferences:()=>ipcRenderer.invoke('get-preferences'),
   setPdfExtraction:value=>ipcRenderer.invoke('set-pdf-extraction',value),
   sendFeedback:payload=>ipcRenderer.invoke('send-feedback',payload),

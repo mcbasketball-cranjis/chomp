@@ -4,7 +4,7 @@ const { app, shell } = require('electron');
 const fs = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
-const { API_URL, verifiedRelease, verifiedMacRelease } = require('./update-utils.cjs');
+const { API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChannelRelease } = require('./update-utils.cjs');
 const { macInstallMode, stageMacUpdate, installMacUpdate } = require('./mac-update.cjs');
 const { isStorePackage } = require('./store-package.cjs');
 
@@ -17,9 +17,9 @@ function installedWindowsBuild() {
   return fs.existsSync(path.join(path.dirname(process.execPath), 'Uninstall Chomp.exe'));
 }
 
-function latestRelease() {
+function latestRelease(url=API_URL) {
   return new Promise((resolve, reject) => {
-    const request = https.get(API_URL, {
+    const request = https.get(url, {
       headers: {
         'User-Agent': 'Chomp-Updater/' + app.getVersion(),
         'Accept': 'application/vnd.github+json',
@@ -36,7 +36,7 @@ function latestRelease() {
       response.setEncoding('utf8');
       response.on('data', chunk => {
         data += chunk;
-        if (data.length > 1024 * 1024) response.destroy(new Error('Unexpected update response size'));
+        if (data.length > 8 * 1024 * 1024) response.destroy(new Error('Unexpected update response size'));
       });
       response.on('end', () => {
         try { resolve(JSON.parse(data)); }
@@ -49,12 +49,15 @@ function latestRelease() {
   });
 }
 
-function createUpdateService({ send, canRestart }) {
+function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   const mode = !app.isPackaged ? 'unavailable' :
     isStorePackage() ? 'store' :
     process.platform === 'darwin' ? macInstallMode() :
     installedWindowsBuild() ? 'automatic' : 'manual';
+  let channel=initialChannel==='beta'?'beta':'stable';
+  const previewBuild=/-beta\.\d+$/.test(app.getVersion());
   let state = {
+    channel, manualChannelDownload:false,
     version: app.getVersion(),
     mode,
     status: mode === 'store' ? 'store' : mode === 'mac-move' ? 'move-required' : 'idle',
@@ -86,6 +89,7 @@ function createUpdateService({ send, canRestart }) {
       updater.autoDownload = false;
       updater.autoInstallOnAppQuit = false;
       updater.allowPrerelease = false;
+      updater.allowDowngrade = false;
       updater.on('checking-for-update', () => change({ status: 'checking', error: null }));
       updater.on('update-available', info => change({ status: 'available', availableVersion: info.version, progress: 0, error: null }));
       updater.on('update-not-available', () => change({ status: 'current', error: null, availableVersion: null }));
@@ -109,7 +113,11 @@ function createUpdateService({ send, canRestart }) {
     checking = (async () => {
       change({ status: 'checking', error: null });
       try {
-        if (mode === 'automatic') {
+        if(channel==='beta'||previewBuild){
+          const releases=await latestRelease(channel==='beta'?LIST_URL:API_URL);
+          const found=selectChannelRelease(Array.isArray(releases)?releases:[releases],process.platform,process.arch,app.getVersion(),channel);
+          change(found?{status:'available',availableVersion:found.version,downloadUrl:found.url,manualChannelDownload:true,error:null}:{status:'current',availableVersion:null,downloadUrl:null,manualChannelDownload:false,error:null});
+        } else if (mode === 'automatic') {
           if (!updater) throw new Error('Windows updater not available');
           await updater.checkForUpdates();
         } else {
@@ -140,6 +148,7 @@ function createUpdateService({ send, canRestart }) {
 
   async function download() {
     if (state.status !== 'available' && !(mode === 'mac-move' && state.status === 'move-required')) return snapshot();
+    if(state.manualChannelDownload){if(!state.downloadUrl)throw Error('No verified release download.');await shell.openExternal(state.downloadUrl);return snapshot();}
     if (mode === 'automatic') {
       if (!updater) throw new Error('Updater unavailable');
       change({ status: 'downloading', progress: 0 });
@@ -204,6 +213,13 @@ function createUpdateService({ send, canRestart }) {
     }
   }
 
+  function setChannel(next){
+    if(!['stable','beta'].includes(next))throw Error('Invalid update channel.');
+    if(mode==='store')throw Error('Microsoft Store controls updates for this installation.');
+    if(next===channel)return snapshot();
+    if(checking||installing||['checking','downloading','ready','installing'].includes(state.status))throw Error('Finish the current update before switching channels.');
+    channel=next;return change({channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
+  }
   function start() {
     if (process.env.CI || mode === 'unavailable' || mode === 'store') return;
     startup = setTimeout(() => { check().catch(error => console.error(error)); }, START_DELAY_MS);
@@ -217,7 +233,7 @@ function createUpdateService({ send, canRestart }) {
     if (interval) clearInterval(interval);
   }
 
-  return { getState: snapshot, check, download, install, start, dispose };
+  return { getState: snapshot, setChannel, check, download, install, start, dispose };
 }
 
 module.exports = { createUpdateService, installedWindowsBuild };
