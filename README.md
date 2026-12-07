@@ -190,7 +190,7 @@ Studio now supports editable .chomp projects with embedded PNG image assets, uns
 
 ## Chomp Beta Program
 
-Settings → Updates → Beta program opts into preview offers. Stable is default. Beta builds use `vMAJOR.MINOR.PATCH-beta.N` tags and GitHub prereleases; stable releases remain latest. Preview-channel offers use the official installer URL and require manual installation (no automatic beta installation); opting out stops future beta offers without downgrading. A beta build can receive a newer stable version. Microsoft Store installations remain Store-managed. Beta assets are public, not invite-only. Publish a preview only from an explicit matching beta tag after CI passes. Beta releases use beta.yml and do not submit to the Store. Stable releases retain latest.yml and their existing updater.
+Settings → Updates → Beta program opts into preview offers. Stable is default. Beta builds use `vMAJOR.MINOR.PATCH-beta.N` tags and GitHub prereleases; stable releases remain latest. Installed Windows and Mac apps download and install previews in-app; portable versions use the official installer URL; opting out stops future beta offers without downgrading. A beta build can receive a newer stable version. Microsoft Store installations remain Store-managed. Beta assets are public, not invite-only. Publish a preview only from an explicit matching beta tag after CI passes. Beta releases use beta.yml and do not submit to the Store. Stable releases retain latest.yml and their existing updater.
 
 Native EPS/PDF packaging is gated on approved checksum-locked redistributable helpers for every target. See `docs/DOCUMENT_TOOLS.md`. Development can use external tools; release builds will not publish without the native bundles.
 
@@ -198,3 +198,5 @@ Existing Chomp 2.5.0 installations do not contain the channel selector. The firs
 
 ### 2.6.0-beta.1 preview exception
 The explicitly tagged or matching release-branch beta may be published with external document conversion helpers, after all preview validation passes. Native bundling remains mandatory for stable 2.6 releases.
+
+2.6.0-beta.2 fixes beta updater installation for installed apps. On 2.5.1 switch to Stable once to install 2.5.2, then opt in again.

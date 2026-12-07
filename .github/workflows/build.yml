@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/2.6.0-beta.1']
+    branches: [main, 'release/2.6.0-beta.2']
     tags: ['v*']
 permissions:
   contents: read
@@ -189,7 +189,7 @@ jobs:
         run: pnpm store:msix
 
       - name: Verify Mac in-place update, rollback and tamper rejection
-        if: matrix.platform == 'mac' && needs.prepare-release.outputs.channel == 'stable'
+        if: matrix.platform == 'mac'
         run: node scripts/test-mac-updater.mjs
       - name: Cross-package Apple Silicon (arm64) on Intel macOS
         if: matrix.platform == 'mac'

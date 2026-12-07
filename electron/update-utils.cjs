@@ -38,8 +38,9 @@ function verifiedRelease(release, platform, arch, currentVersion) {
 
 // macOS currently uses a custom verified ZIP installer instead of Squirrel.Mac:
 // ad-hoc signatures cannot establish a stable Apple Team ID for Squirrel updates.
-function verifiedMacRelease(release, arch, currentVersion) {
-  if (!release || release.draft || release.prerelease || parts(release.tag_name)?.beta!==null || !newer(release.tag_name, currentVersion)) return null;
+function verifiedMacRelease(release, arch, currentVersion, channel='stable') {
+  const v=parts(release?.tag_name);
+  if(!v||release.tag_name!=='v'+v.label||release.draft!==false||release.prerelease!==(v.beta!==null)||v.beta!==null&&channel!=='beta'||!newer(v.label,currentVersion))return null;
   if (!['x64','arm64'].includes(arch)) return null;
   const version = release.tag_name.replace(/^v/, '');
   const filename = `Chomp-${version}-mac-${arch}.zip`;
@@ -50,4 +51,23 @@ function verifiedMacRelease(release, arch, currentVersion) {
       !Number.isSafeInteger(asset.size) || asset.size < 1024*1024 || asset.size > 512*1024*1024) return null;
   return { version, filename, url, sha256: hash[1].toLowerCase(), size: asset.size, arch };
 }
-module.exports = { REPO, API_URL, LIST_URL, newer, expectedAsset, verifiedRelease, verifiedMacRelease, selectChannelRelease };
+function selectMacChannelRelease(releases,arch,currentVersion,channel='stable'){
+  return releases.map(r=>verifiedMacRelease(r,arch,currentVersion,channel)).filter(Boolean).sort((a,b)=>compare(parts(b.version),parts(a.version)))[0]||null;
+}
+function selectWindowsChannelRelease(releases,arch,currentVersion,channel='stable'){
+  if(arch!=='x64')return null;
+  const candidates=[];
+  for(const release of releases){
+    const found=verifiedChannelRelease(release,'win32',arch,currentVersion,channel);if(!found)continue;
+    const manifest=found.prerelease?'beta.yml':'latest.yml',base=RELEASE_BASE+encodeURIComponent(release.tag_name)+'/';
+    const asset=release.assets.find(a=>a.name===manifest);
+    if(!asset||asset.browser_download_url!==base+manifest||!Number.isSafeInteger(asset.size)||asset.size<1||asset.size>65536||!/^sha256:[a-f0-9]{64}$/i.test(asset.digest||''))continue;
+    candidates.push({...found,feed:base,channel:found.prerelease?'beta':'latest'});
+  }
+  return candidates.sort((a,b)=>compare(parts(b.version),parts(a.version)))[0]||null;
+}
+function matchesWindowsUpdate(info,expected){
+  if(!expected||info?.version!==expected.version||!Array.isArray(info.files)||info.files.length!==1)return false;
+  const file=info.files[0];return file.url===expected.filename&&typeof file.sha512==='string'&&/^[A-Za-z0-9+/]{86}==$/.test(file.sha512);
+}
+module.exports = { REPO, API_URL, LIST_URL, newer, expectedAsset, verifiedRelease, verifiedMacRelease, selectChannelRelease, selectMacChannelRelease, selectWindowsChannelRelease, matchesWindowsUpdate };
