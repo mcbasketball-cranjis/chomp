@@ -2,6 +2,8 @@ const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session, nati
 const fs = require('node:fs/promises');
 const { createDocumentImporter } = require('./document-import.cjs');
 const documentImporter=createDocumentImporter();
+const {documentSelection}=require('./document-selection.cjs');
+const pendingDocuments=new Map();
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
@@ -38,7 +40,7 @@ async function videoEngine() {
 }
 let activeVideoJob = null;
 let themePreference = 'system';
-let preferences = { ...defaults,pdfImages:false,updateChannel:'stable' };
+let preferences = { ...defaults,updateChannel:'stable' };
 let studioDirty=false;
 const preferencePath=()=>path.join(app.getPath('userData'),'preferences.json');
 let preferenceWrites=Promise.resolve();
@@ -55,12 +57,13 @@ function updateTheme() {
   if (process.platform === 'win32') win.setTitleBarOverlay({ color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 });
   win.webContents.send('theme-changed', themeState());
 }
-async function register(paths, metadataOnly=false) {
+async function register(paths, metadataOnly=false,extractPdf=false) {
+  const selection=documentSelection(paths,{metadataOnly,extractPdf});metadataOnly=selection.metadataOnly;
   if(documentImporter.busy)throw Error('Document import is active.');
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
   let skipped = 0, ignored = 0;
-  const addedRoots = [], warnings = [];
+  const addedRoots = [], warnings = [],pending=[];
   function addEntry(entry, root) {
     const id = randomUUID();
     const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.metadataOnly ? 'metadata' : entry.video ? 'video' : 'image' });
@@ -79,11 +82,11 @@ async function register(paths, metadataOnly=false) {
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
         skipped += root.skipped; ignored += root.ignored;
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf)$/i.test(file)){
-        if(/\.pdf$/i.test(file)&&!preferences.pdfImages){warnings.push('Enable Extract PDF pictures in Settings before importing PDFs.');continue;}
+        if(/\.pdf$/i.test(file)&&!selection.extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
         const outputs=await documentImporter.convert(await fs.realpath(file));
         for(const generated of outputs){
           const info=await fs.lstat(generated);
-          addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false});
+          addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
         }
         if(!outputs.length)warnings.push(path.basename(file)+': no embedded pictures found.');
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
@@ -94,7 +97,7 @@ async function register(paths, metadataOnly=false) {
       } else ignored++;
     } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); }
   }
-  return { files: result, skipped, ignored, roots: addedRoots, warnings };
+  return { files: result, skipped, ignored, roots: addedRoots, warnings,pending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
 }
 function handle(name, fn) {
   ipcMain.handle(name, async (event, ...args) => {
@@ -103,7 +106,7 @@ function handle(name, fn) {
   });
 }
 app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.pdfImages=saved.pdfImages===true; preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
   nativeTheme.themeSource = themePreference;
   nativeTheme.on('updated', updateTheme);
   protocol.handle('chomp', request => {
@@ -135,7 +138,6 @@ app.whenReady().then(async () => {
   });
   handle('get-preferences',()=>({...preferences,theme:themePreference,version:app.getVersion()}));
   handle('set-update-channel',async value=>{const state=updates.setChannel(value);preferences.updateChannel=state.channel;await persistPreferences();return state;});
-  handle('set-pdf-extraction',async value=>{if(typeof value!=='boolean')throw Error('Invalid preference.');preferences.pdfImages=value;await persistPreferences();return value;});
   const submitFeedback=createFeedbackService({info:{version:app.getVersion(),platform:process.platform,arch:process.arch}});
   handle('send-feedback',submitFeedback);
   handle('set-preference',async (key,value)=>{preferences[key]=validateOption(key,value);await persistPreferences();if(key==='autoUpdateChecks'){updates.dispose();if(value)updates.start();}return {...preferences,theme:themePreference,version:app.getVersion()};});
@@ -163,18 +165,19 @@ app.whenReady().then(async () => {
     if(path.extname(target.filePath).toLowerCase()!=='.'+ext)throw Error('Choose a '+ext.toUpperCase()+' filename.');
     await fs.writeFile(target.filePath,bytes,{flag:'wx'});return true;}finally{activeWrites--;}
   });
-  handle('pick-images', async metadataOnly => {
-    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['ico','eps',...(preferences.pdfImages?['pdf']:[])]),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
-    return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true);
+  handle('pick-images', async (metadataOnly,extractPdf) => {
+    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['ico','eps','pdf']),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true,extractPdf===true);
   });
   handle('pick-folders', async () => {
     const pick = await dialog.showOpenDialog(win, { title: 'Add folders', properties: ['openDirectory', 'multiSelections'] });
     return register(pick.canceled ? [] : pick.filePaths);
   });
-  handle('drop-images', (paths,metadataOnly) => {
+  handle('drop-images', (paths,metadataOnly,extractPdf) => {
     if (!Array.isArray(paths) || paths.length > 10000 || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list.');
-    return register(paths,metadataOnly===true);
+    return register(paths,metadataOnly===true,extractPdf===true);
   });
+  handle('extract-pending-pdfs',async ids=>{if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)))throw Error('Invalid PDF selection.');const paths=ids.map(id=>pendingDocuments.get(id));const result=await register(paths,false,true);ids.forEach(id=>pendingDocuments.delete(id));return result;});
   handle('read-image', async id => {
     if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
     const entry = inputs.get(id);
@@ -224,7 +227,7 @@ app.whenReady().then(async () => {
     const referenced = new Set([...inputs.values()].map(input => input.rootId).filter(Boolean));
     for (const id of roots.keys()) if (!referenced.has(id)) roots.delete(id);
   });
-  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); await documentImporter.clear(); });
+  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); await documentImporter.clear(); });
   handle('begin-batch', async ({ ids, mode, maxBytes }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');

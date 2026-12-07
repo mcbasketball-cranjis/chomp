@@ -50,7 +50,6 @@ document.querySelector('#app').innerHTML = `
     <div id="queue" class="queue" aria-label="Image queue"></div>
     <div class="sidebar-buttons">
       <button type="button" id="add-sidebar" class="add-more">${icon('upload')} Add more images</button>
-      <label class="pdf-import-toggle" title="Extract embedded PDF pictures (requires Poppler)"><input type="checkbox" id="pdf-import-toggle"> Extract PDF pictures</label>
       <button type="button" id="add-folder" class="add-folder">${icon('folder')} Add folder</button>
     </div>
     <div class="queue-footer"><span id="total">No images added yet</span><button id="clear" class="text-button" disabled>Clear all</button></div>
@@ -73,8 +72,8 @@ document.querySelector('#app').innerHTML = `
             <div id="comparison-line" class="comparison-line"></div><div id="comparison-handle" class="comparison-handle" aria-hidden="true">‹ ›</div>
             <span class="preview-chip before-chip">ORIGINAL</span><span class="preview-chip after-chip" id="preview-after-label">VECTOR</span>
             <input type="range" min="0" max="100" value="40" id="compare-slider" class="compare-slider" aria-label="Compare original and processed image">
-            <button id="drop" class="dropzone" type="button"><span class="upload-icon">${icon('upload')}</span><strong>Drop media or folders here</strong><span><b>Browse files</b></span><span class="drop-note">Images and videos</span></button>
-            <div id="empty-note" class="empty-note"><span>Drop images or videos to get started</span></div>
+            <button id="drop" class="dropzone" type="button"><span class="upload-icon">${icon('upload')}</span><strong>Drop media or folders here</strong><span><b>Browse files</b></span><span class="drop-note">Images, videos, EPS and PDF</span></button>
+            <div id="empty-note" class="empty-note"><span>Drop media or documents to get started</span></div>
       <div id="video-preview" class="video-preview" hidden><span class="video-preview-icon">${icon('video')}</span><strong id="video-preview-name">Video</strong><span id="video-preview-info"></span></div>
           </div>
           <footer class="preview-footer"><span class="image-metadata">${icon('image')}<span id="stage-caption">Select an image to see its preview</span></span><div class="preview-actions"><button type="button" id="vector-edit-open" class="vector-edit-open" hidden>Edit shapes</button><div class="preview-zoom" aria-label="Preview zoom"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-fit" title="Fit preview"><span id="zoom-value">100%</span></button><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-pan" aria-pressed="false" title="Drag image to pan">Pan</button></div><div class="preview-switch"><button type="button" id="compare-view" class="selected">Compare</button><button type="button" id="result-view">Result only</button></div></div></footer>
@@ -231,6 +230,7 @@ document.querySelector('#app').innerHTML = `
               <input id="quality" type="range" min="1" max="100" value="80"><div class="range-labels"><span>Smaller file</span><span>More detail</span></div>
               <div class="presets"><button type="button" data-quality="60">Smallest</button><button type="button" class="selected" data-quality="80">Balanced</button><button type="button" data-quality="92">Best quality</button></div>
             </section>
+            <section class="settings-section" id="document-options"><h3>Document options</h3><label class="toggle-row"><span><strong>Extract PDF pictures</strong><small>Automatically extract pictures from PDF files in this batch.</small></span><input id="pdf-import-toggle" type="checkbox" role="switch"><span class="switch"></span></label><p class="hint" id="pdf-pending-note" hidden></p></section>
             <section class="settings-section" id="advanced-settings"><h3>Options</h3>
               <div id="limit-section"><label class="toggle-row"><span><strong>Maximum file size</strong></span><input id="limit-size" type="checkbox" role="switch"><span class="switch"></span></label>
               <div id="limit-options" hidden><label class="field-label" for="max-bytes">Maximum per image</label><div class="size-input"><input id="max-bytes" type="number" min="0.001" step="any" value="500"><select id="size-unit" aria-label="File size unit"><option value="1024">KB</option><option value="1048576">MB</option></select></div></div></div>
@@ -272,6 +272,7 @@ const api = window.desktop;
 function applyAppearance(state) { document.documentElement.dataset.theme = state.dark ? 'dark' : 'light'; document.documentElement.dataset.platform = state.platform;  }
 if (api) { api.getAppearance().then(applyAppearance).catch(error => notice(error.message)); api.onAppearance(applyAppearance); }
 else { applyAppearance({ dark: matchMedia('(prefers-color-scheme: dark)').matches, platform: 'browser', preference: 'system' }); }
+let pendingPdfs=[];
 let items = [], folderRoots = [], output = null, running = false, stopped = false, worker = null, scanning = false;
 // Folder actions only apply when every queued item came from a folder import.
 const isFolderBatch = () => !!items.length && !!folderRoots.length && items.every(item => !!item.rootId);
@@ -1183,7 +1184,7 @@ function setWorkspace(next){
   if(running||!workspaceCopy[next])return;
   auxiliaryWorkspace?.hide();$('processing-workspace').hidden=false;
   $('studio-open').classList.remove('active');$('studio-open').removeAttribute('aria-current');$('updates-open').classList.remove('active');$('updates-open').removeAttribute('aria-current');
-  $('pdf-import-toggle').closest('label').hidden=!['compress','convert','vectorize'].includes(next);
+  $('document-options').hidden=!['compress','convert','vectorize'].includes(next);
   if(next!=='vectorize')closeVectorEditor();
   // Replacing in place must keep the original file format. Switching to a
   // conversion workspace uses images-only export instead of overwriting.
@@ -1222,8 +1223,8 @@ function buttonState() {
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
   $('compress').innerHTML=icon('upload')+' '+label;
-  $('clear').disabled = running || scanning || (!items.length && !folderRoots.length);
-  $('new-batch').hidden = !items.length && !folderRoots.length;
+  $('clear').disabled = running || scanning || (!items.length && !folderRoots.length&&!pendingPdfs.length);
+  $('new-batch').hidden = !items.length && !folderRoots.length&&!pendingPdfs.length;
   $('new-batch').disabled = running || scanning;
   $('new-batch').innerHTML = icon('refresh') + ' ' +
     (items.length && items.every(item => item.status === 'done') ? 'New batch' : 'Clear all');
@@ -1232,6 +1233,7 @@ function buttonState() {
   $('add-sidebar').innerHTML=icon('upload')+' Add media';
   $('add-folder').disabled = running || scanning;
   $('pdf-import-toggle').disabled=running||scanning;
+  $('pdf-pending-note').hidden=!pendingPdfs.length;$('pdf-pending-note').textContent=pendingPdfs.length+' PDF(s) waiting — enable extraction to add their pictures.';
   $('drop').disabled = running || scanning;
   $('add-sidebar').disabled=running||scanning;
   document.querySelectorAll('button[data-workspace]').forEach(el=>el.disabled=running);
@@ -1291,6 +1293,9 @@ function row(item) {
   return el;
 }
 async function add(result) {
+  for(const entry of result.pending||[])if(!pendingPdfs.some(p=>p.id===entry.id))pendingPdfs.push(entry);
+  if(result.autoPdf){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
+  if(result.autoEps&&result.files.length&&!items.length){setWorkspace('convert');preferredFormats.convert='svg';$('format').value='svg';}
   const firstFolder = !folderRoots.length && result.roots?.length;
   folderRoots.push(...(result.roots || []));
   let duplicates = 0;
@@ -1317,7 +1322,7 @@ async function add(result) {
   notice([result.ignored ? `${result.ignored} unsupported or oversized file(s) excluded from compression.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No supported media found in the selected folders.' : ''].filter(Boolean).join(' '));
 }
 async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { await add(await load()); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); } }
-async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata')); }
+async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',$('pdf-import-toggle').checked)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
 document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>setWorkspace(el.dataset.workspace));
 $('compare-slider').oninput=updatePreviewSplit;
@@ -1564,13 +1569,13 @@ $('add-folder').onclick = () => api ? importFiles(() => api.pickFolders()) : not
 document.querySelectorAll('[name="folder-mode"]').forEach(el => el.onchange = () => { if(mode()==='replace')setWorkspace('compress');else{syncOutputFormats();buttonState();} });
 window.addEventListener('dragover', e => { e.preventDefault(); if (!running) $('drop').classList.add('dragging'); });
 window.addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('dragging'); });
-window.addEventListener('drop', async e => { e.preventDefault(); $('drop').classList.remove('dragging'); if (running || !api) return; const files = [...e.dataTransfer.files]; await importFiles(() => api.dropImages(files,workspaceMode==='metadata')); });
+window.addEventListener('drop', async e => { e.preventDefault(); $('drop').classList.remove('dragging'); if (running || !api) return; const files = [...e.dataTransfer.files]; if(document.documentElement.dataset.activeWorkspace==='studio'||document.documentElement.dataset.activeWorkspace==='settings')setWorkspace('convert');await importFiles(() => api.dropImages(files,workspaceMode==='metadata',$('pdf-import-toggle').checked)); });
 async function clearBatch() {
   if (!api || running || scanning) return;
   try {
     await api.clearInputs();
     for (const url of urls) URL.revokeObjectURL(url);
-    urls.clear(); items = []; folderRoots = [];
+    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];$('pdf-import-toggle').checked=false;
     $('queue').replaceChildren(); $('summary').hidden = true;
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
@@ -1886,4 +1891,4 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
 
 setWorkspace('compress');updatePreviewSplit();buttonState();
 auxiliaryWorkspace=mountExtras({api,selectedItem,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='studio')updateDialogOpen=false;else updateDialogOpen=true;$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{if(!running){$('quality').value=p.defaultQuality;quality();}}});
-if(api){api.getPreferences().then(p=>{$('pdf-import-toggle').checked=p.pdfImages;$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio')auxiliaryWorkspace.openStudio();else if(workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{try{await api.setPdfExtraction($('pdf-import-toggle').checked);}catch(e){notice(e.message);$('pdf-import-toggle').checked=!$('pdf-import-toggle').checked;}};}else $('pdf-import-toggle').disabled=true;
+if(api){api.getPreferences().then(p=>{$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio')auxiliaryWorkspace.openStudio();else if(workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);pendingPdfs=pendingPdfs.filter(p=>!ids.includes(p.id));return result;});};}else $('pdf-import-toggle').disabled=true;
