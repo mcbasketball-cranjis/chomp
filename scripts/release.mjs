@@ -31,6 +31,7 @@ const required = [
   `Chomp-${version}-win-x64-Portable.zip`,
   `Chomp-${version}-win-x64.zip`,
   'Chomp-Windows-Signing-Kit.zip',
+  'Chomp-document-runtime-source.tar.gz',
   beta?'beta.yml':'latest.yml',
 ];
 // A configured Partner Center identity makes the MSIX an expected asset on

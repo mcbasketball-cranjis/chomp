@@ -9,3 +9,7 @@ Upstream source and build instructions:
 - GNU AGPL text: https://www.gnu.org/licenses/agpl-3.0.html
 
 Before distributing the helper, confirm that exact complete corresponding source, including the upstream WASM build inputs and scripts, is available under the applicable terms. The wrapper is not a commercial license grant. Runtime artifacts must not silently fall back to external installed programs.
+
+## Publication gate
+
+The release workflow requires a reviewed corresponding-source archive for the exact bundled versions (including the wrapper, upstream source, license texts, patches, WASM build scripts and relevant build inputs). After reviewing completeness and version correspondence, configure the repository Actions variables `CHOMP_DOCUMENT_SOURCE_URL` (HTTPS archive URL) and `CHOMP_DOCUMENT_SOURCE_SHA256` (SHA-256). CI verifies the archive hash, attaches it to the draft release, and requires the source asset before publishing. Do not set these variables merely to bypass the gate; repeat review whenever the runtime versions change. The variables are not user-facing settings and are not needed for development or local document conversion.
