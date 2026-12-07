@@ -120,8 +120,44 @@ jobs:
       - run: xvfb-run --auto-servernum node tests/mixed-media-desktop.cjs
       - run: xvfb-run --auto-servernum pnpm test:folders
       - run: xvfb-run --auto-servernum pnpm test:appearance
-  build:
+  native-desktop-preflight:
     needs: prepare-release
+    if: needs.prepare-release.outputs.skip != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: pnpm prepare:documents
+      - run: pnpm build
+      - name: Run native desktop regression before packaging
+        run: pnpm test:desktop
+        timeout-minutes: 5
+      - name: Run native document integration before packaging
+        run: node tests/document-desktop.cjs
+        timeout-minutes: 3
+      - name: Preserve desktop diagnostics on failure
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-preflight-${{ matrix.os }}
+          path: test-results/desktop-regression-failure.png
+          if-no-files-found: ignore
+  build:
+    needs: [prepare-release, native-desktop-preflight]
     if: needs.prepare-release.outputs.skip != 'true'
     permissions:
       contents: write

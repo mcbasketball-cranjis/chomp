@@ -33,9 +33,22 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('#studio-open')).toHaveAttribute('aria-current','page');
     await expect(page.locator('.studio-tool-grid button svg')).toHaveCount(9);
     await page.locator('[data-tool="rect"]').click();
-    const canvas=page.locator('.studio-workspace canvas'), rect=await canvas.boundingBox();
-    await page.mouse.move(rect.x+rect.width*.2,rect.y+rect.height*.2);await page.mouse.down();
-    await page.mouse.move(rect.x+rect.width*.6,rect.y+rect.height*.6,{steps:6});await page.mouse.up();
+    const canvas=page.locator('.studio-workspace canvas');
+    // Contextual options wrap differently on native platforms. Recompute and
+    // verify hit targets after every tool switch, not just after opening Studio.
+    async function canvasPoint(x,y){
+      await canvas.scrollIntoViewIfNeeded();
+      await expect.poll(()=>canvas.evaluate((el,[x,y])=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.left+r.width*x,r.top+r.height*y)===el;},[x,y]),{message:'Drawing coordinates must hit the actual canvas'}).toBe(true);
+      const r=await canvas.boundingBox();assert.ok(r&&r.width>0&&r.height>0);
+      return {x:r.x+r.width*x,y:r.y+r.height*y};
+    }
+    async function canvasClick(x,y){const p=await canvasPoint(x,y);await page.mouse.click(p.x,p.y);}
+    async function canvasDrag(x1,y1,x2,y2){
+      const a=await canvasPoint(x1,y1),b=await canvasPoint(x2,y2);
+      await page.mouse.move(a.x,a.y);await page.mouse.down();
+      await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
+    }
+    await canvasDrag(.2,.2,.6,.6);
     await expect(page.locator('#s-layers button')).toHaveCount(1);
     await page.click('#s-duplicate');await expect(page.locator('#s-layers button')).toHaveCount(2);
     await page.click('#s-undo');await expect(page.locator('#s-layers button')).toHaveCount(1);
@@ -61,16 +74,13 @@ const work = path.join(root, 'test-results');
     await page.locator('#s-file').setInputFiles(svgInput);
     await expect(page.locator('#s-status')).toContainText('SVG imported as editable vector layers');
     await page.locator('[data-tool="nodes"]').click();await expect(page.locator('#s-handles circle').first()).toBeVisible();
-    await page.locator('[data-tool="pen"]').click();const board=await canvas.boundingBox();
-    await page.mouse.click(board.x+board.width*.2,board.y+board.height*.2);
-    await page.mouse.click(board.x+board.width*.8,board.y+board.height*.2);
-    await page.mouse.click(board.x+board.width*.8,board.y+board.height*.8);
+    await page.locator('[data-tool="pen"]').click();await canvasClick(.2,.2);await canvasClick(.8,.2);await canvasClick(.8,.8);
     await page.click('#s-pen-close');await expect(page.locator('#s-layers button')).toHaveCount(2);
-    await page.locator('[data-tool="mask"]').click();await page.mouse.click(board.x+board.width*.6,board.y+board.height*.4);await expect(page.locator('#s-clear-mask')).toBeVisible();
+    await page.locator('[data-tool="mask"]').click();await canvasClick(.6,.4);await expect(page.locator('#s-clear-mask')).toBeVisible();
     await page.click('#s-clear-mask');await expect(page.locator('#s-clear-mask')).toBeHidden();
     await page.locator('button[data-tool="brush"]').click();await expect(canvas).toHaveAttribute('data-cursor-tool','brush');
     await page.selectOption('#s-brush-preset','soft');await expect(page.locator('#s-brush-hardness')).toHaveValue('15');
-    await page.mouse.move(board.x+board.width*.25,board.y+board.height*.3);await page.mouse.down();await page.mouse.move(board.x+board.width*.65,board.y+board.height*.5,{steps:8});await page.mouse.up();
+    await canvasDrag(.25,.3,.65,.5);
     await expect(page.locator('#s-layers button')).toHaveCount(3);
     const editedProject=path.join(work,'studio-edited-'+Date.now()+'.chomp');
     await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},editedProject);
@@ -146,5 +156,5 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('#summary')).toContainText('Batch stopped');
     await page.screenshot({ path: path.join(work, 'completed.png') });
     assert.deepEqual(errors, []); console.log('PASS: Native dialogs, sandbox bridge, real WASM exports (WebP/JPEG/PNG), resize, corrupt image recovery, filename collisions, source preservation, and cancellation.');
-  } catch(error) { console.error('Desktop regression failed:',error); throw error; } finally { await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1;}).catch(()=>{}); await app.close(); }
+  } catch(error) { console.error('Desktop regression failed:',error); const page=await app.firstWindow({timeout:5000}).catch(()=>null); if(page)await page.screenshot({path:path.join(work,'desktop-regression-failure.png')}).catch(()=>{}); throw error; } finally { await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1;}).catch(()=>{}); await app.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
