@@ -176,7 +176,7 @@ The script reuses an existing Chomp/GatorSqoosh local signing key when available
 
 ### Development preview: document imports, Settings and Chomp Studio (Alpha)
 
-- Settings includes persisted theme, PDF picture import preference and feedback email drafts to `support@pajic.us`. No automatic submission or attachment upload.
+- Integrated Settings includes startup workspace, theme, default quality, PDF import, brush size, canvas background, zoom, update checks and channel. The in-app feedback composer submits name, email, message and optional app/OS context to the existing Pajić inquiry endpoint; no file or log upload.
 - EPS import uses separately installed Inkscape with EPS support; Ghostscript may be required. Import trusted EPS files only.
 - Enable **Extract PDF pictures** to import embedded raster images as PNG with separately installed Poppler `pdfimages`. This does not render PDF pages, combine separate soft masks, extract vector drawings or recursively import documents from folders. Source files remain unchanged; temporary files are removed on clear or normal exit.
 - **Chomp Studio (Alpha)** is a local canvas editor with image layers, rectangles, ellipses, brush, text, move, opacity, layer ordering, hide/delete, undo/redo and multiple export formats. Documents support editable project files and are limited to 4096 pixels per edge. Existing output files are never overwritten.
@@ -197,3 +197,5 @@ Native EPS/PDF packaging is gated on approved checksum-locked redistributable he
 Existing Chomp 2.5.0 installations do not contain the channel selector. The first beta can be installed manually by testers, or a separate stable updater-only bootstrap release can expose the channel selector before 2.6.0. Neither is published by this PR.
 
 The corrected beta updater in 2.5.2 and 2.6.0-beta.2 uses the existing verified macOS ZIP replacement or a release-pinned Windows updater feed. Portable and Microsoft Store installations retain their existing rules. On 2.5.1 select Stable once to receive 2.5.2, then rejoin Beta.
+
+Studio is a first-class workspace in the main shell; it preserves the document when switching tabs. The toolbar exposes tool-specific shortcuts and cursors, and brush/mask controls affect rendered strokes, projects and SVG export.

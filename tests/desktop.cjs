@@ -24,6 +24,9 @@ const work = path.join(root, 'test-results');
     // Studio uses the real sandbox bridge and native save dialog for ICO/SVG exports.
     await page.click('#studio-open');
     await expect(page.locator('.studio-workspace')).toBeVisible();
+    await expect(page.locator('#processing-workspace')).toBeHidden();
+    await expect(page.locator('#studio-open')).toHaveAttribute('aria-current','page');
+    await expect(page.locator('.studio-tool-grid button svg')).toHaveCount(9);
     await page.locator('[data-tool="rect"]').click();
     const canvas=page.locator('.studio-workspace canvas'), rect=await canvas.boundingBox();
     await page.mouse.move(rect.x+rect.width*.2,rect.y+rect.height*.2);await page.mouse.down();
@@ -60,12 +63,16 @@ const work = path.join(root, 'test-results');
     await page.click('#s-pen-close');await expect(page.locator('#s-layers button')).toHaveCount(2);
     await page.locator('[data-tool="mask"]').click();await page.mouse.click(board.x+board.width*.6,board.y+board.height*.4);await expect(page.locator('#s-clear-mask')).toBeVisible();
     await page.click('#s-clear-mask');await expect(page.locator('#s-clear-mask')).toBeHidden();
+    await page.locator('button[data-tool="brush"]').click();await expect(canvas).toHaveAttribute('data-cursor-tool','brush');
+    await page.selectOption('#s-brush-preset','soft');await expect(page.locator('#s-brush-hardness')).toHaveValue('15');
+    await page.mouse.move(board.x+board.width*.25,board.y+board.height*.3);await page.mouse.down();await page.mouse.move(board.x+board.width*.65,board.y+board.height*.5,{steps:8});await page.mouse.up();
+    await expect(page.locator('#s-layers button')).toHaveCount(3);
     const editedProject=path.join(work,'studio-edited-'+Date.now()+'.chomp');
     await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},editedProject);
     await page.click('#s-project-save');await expect(page.locator('#s-status')).toContainText('Editable project saved.');
-    assert.equal(JSON.parse(await fs.readFile(editedProject,'utf8')).layers[1].type,'path');
+    const edited=JSON.parse(await fs.readFile(editedProject,'utf8'));assert.equal(edited.layers[1].type,'path');assert.equal(edited.layers[2].type,'brush');assert.equal(edited.layers[2].hardness,15);assert.equal(edited.layers[2].opacity,.65);
     await page.click('button[data-workspace="compress"]');
-    await expect(page.locator('.studio-workspace')).toBeHidden();
+    await expect(page.locator('.studio-workspace')).toBeHidden();await page.click('#studio-open');await expect(page.locator('#s-layers button')).toHaveCount(3);await page.click('button[data-workspace="compress"]');
     const fixture = await page.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 600; c.height = 400; const ctx = c.getContext('2d');
       const gradient = ctx.createLinearGradient(0, 0, 600, 400); gradient.addColorStop(0, '#f2cb78'); gradient.addColorStop(1, '#176953'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 600, 400);

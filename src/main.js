@@ -1830,7 +1830,7 @@ function renderUpdateState(state) {
     state.mode === 'mac-move' ? 'Move to Applications' :
     state.manualChannelDownload ? 'Get installer' : ['automatic', 'mac'].includes(state.mode) ? 'Download update' : 'Get update';
   $('updates-warning').hidden = !state.manualChannelDownload && state.mode !== 'manual' && state.mode !== 'mac-move';
-  $('updates-warning').textContent = state.manualChannelDownload ? 'Preview channel updates use the official GitHub installer. Save your work before installing.' : state.mode === 'mac-move'
+  $('updates-warning').textContent = state.manualChannelDownload ? 'Portable builds require manual installation. Save your work before installing.' : state.mode === 'mac-move'
     ? 'Move Chomp to Applications once to enable in-app updates.'
     : state.mode === 'manual' ? 'Portable builds require manual installation.' : '';
   if ((state.status === 'available' || state.status === 'ready') &&
