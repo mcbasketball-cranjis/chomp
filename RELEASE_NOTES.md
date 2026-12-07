@@ -9,3 +9,6 @@ Includes the integrated Studio and Settings redesign, direct feedback submission
 - Publication requires real packaged converter tests, cross-platform regressions and reviewed corresponding-source materials for the bundled helper.
 
 Studio remains Alpha. Complex EPS may contain raster elements, and the user's original problematic files have not been tested.
+
+## About
+Settings → About includes version, project information, privacy, open-source credits, packaged licenses and release/source links. The macOS About menu opens the same page.

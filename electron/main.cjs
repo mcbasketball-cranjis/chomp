@@ -1,4 +1,5 @@
 const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session, nativeTheme, Menu } = require('electron');
+const {aboutLink,readAboutDocument}=require('./about.cjs');
 const fs = require('node:fs/promises');
 const { createDocumentImporter } = require('./document-import.cjs');
 const documentImporter=createDocumentImporter();
@@ -137,6 +138,8 @@ app.whenReady().then(async () => {
     await persistPreferences();
     updateTheme(); return themeState();
   });
+  handle('about-document',key=>readAboutDocument(app.getAppPath(),process.resourcesPath||app.getAppPath(),key));
+  handle('about-link',key=>shell.openExternal(aboutLink(key,app.getVersion())));
   handle('get-preferences',()=>({...preferences,theme:themePreference,version:app.getVersion()}));
   handle('set-update-channel',async value=>{const state=updates.setChannel(value);preferences.updateChannel=state.channel;await persistPreferences();return state;});
   const submitFeedback=createFeedbackService({info:{version:app.getVersion(),platform:process.platform,arch:process.arch}});
@@ -322,7 +325,7 @@ app.whenReady().then(async () => {
     win.loadURL('chomp://app/index.html');
     win.webContents.once('did-finish-load', () => win.webContents.send('update-status', updates.getState()));
   }
-  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{role:'about'},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}] }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await persistPreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{label:'About Chomp',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}] }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await persistPreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
   else Menu.setApplicationMenu(null);
   createWindow();
   if(preferences.autoUpdateChecks)updates.start();
