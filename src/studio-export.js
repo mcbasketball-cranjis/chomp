@@ -1,3 +1,4 @@
+import {brushBlur,brushSvgPaths} from './studio-brush.js';
 export const presets=[
   {id:'original',label:'Original size · PNG',format:'png'},
   {id:'web',label:'Web image · WebP',format:'webp',edge:1600,quality:.82},
@@ -18,16 +19,16 @@ export function exportDimensions(p,w,h){
 const xml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 export function layerTransform(l){return 'translate('+l.x+' '+l.y+') translate('+l.w/2+' '+l.h/2+') rotate('+(l.rotation||0)+') scale('+(l.flipX?-1:1)+' '+(l.flipY?-1:1)+') translate('+(-l.w/2)+' '+(-l.h/2)+')';}
 export function vectorSvg(layers,w,h){
-  const body=[],defs=[];
+  const body=[],defs=[];const blurAttr=(size,hardness)=>{const blur=brushBlur(size,hardness??100);if(!blur)return '';const id='chomp-brush-blur-'+defs.length;defs.push('<filter id="'+id+'" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="'+blur+'"/></filter>');return ' filter="url(#'+id+')"';};
   for(const l of layers){if(l.hidden)continue;if(l.type==='image')throw Error('SVG export supports shape, text and brush layers only. Choose PNG for photo or imported image layers.');
     const fill=l.noFill?'none':xml(l.color),stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;
     if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='path')node='<path transform="scale('+(l.w/l.originalW)+' '+(l.h/l.originalH)+')" d="'+xml(l.d)+'" fill="'+fill+'" fill-rule="'+xml(l.fillRule||'nonzero')+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='text')node='<text x="0" y="0" dominant-baseline="text-before-edge" font-family="'+xml(l.font||'sans-serif')+'" font-size="'+l.size+'" fill="'+fill+'">'+xml(l.text)+'</text>';
-    else if(l.type==='brush'||l.type==='line')node='<polyline transform="scale('+(l.w/(l.originalW||l.w))+' '+(l.h/(l.originalH||l.h))+')" points="'+(l.type==='line'?('0,0 '+l.w+','+l.h):(l.points.length===1?[l.points[0],[l.points[0][0]+.01,l.points[0][1]]]:l.points).map(p=>p.join(',')).join(' '))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="round" stroke-linejoin="round"/>';
+    else if(l.type==='brush'||l.type==='line'){const tip=l.tip==='square'?'square':'round';node='<polyline transform="scale('+(l.w/(l.originalW||l.w))+' '+(l.h/(l.originalH||l.h))+')" points="'+(l.type==='line'?'0,0 '+l.w+','+l.h:brushSvgPaths(l.points))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="'+tip+'" stroke-linejoin="'+(tip==='square'?'bevel':'round')+'"'+blurAttr(l.size,l.hardness)+'/>';}
     else continue;
-    let mask='';if(l.mask?.length){const id='chomp-mask-'+defs.length;const strokes=l.mask.map(s=>{const pts=s.points.length===1?[s.points[0],[s.points[0][0]+.00001,s.points[0][1]]]:s.points;return '<polyline points="'+pts.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="'+(s.restore?'white':'black')+'" stroke-width="'+s.size+'" stroke-linecap="round" stroke-linejoin="round"/>';}).join('');defs.push('<mask id="'+id+'" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="'+(-l.w)+'" y="'+(-l.h)+'" width="'+(3*l.w)+'" height="'+(3*l.h)+'"><g transform="scale('+l.w+' '+l.h+')"><rect x="-1" y="-1" width="3" height="3" fill="white"/>'+strokes+'</g></mask>');mask=' mask="url(#'+id+')"';}
+    let mask='';if(l.mask?.length){const id='chomp-mask-'+defs.length;const strokes=l.mask.map(s=>{const pts=s.circular?s.points.map(([x,y])=>[x*l.w,y*l.h]):s.points;const size=s.circular?s.size*Math.max(l.w,l.h):s.size;return '<polyline '+(s.circular?'':'transform="scale('+l.w+' '+l.h+')" ')+'points="'+brushSvgPaths(pts)+'" fill="none" stroke="'+(s.restore?'white':'black')+'" opacity="'+(s.opacity??1)+'" stroke-width="'+size+'" stroke-linecap="round" stroke-linejoin="round"'+blurAttr(size,s.circular?s.hardness:100)+'/>';}).join('');defs.push('<mask id="'+id+'" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="'+(-l.w)+'" y="'+(-l.h)+'" width="'+(3*l.w)+'" height="'+(3*l.h)+'"><rect x="'+(-l.w)+'" y="'+(-l.h)+'" width="'+(3*l.w)+'" height="'+(3*l.h)+'" fill="white"/>'+strokes+'</mask>');mask=' mask="url(#'+id+')"';}
     const blend=l.blend&&l.blend!=='source-over'?' style="mix-blend-mode:'+xml(l.blend)+'"':'';
     body.push('<g opacity="'+l.opacity+'" transform="'+layerTransform(l)+'"'+mask+blend+'>'+node+'</g>');
   }return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+ (defs.length?'<defs>'+defs.join('')+'</defs>':'')+body.join('')+'</svg>';

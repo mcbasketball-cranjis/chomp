@@ -12,11 +12,11 @@ const root = path.resolve(__dirname, '..');
   let app = await electron.launch(options);
   try {
     let page = await app.firstWindow(); await page.waitForSelector('.brand'); const errors = []; page.on('pageerror', e => errors.push(e.message));
-    await page.click('#settings-open');
-    await expect(page.locator('#pref-channel')).toHaveValue('stable');
+    await page.click('#updates-open');await page.click('[data-settings-section="updates"]');
+    await expect(page.locator('#updates-channel')).toHaveValue('stable');
     await page.evaluate(()=>window.desktop.setUpdateChannel('beta'));
     assert.equal((await page.evaluate(()=>window.desktop.getPreferences())).updateChannel,'beta');
-    await page.locator('.chomp-dialog:not(.studio-dialog):not(.studio-export-dialog) [data-close]').click();
+    await page.click('#settings-back');
     for (const theme of ['dark', 'light']) {
       await page.evaluate(async theme => window.desktop.setAppearance(theme), theme); await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), theme);
@@ -25,12 +25,12 @@ const root = path.resolve(__dirname, '..');
       await page.screenshot({ path: path.join(root, 'test-results', `Chomp-${theme}.png`), fullPage: true });
       for(const [w,h] of [[1240,940],[960,720]]){
         await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(...size),[w,h]);
-        await page.click('#studio-open');await expect(page.locator('.studio-dialog')).toBeVisible();
-        const bounds=await page.locator('.studio-dialog').evaluate(el=>{const r=el.getBoundingClientRect(),canvas=el.querySelector('canvas').getBoundingClientRect();return {within:r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,canvas:canvas.width>0&&canvas.height>0};});
+        await page.click('#studio-open');await expect(page.locator('.studio-workspace')).toBeVisible();
+        const bounds=await page.locator('.studio-workspace').evaluate(el=>{const r=el.getBoundingClientRect(),canvas=el.querySelector('canvas').getBoundingClientRect();return {within:r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,canvas:canvas.width>0&&canvas.height>0};});
         assert.deepEqual(bounds,{within:true,canvas:true});
         await expect(page.locator('#s-export')).toBeVisible();
         await page.screenshot({path:path.join(root,'test-results','Studio-'+theme+'-'+w+'.png')});
-        await page.locator('.studio-dialog [data-close]').click();
+        await page.click('button[data-workspace="compress"]');
       }
     }
     const drag = await page.locator('.titlebar').evaluate(el => getComputedStyle(el).webkitAppRegion); assert.equal(drag, 'drag');
