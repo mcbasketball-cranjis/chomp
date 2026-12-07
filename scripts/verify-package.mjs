@@ -36,7 +36,7 @@ if (process.platform === 'darwin') {
     if (icon.toString('ascii', 0, 4) !== 'icns') throw new Error('Invalid macOS icon.');
   }
 }
-for (const test of ['tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs','tests/document-desktop.cjs']) {
+for (const test of ['tests/document-desktop.cjs','tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs']) {
   console.log(`Starting packaged regression: ${test}`);
   const result = spawnSync(process.execPath, [test], { stdio: 'inherit', timeout: 300000, killSignal: 'SIGKILL', env: { ...process.env, CHOMP_TEST_EXECUTABLE: executable } });
   if (result.error) throw new Error(`Packaged regression ${test}: ${result.error.message}`);

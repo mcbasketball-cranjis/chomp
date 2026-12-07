@@ -142,8 +142,11 @@
         "to": "ffmpeg"
       },
       {
-        "from": "vendor/document-runtime",
-        "to": "document-runtime"
+        "from": "vendor/document-runtime-bundle",
+        "to": "document-runtime",
+        "filter": [
+          "**/*"
+        ]
       }
     ]
   }

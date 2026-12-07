@@ -7,18 +7,33 @@ const run=promisify(execFile);
 const MAX_OUTPUT=256*1024*1024;
 function runtimeDirectory(){
  const packaged=process.resourcesPath&&path.join(process.resourcesPath,'document-runtime');
- const development=path.join(__dirname,'..','vendor','document-runtime');
- return [packaged,development].filter(Boolean).find(dir=>existsSync(path.join(dir,'convert.mjs'))&&existsSync(path.join(dir,'node_modules','mupdf','package.json')));
+ const development=path.join(__dirname,'..','vendor','document-runtime-bundle');
+ return [packaged,development].filter(Boolean).find(dir=>existsSync(path.join(dir,'launch.cjs'))&&existsSync(path.join(dir,'entrypoints.json'))&&existsSync(path.join(dir,'engines','mupdf','package.json'))&&existsSync(path.join(dir,'engines','wghostscript','package.json')));
+}
+function runUtility(root,args,dir){
+ const {utilityProcess}=require('electron');
+ return new Promise((resolve,reject)=>{
+  let stderr='',done=false,timer;
+  const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;delete env.NODE_OPTIONS;
+  const child=utilityProcess.fork(path.join(root,'launch.cjs'),args,{cwd:dir,env,stdio:'pipe',serviceName:'Chomp Document Converter'});
+  function finish(error){if(done)return;done=true;clearTimeout(timer);error?reject(error):resolve();}
+  child.stdout?.on('data',()=>{});
+  child.stderr?.on('data',data=>{stderr=(stderr+data.toString()).slice(-8192);});
+  child.once('exit',code=>{if(code===0)finish();else finish(Object.assign(Error('Document process exit '+code),{stderr}));});
+  timer=setTimeout(()=>{child.kill();finish(Object.assign(Error('Document conversion timeout'),{killed:true,stderr}));},90000);
+ });
 }
 async function invoke(mode,input,dir){
  const root=runtimeDirectory();if(!root)throw Error('Document conversion engine is missing from this Chomp build. Reinstall a complete release.');
  try{
   const env={...process.env,ELECTRON_RUN_AS_NODE:'1'};delete env.NODE_OPTIONS;
-  await run(process.execPath,[path.join(root,'convert.mjs'),mode,input,dir],{cwd:dir,env,timeout:90000,maxBuffer:1024*1024,windowsHide:true,shell:false});
+  if(process.versions.electron)await runUtility(root,[mode,input,dir],dir);
+  else await run(process.execPath,[path.join(root,'convert.mjs'),mode,input,dir],{cwd:dir,env,timeout:90000,maxBuffer:1024*1024,windowsHide:true,shell:false});
  }catch(e){
   const reason=String(e.stderr||'').split(/\r?\n/).find(s=>s.startsWith('Document conversion: '));
   if(reason)throw Error(reason.slice('Document conversion: '.length,500));
   if(e.killed)throw Error('Document conversion exceeded its time limit.');
+  console.warn('Document runtime failed:',String(e.stderr||e.message||e).slice(-1000));
   throw Error('The bundled '+mode.toUpperCase()+' converter could not complete this document.');
  }
 }

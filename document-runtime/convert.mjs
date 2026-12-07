@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import * as mupdf from 'mupdf';
+const entries=JSON.parse(fs.readFileSync(new URL('./entrypoints.json',import.meta.url),'utf8'));
+const mupdf=await import(new URL(entries.mupdf,import.meta.url).href);
 
 const [mode,input,output]=process.argv.slice(2);
 const MAX_INPUT=128*1024*1024,MAX_OUTPUT=256*1024*1024;
@@ -55,7 +56,7 @@ function extractPictures(doc){
 async function convertEps(bytes){
  bytes=psData(bytes);if(!bytes.subarray(0,16).toString('ascii').startsWith('%!PS-Adobe-'))fail('Invalid EPS/PostScript header.');
  const bounds=epsBounds(bytes),w=bounds[2]-bounds[0],h=bounds[3]-bounds[1];
- const {initWGhostscript}=await import('@wasmedia/wghostscript');
+ const {initWGhostscript}=await import(new URL(entries.wghostscript,import.meta.url).href);
  const gs=await initWGhostscript();
  const converted=await gs.ops.psToPdf(new Uint8Array(bytes),{epsCrop:true});
  const pdf=converted instanceof Blob?new Uint8Array(await converted.arrayBuffer()):converted instanceof Uint8Array?converted:converted instanceof ArrayBuffer?new Uint8Array(converted):converted?.data instanceof Uint8Array?converted.data:null;

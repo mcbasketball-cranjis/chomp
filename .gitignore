@@ -24,3 +24,5 @@ vendor/ffmpeg/
 !/vendor/document-tools/.gitkeep
 
 /vendor/document-runtime/
+
+/vendor/document-runtime-bundle/
