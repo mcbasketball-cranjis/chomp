@@ -19,10 +19,11 @@ const xml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 export function layerTransform(l){return 'translate('+l.x+' '+l.y+') translate('+l.w/2+' '+l.h/2+') rotate('+(l.rotation||0)+') scale('+(l.flipX?-1:1)+' '+(l.flipY?-1:1)+') translate('+(-l.w/2)+' '+(-l.h/2)+')';}
 export function vectorSvg(layers,w,h){
   const body=[];
-  for(const l of layers){if(l.hidden)continue;if(l.type==='image')throw Error('SVG export supports shape, text and brush layers only. Choose PNG for photo or imported image layers.');
-    const fill=xml(l.color),stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;
+  for(const l of layers){if(l.hidden)continue;if(l.mask?.length||l.blend&&l.blend!=='source-over')throw Error('SVG export does not support painted masks or blend modes yet. Choose a raster format.');if(l.type==='image')throw Error('SVG export supports shape, text and brush layers only. Choose PNG for photo or imported image layers.');
+    const fill=l.noFill?'none':xml(l.color),stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;
     if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+    else if(l.type==='path')node='<path transform="scale('+(l.w/l.originalW)+' '+(l.h/l.originalH)+')" d="'+xml(l.d)+'" fill="'+fill+'" fill-rule="'+xml(l.fillRule||'nonzero')+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='text')node='<text x="0" y="0" dominant-baseline="text-before-edge" font-family="'+xml(l.font||'sans-serif')+'" font-size="'+l.size+'" fill="'+fill+'">'+xml(l.text)+'</text>';
     else if(l.type==='brush'||l.type==='line')node='<polyline transform="scale('+(l.w/(l.originalW||l.w))+' '+(l.h/(l.originalH||l.h))+')" points="'+(l.type==='line'?('0,0 '+l.w+','+l.h):(l.points.length===1?[l.points[0],[l.points[0][0]+.01,l.points[0][1]]]:l.points).map(p=>p.join(',')).join(' '))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="round" stroke-linejoin="round"/>';
     else continue;
