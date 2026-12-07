@@ -82,6 +82,10 @@ jobs:
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            # A retried unpublished build must tag the commit that produced its assets.
+            if [[ "$channel" == "beta" && "$GITHUB_REF_TYPE" != "tag" ]]; then
+              gh release edit "$tag" --target "$GITHUB_SHA"
+            fi
             echo "Resuming draft $tag."
           else
             args=(--draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md)
@@ -233,7 +237,16 @@ jobs:
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             files=(release/*.dmg release/*.zip)
           else
-            files=(release/*-Setup.exe release/*-Portable.exe release/*-Store-unsigned.msix release/*.zip release/latest.yml release/beta.yml release/Defender-*.json release/Defender-*.txt)
+            if [[ "$RELEASE_TAG" == *-beta.* ]]; then
+              manifest=release/beta.yml
+              if [[ -e release/latest.yml ]]; then
+                echo "Stable update metadata must not be included in a beta release." >&2
+                exit 1
+              fi
+            else
+              manifest=release/latest.yml
+            fi
+            files=(release/*-Setup.exe release/*-Portable.exe release/*-Store-unsigned.msix release/*.zip "$manifest" release/Defender-*.json release/Defender-*.txt)
           fi
           if (( ${#files[@]} == 0 )); then
             echo "No distributable packages found" >&2
