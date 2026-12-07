@@ -179,7 +179,7 @@ The script reuses an existing Chomp/GatorSqoosh local signing key when available
 - Settings includes persisted theme, PDF picture import preference and feedback email drafts to `support@pajic.us`. No automatic submission or attachment upload.
 - EPS import uses separately installed Inkscape with EPS support; Ghostscript may be required. Import trusted EPS files only.
 - Enable **Extract PDF pictures** to import embedded raster images as PNG with separately installed Poppler `pdfimages`. This does not render PDF pages, combine separate soft masks, extract vector drawings or recursively import documents from folders. Source files remain unchanged; temporary files are removed on clear or normal exit.
-- **Chomp Studio (Alpha)** is a local canvas editor with image layers, rectangles, ellipses, brush, text, move, opacity, layer ordering, hide/delete, undo/redo and PNG export. Documents are currently memory-only, limited to 4096 pixels per edge, and do not yet have editable project files or vector export. Existing output files are never overwritten.
+- **Chomp Studio (Alpha)** is a local canvas editor with image layers, rectangles, ellipses, brush, text, move, opacity, layer ordering, hide/delete, undo/redo and multiple export formats. Documents are currently memory-only, limited to 4096 pixels per edge, and do not yet have editable project files. Existing output files are never overwritten.
 
 Studio export presets now include PNG, JPEG, WebP, multi-resolution ICO, and editable SVG for shape/text/brush-only documents. Image layers can include imported ICO artwork. SVG is not a raster-to-vector converter; use Vectorize for that.
 

@@ -49,7 +49,7 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
       const im=ext==='ico'?await decodeIco(bytes):ext==='svg'?await decodeSvgBitmap(bytes):await createImageBitmap(blob);
       if(im.width*im.height>16_000_000||[...images.values()].reduce((n,b)=>n+b.width*b.height,0)+im.width*im.height>48_000_000){im.close();throw Error('Image or alpha history pixel limit exceeded.');}
       if(!d.open){im.close();return;}
-      record();if(mode==='open'){const factor=Math.min(1,4096/Math.max(im.width,im.height));canvas.width=Math.max(1,Math.round(im.width*factor));canvas.height=Math.max(1,Math.round(im.height*factor));layers=[];}
+      if(mode!=='open'&&layers.length>=200){im.close();throw Error('Layer limit reached.');}record();if(mode==='open'){const factor=Math.min(1,4096/Math.max(im.width,im.height));canvas.width=Math.max(1,Math.round(im.width*factor));canvas.height=Math.max(1,Math.round(im.height*factor));layers=[];}
       const id=++serial;images.set(id,im);const scale=Math.min(1,canvas.width/im.width,canvas.height/im.height),w=im.width*scale,h=im.height*scale;
       layers.push({type:'image',image:id,name,x:(canvas.width-w)/2,y:(canvas.height-h)/2,w,h,opacity:1,adjust:{}});selected=layers.length-1;selectTool('move');draw();status(ext==='svg'?'SVG imported as a raster layer. Use Vectorize for original vector editing.':ext==='ico'?'Largest decodable ICO frame imported.':'Image loaded.');}catch(e){status(e.message);}finally{loading=false;}
   }

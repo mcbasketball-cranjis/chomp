@@ -1698,7 +1698,7 @@ $('compress').onclick = async () => {
     updateVideoChoices();updateVideoControls();
     if(!videoEngineReady){notice('Video compression is unavailable. Try restarting Chomp.');return;}
   }
-  if(outputMode==='replace' && items.some(item=>!item.rootId || item.kind==='video')){
+  if(outputMode==='replace' && items.some(item=>!item.rootId || item.kind==='video'||item.format==='ico')){
     notice('Video files cannot be replaced in place. Choose Duplicate folder or Media only.');
     return;
   }

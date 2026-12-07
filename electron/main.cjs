@@ -218,7 +218,7 @@ app.whenReady().then(async () => {
     const selected = new Set(ids.map(id => inputs.get(id).rootId).filter(Boolean));
     if (!['copy', 'images', 'replace', 'files'].includes(mode)) throw new Error('Invalid output mode.');
     if (maxBytes != null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) throw new Error('Size limit must be between 1 KB and 512 MB.');
-    if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || inputs.get(id).kind === 'video')) throw new Error('In-place video compression is disabled to protect the source. Use Duplicate folder or Media only.');
+    if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || (inputs.get(id).kind === 'video'||inputs.get(id).format==='ico'))) throw new Error('In-place video and icon compression is disabled to protect the source. Use Duplicate folder or Media only.');
     if (mode !== 'replace' && !outputFolder) throw new Error('Choose an output folder first.');
     preparing = true; cancelPreparation = false;
     try {
