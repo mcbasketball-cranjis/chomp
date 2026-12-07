@@ -129,6 +129,9 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - run: pnpm test:ffmpeg:package
       - run: pnpm test:package
+      - name: Verify actual beta update download on installed macOS app
+        if: matrix.platform == 'mac' && needs.prepare-release.outputs.tag == 'v2.5.2'
+        run: node tests/beta-update-smoke.cjs
       - name: Build Microsoft Store MSIX when Partner Center identity is configured
         if: matrix.platform == 'win' && hashFiles('store/identity.json') != ''
         run: pnpm store:msix

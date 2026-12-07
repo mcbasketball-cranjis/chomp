@@ -1,10 +1,5 @@
-# Chomp 2.5.1
+# Chomp 2.5.2
 
-## Chomp Beta Program
+Updater-only correction: installed macOS and Windows versions can download beta updates in-app and use Restart & install, just like stable releases. Stable remains the default, opted-in clients may receive newer previews, and downgrades remain disabled. Portable and Store installations retain their existing rules.
 
-- Open **Updates → Update channel → Beta program** to opt in to early preview releases. Stable updates remain the default.
-- Enrollment is remembered across restarts. Switching back to Stable stops future preview offers without downgrading your installed version.
-- Beta offers use the official GitHub installer; preview installations are manual. Existing stable update behavior is unchanged. Microsoft Store installations remain Store-managed.
-- This is a small updater-only stable patch. No Studio, metadata editor, document ingestion or other 2.6 features are included.
-
-Windows and macOS packages are published after the existing production validation pipeline completes.
+If you enrolled in beta on 2.5.1 and have not installed the preview yet, temporarily select Stable to receive this patch, then select Beta again.

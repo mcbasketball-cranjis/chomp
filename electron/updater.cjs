@@ -4,7 +4,7 @@ const { app, shell } = require('electron');
 const fs = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
-const { API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChannelRelease } = require('./update-utils.cjs');
+const { REPO, API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChannelRelease, selectMacChannelRelease, selectWindowsChannelRelease, matchesWindowsUpdate } = require('./update-utils.cjs');
 const { macInstallMode, stageMacUpdate, installMacUpdate } = require('./mac-update.cjs');
 const { isStorePackage } = require('./store-package.cjs');
 
@@ -68,6 +68,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   };
   let checking = null;
   let updater = null;
+  let pinnedWindows=null;
   let macInfo = null;
   let stagedMac = null;
   let installing = false;
@@ -91,7 +92,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
       updater.allowPrerelease = false;
       updater.allowDowngrade = false;
       updater.on('checking-for-update', () => change({ status: 'checking', error: null }));
-      updater.on('update-available', info => change({ status: 'available', availableVersion: info.version, progress: 0, error: null }));
+      updater.on('update-available', info => {if(!pinnedWindows)change({ status: 'available', availableVersion: info.version, progress: 0, error: null });});
       updater.on('update-not-available', () => change({ status: 'current', error: null, availableVersion: null }));
       updater.on('download-progress', progress => change({ status: 'downloading', progress: Math.min(100, Math.max(0, Math.round(progress.percent || 0))) }));
       updater.on('update-downloaded', info => change({ status: 'ready', progress: 100, availableVersion: info.version }));
@@ -114,11 +115,32 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
       change({ status: 'checking', error: null });
       try {
         if(channel==='beta'||previewBuild){
-          const releases=await latestRelease(channel==='beta'?LIST_URL:API_URL);
-          const found=selectChannelRelease(Array.isArray(releases)?releases:[releases],process.platform,process.arch,app.getVersion(),channel);
-          change(found?{status:'available',availableVersion:found.version,downloadUrl:found.url,manualChannelDownload:true,error:null}:{status:'current',availableVersion:null,downloadUrl:null,manualChannelDownload:false,error:null});
+          const payload=await latestRelease(channel==='beta'?LIST_URL:API_URL);
+          const releases=Array.isArray(payload)?payload:[payload];
+          const current={status:'current',availableVersion:null,downloadUrl:null,manualChannelDownload:false,error:null};
+          if(mode==='automatic'){
+            if(!updater)throw Error('Windows updater not available');
+            pinnedWindows=selectWindowsChannelRelease(releases,process.arch,app.getVersion(),channel);
+            if(!pinnedWindows){change(current);return snapshot();}
+            updater.setFeedURL({provider:'generic',url:pinnedWindows.feed,channel:pinnedWindows.channel});
+            updater.channel=pinnedWindows.channel;
+            updater.allowPrerelease=channel==='beta';updater.allowDowngrade=false;
+            const result=await updater.checkForUpdates();
+            if(!result?.isUpdateAvailable||!matchesWindowsUpdate(result.updateInfo,pinnedWindows))throw Error('Update manifest does not match the verified release.');
+            change({status:'available',availableVersion:pinnedWindows.version,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
+          }else if(mode==='mac'){
+            macInfo=selectMacChannelRelease(releases,process.arch,app.getVersion(),channel);
+            if(!macInfo){change(current);return snapshot();}
+            change({status:'available',availableVersion:macInfo.version,downloadUrl:null,manualChannelDownload:false,error:null});
+            download().catch(error=>change({status:'error',error:error.message||'Update download failed.'}));
+          }else{
+            const found=selectChannelRelease(releases,process.platform,process.arch,app.getVersion(),channel);
+            change(found?{status:'available',availableVersion:found.version,downloadUrl:found.url,manualChannelDownload:true,error:null}:current);
+          }
         } else if (mode === 'automatic') {
           if (!updater) throw new Error('Windows updater not available');
+          if(pinnedWindows){updater.setFeedURL({provider:'github',owner:REPO.split('/')[0],repo:REPO.split('/')[1]});updater.channel='latest';pinnedWindows=null;}
+          updater.allowPrerelease=false;updater.allowDowngrade=false;
           await updater.checkForUpdates();
         } else {
           const release = await latestRelease();
@@ -218,6 +240,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if(mode==='store')throw Error('Microsoft Store controls updates for this installation.');
     if(next===channel)return snapshot();
     if(checking||installing||['checking','downloading','ready','installing'].includes(state.status))throw Error('Finish the current update before switching channels.');
+    if(updater&&pinnedWindows){updater.setFeedURL({provider:'github',owner:REPO.split('/')[0],repo:REPO.split('/')[1]});updater.channel='latest';updater.allowPrerelease=false;updater.allowDowngrade=false;pinnedWindows=null;}
     channel=next;return change({channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
   }
   function start() {
