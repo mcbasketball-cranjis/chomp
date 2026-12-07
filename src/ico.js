@@ -31,9 +31,9 @@ export async function decodeIco(bytes){
 export async function encodeIco(canvas,sizes=[16,24,32,48,64,128,256]){
   const frames=[];
   for(const size of sizes){
-    const c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
+    const c=typeof document==='undefined'?new OffscreenCanvas(size,size):document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
     const factor=Math.min(size/canvas.width,size/canvas.height),w=canvas.width*factor,h=canvas.height*factor;ctx.drawImage(canvas,(size-w)/2,(size-h)/2,w,h);
-    const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)throw Error('Icon encoding failed.');
+    const blob=c.convertToBlob?await c.convertToBlob({type:'image/png'}):await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(!blob)throw Error('Icon encoding failed.');
     frames.push({width:size,height:size,data:new Uint8Array(await blob.arrayBuffer())});
   }return packIco(frames);
 }

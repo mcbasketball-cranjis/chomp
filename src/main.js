@@ -1,4 +1,5 @@
 import { decodeSvgBitmap } from './svg-input.js';
+import { decodeIco } from './ico.js';
 import { inspectMetadata } from './metadata-inspect.js';
 import { readCameraMetadata } from './camera-metadata.js';
 import { parseSidecar } from './metadata-import.js';
@@ -131,7 +132,7 @@ document.querySelector('#app').innerHTML = `
         <div class="settings-scroll"><h2 id="settings-title">Vector settings</h2>
           <fieldset id="settings">
             <div id="image-format-controls"><label class="field-label" for="format">Image output format</label>
-            <div class="format-control"><span class="format-icon">${icon('spark')}</span><select id="format"><option value="original">Keep original format</option><option value="webp">WebP</option><option value="jpg">JPEG</option><option value="png">PNG (lossless)</option><option value="avif">AVIF</option><option value="svg" selected>SVG — editable paths</option></select></div>
+            <div class="format-control"><span class="format-icon">${icon('spark')}</span><select id="format"><option value="original">Keep original format</option><option value="webp">WebP</option><option value="jpg">JPEG</option><option value="png">PNG (lossless)</option><option value="avif">AVIF</option><option value="ico">ICO — Windows icon</option><option value="svg" selected>SVG — editable paths</option></select></div>
             <p id="format-hint" class="hint" hidden></p></div>
             <section id="video-controls" class="settings-section" hidden>
               <h3>Video compression</h3>
@@ -242,7 +243,7 @@ document.querySelector('#app').innerHTML = `
         </div>
         <div class="settings-footer">
           <div id="output-controls"><span class="destination-label">Save files to</span><button id="folder" class="folder-button">${icon('folder')}<span id="folder-label">Choose output folder</span><span class="folder-arrow">⌄</span></button><p class="hint" id="output-hint" hidden></p></div>
-          <p id="replace-warning" class="replace-warning" hidden>Original images will be overwritten. Videos are not eligible for in-place replacement.</p>
+          <p id="replace-warning" class="replace-warning" hidden>Original images will be overwritten. Videos and icons are not eligible for in-place replacement.</p>
           <div class="action-area"><div id="progress-wrap" hidden><div class="progress-label"><span id="progress-text">Preparing…</span><span id="progress-count"></span></div><progress id="progress" max="100" value="0"></progress></div>
             <button id="compress" class="button primary" disabled>Export SVGs ${icon('arrow')}</button><button id="cancel" class="button cancel" hidden>Stop</button><p class="action-note" id="action-note"></p></div>
         </div>
@@ -351,15 +352,15 @@ function limitPan(){
   previewX=Math.max(-maxX,Math.min(maxX,previewX));
   previewY=Math.max(-maxY,Math.min(maxY,previewY));
 }
-const MIME={jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',avif:'image/avif'};
+const MIME={jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',avif:'image/avif',ico:'image/x-icon'};
 const workspaceCopy={compress:['Compress','Compression'],convert:['Convert','Conversion'],vectorize:['Vectorize','Vectorization'],metadata:['Metadata','Metadata editor'],video:['Video','Video compression']};
 const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',metadata:'png',video:'webp'};
 // The input formats are intentionally shared, including SVG. These lists only
 // restrict OUTPUT choices, so SVG -> PNG/JPEG/WebP/AVIF remains possible in Convert.
 const outputFormats={
-  compress:['original','webp','jpg','png','avif'],
+  compress:['original','webp','jpg','png','avif','ico'],
   video:['original','webp','jpg','png','avif'],
-  convert:['webp','jpg','png','avif'],
+  convert:['webp','jpg','png','avif','ico'],
   metadata:['png'],
   vectorize:['svg']
 };
@@ -1098,7 +1099,7 @@ async function renderPreview(){
       }
     }
     if(target==='jpg'&&$('remove-bg').checked){$('preview-status').textContent='JPEG cannot keep transparency';return;}
-    const bitmap=item.format==='svg'?await decodeSvgBitmap(data):null;
+    const bitmap=item.format==='svg'?await decodeSvgBitmap(data):item.format==='ico'?await decodeIco(data):null;
     if(token!==previewVersion||running){bitmap?.close();return;}
     const local=new Worker(new URL('./codec.worker.js',import.meta.url),{type:'module'});
     previewWorker=local;
@@ -1203,7 +1204,7 @@ function updatePreviewSplit(){
 const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 function notice(message) { $('notice').textContent = message; }
 function buttonState() {
-  const containsVideo=items.some(item=>item.kind==='video');
+  const containsVideo=items.some(item=>item.kind==='video'||item.format==='ico');
   if(containsVideo && mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
@@ -1644,8 +1645,8 @@ $('trace-reset').onclick=()=>{
 $('format').onchange = () => {
   const format = $('format').value;
   const svgPassthrough = format === 'svg' && items.length > 0 && items.every(item => item.format === 'svg');
-  const lossless = format === 'png' || format === 'svg' ||
-    (format === 'original' && items.length > 0 && items.every(item => ['png','svg'].includes(item.format)));
+  const lossless = format === 'png' || format === 'svg' || format === 'ico' ||
+    (format === 'original' && items.length > 0 && items.every(item => ['png','svg','ico'].includes(item.format)));
   const opaque = format === 'jpg' || (format === 'original' && items.some(item => item.format === 'jpg'));
   // Preserve each workspace's last valid non-destructive output format.
   if(mode()!=='replace'&&outputFormats[workspaceMode].includes(format))
@@ -1670,7 +1671,7 @@ $('format').onchange = () => {
 async function encode(data, settings) {
   if (!worker) worker = new Worker(new URL('./codec.worker.js', import.meta.url), { type: 'module' });
   // SVG files must be decoded with an HTMLImageElement on the document thread.
-  const bitmap = settings.sourceFormat === 'svg' ? await decodeSvgBitmap(data) : null;
+  const bitmap = settings.sourceFormat === 'svg' ? await decodeSvgBitmap(data) : settings.sourceFormat==='ico'?await decodeIco(data):null;
   return new Promise((resolve, reject) => {
     worker.onmessage = event => event.data.error ? reject(new Error(event.data.error)) : resolve(event.data);
     worker.onerror = () => { worker.terminate(); worker = null; reject(new Error('The image worker stopped. Try a smaller image.')); };

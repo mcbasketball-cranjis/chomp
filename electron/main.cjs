@@ -151,7 +151,7 @@ app.whenReady().then(async () => {
     await fs.writeFile(target.filePath,bytes,{flag:'wx'});return true;}finally{activeWrites--;}
   });
   handle('pick-images', async metadataOnly => {
-    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['eps',...(preferences.pdfImages?['pdf']:[])]),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['ico','eps',...(preferences.pdfImages?['pdf']:[])]),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
     return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true);
   });
   handle('pick-folders', async () => {

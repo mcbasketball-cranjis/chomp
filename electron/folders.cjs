@@ -4,7 +4,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { supported, videoSupported } = require('./files.cjs');
 const { VIDEO_LIMIT } = require('./video.cjs');
-const formats = new Set(['jpg', 'png', 'webp', 'avif', 'svg']);
+const formats = new Set(['jpg', 'png', 'webp', 'avif', 'svg', 'ico']);
 const fingerprint = s => ({ size: s.size, mtimeMs: s.mtimeMs, ino: s.ino, dev: s.dev });
 const unchanged = (s, before) => Object.keys(before).every(key => s[key] === before[key]);
 const formatFor = file => path.extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg');
@@ -102,6 +102,7 @@ async function saveFolderImage(batch, root, entry, format, bytes) {
   if (!formats.has(format)) throw new Error('Invalid image format.');
   const stat = await verifyFile(entry, entry.readSnapshot || entry.snapshot);
   if (batch.mode === 'replace') {
+    if(format==='ico')throw Error('Icons cannot be replaced in place; export a new file.');
     if (format !== formatFor(entry.path)) throw new Error('In-place replacement must keep the original format.');
     await atomicReplace(entry.path, bytes, entry.readSnapshot || entry.snapshot, stat.mode);
     entry.snapshot = fingerprint(await fs.lstat(entry.path)); entry.readSnapshot = null;

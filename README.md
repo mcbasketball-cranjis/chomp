@@ -182,3 +182,6 @@ The script reuses an existing Chomp/GatorSqoosh local signing key when available
 - **Chomp Studio (Alpha)** is a local canvas editor with image layers, rectangles, ellipses, brush, text, move, opacity, layer ordering, hide/delete, undo/redo and PNG export. Documents are currently memory-only, limited to 4096 pixels per edge, and do not yet have editable project files or vector export. Existing output files are never overwritten.
 
 Studio export presets now include PNG, JPEG, WebP, multi-resolution ICO, and editable SVG for shape/text/brush-only documents. Image layers can include imported ICO artwork. SVG is not a raster-to-vector converter; use Vectorize for that.
+
+ICO is also available as an input and output in the regular image queue; unchanged ICO-to-ICO exports retain their original frames, while new icon exports use PNG-backed multi-size ICO. Icons are excluded from in-place replacement to protect existing resources.
+Studio offers canvas crop/resize, contextual photo and shape properties, non-destructive adjustments, solid background removal, alignment, layer duplication and zoom. Imported SVG artwork is rasterized in Studio; original SVG geometry editing stays in Vectorize.
