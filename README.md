@@ -173,3 +173,10 @@ powershell.exe -NoProfile -File ".\Sign-Locally.ps1" -Installed
 ```
 
 The script reuses an existing Chomp/GatorSqoosh local signing key when available. No private key is distributed, trust is not installed, and security policy is not changed. Signing a setup executable does not sign the app inside it. Updates replace executables, so sign new copies again as needed. A self-signed file may still be blocked by SmartScreen or company policy.
+
+### Development preview: document imports, Settings and Chomp Studio (Alpha)
+
+- Settings includes persisted theme, PDF picture import preference and feedback email drafts to `support@pajic.us`. No automatic submission or attachment upload.
+- EPS import uses separately installed Inkscape with EPS support; Ghostscript may be required. Import trusted EPS files only.
+- Enable **Extract PDF pictures** to import embedded raster images as PNG with separately installed Poppler `pdfimages`. This does not render PDF pages, combine separate soft masks, extract vector drawings or recursively import documents from folders. Source files remain unchanged; temporary files are removed on clear or normal exit.
+- **Chomp Studio (Alpha)** is a local canvas editor with image layers, rectangles, ellipses, brush, text, move, opacity, layer ordering, hide/delete, undo/redo and PNG export. Documents are currently memory-only, limited to 4096 pixels per edge, and do not yet have editable project files or vector export. Existing output files are never overwritten.

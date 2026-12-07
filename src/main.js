@@ -50,6 +50,7 @@ document.querySelector('#app').innerHTML = `
     <div id="queue" class="queue" aria-label="Image queue"></div>
     <div class="sidebar-buttons">
       <button type="button" id="add-sidebar" class="add-more">${icon('upload')} Add more images</button>
+      <label class="pdf-import-toggle" title="Extract embedded PDF pictures (requires Poppler)"><input type="checkbox" id="pdf-import-toggle"> Extract PDF pictures</label>
       <button type="button" id="add-folder" class="add-folder">${icon('folder')} Add folder</button>
     </div>
     <div class="queue-footer"><span id="total">No images added yet</span><button id="clear" class="text-button" disabled>Clear all</button></div>
@@ -1178,6 +1179,7 @@ async function renderPreview(){
 }
 function setWorkspace(next){
   if(running||!workspaceCopy[next])return;
+  $('pdf-import-toggle').closest('label').hidden=!['compress','convert','vectorize'].includes(next);
   if(next!=='vectorize')closeVectorEditor();
   // Replacing in place must keep the original file format. Switching to a
   // conversion workspace uses images-only export instead of overwriting.
@@ -1225,6 +1227,7 @@ function buttonState() {
   $('add').innerHTML=icon('upload')+' Add media';
   $('add-sidebar').innerHTML=icon('upload')+' Add media';
   $('add-folder').disabled = running || scanning;
+  $('pdf-import-toggle').disabled=running||scanning;
   $('drop').disabled = running || scanning;
   $('add-sidebar').disabled=running||scanning;
   document.querySelectorAll('[data-workspace]').forEach(el=>el.disabled=running);
@@ -1880,3 +1883,4 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
 
 setWorkspace('compress');updatePreviewSplit();buttonState();
 mountExtras({api,selectedItem,isBusy:()=>running||scanning,notify:notice});
+if(api){api.getPreferences().then(p=>$('pdf-import-toggle').checked=p.pdfImages).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{try{await api.setPdfExtraction($('pdf-import-toggle').checked);}catch(e){notice(e.message);$('pdf-import-toggle').checked=!$('pdf-import-toggle').checked;}};}else $('pdf-import-toggle').disabled=true;

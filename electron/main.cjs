@@ -1,5 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session, nativeTheme, Menu } = require('electron');
 const fs = require('node:fs/promises');
+const { createDocumentImporter } = require('./document-import.cjs');
+const documentImporter=createDocumentImporter();
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
@@ -51,6 +53,7 @@ function updateTheme() {
   win.webContents.send('theme-changed', themeState());
 }
 async function register(paths, metadataOnly=false) {
+  if(documentImporter.busy)throw Error('Document import is active.');
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
   let skipped = 0, ignored = 0;
@@ -72,6 +75,14 @@ async function register(paths, metadataOnly=false) {
         roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos });
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
         skipped += root.skipped; ignored += root.ignored;
+      } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf)$/i.test(file)){
+        if(/\.pdf$/i.test(file)&&!preferences.pdfImages){warnings.push('Enable Extract PDF pictures in Settings before importing PDFs.');continue;}
+        const outputs=await documentImporter.convert(await fs.realpath(file));
+        for(const generated of outputs){
+          const info=await fs.lstat(generated);
+          addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false});
+        }
+        if(!outputs.length)warnings.push(path.basename(file)+': no embedded pictures found.');
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
         addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
@@ -105,7 +116,7 @@ app.whenReady().then(async () => {
     send: state => {
       if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('update-status', state);
     },
-    canRestart: () => !activeBatch && !preparing && activeWrites === 0
+    canRestart: () => !activeBatch && !preparing && !documentImporter.busy && activeWrites === 0
   });
   handle('get-update-state', () => updates.getState());
   handle('check-for-updates', () => updates.check());
@@ -136,7 +147,7 @@ app.whenReady().then(async () => {
     await fs.writeFile(target.filePath,bytes,{flag:'wx'});return true;}finally{activeWrites--;}
   });
   handle('pick-images', async metadataOnly => {
-    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg','mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['eps',...(preferences.pdfImages?['pdf']:[])]),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
     return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true);
   });
   handle('pick-folders', async () => {
@@ -196,7 +207,7 @@ app.whenReady().then(async () => {
     const referenced = new Set([...inputs.values()].map(input => input.rootId).filter(Boolean));
     for (const id of roots.keys()) if (!referenced.has(id)) roots.delete(id);
   });
-  handle('clear-inputs', () => { if (activeBatch || preparing) throw new Error('Finish the batch first.'); inputs.clear(); roots.clear(); });
+  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); await documentImporter.clear(); });
   handle('begin-batch', async ({ ids, mode, maxBytes }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');
@@ -286,7 +297,7 @@ app.whenReady().then(async () => {
     // Let macOS use the native Icon Composer asset in the packaged app.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
-    win.on('close', event => { if (activeWrites || preparing || activeBatch) event.preventDefault(); });
+    win.on('close', event => { if (activeWrites || preparing || activeBatch || documentImporter.busy) event.preventDefault(); });
     win.loadURL('chomp://app/index.html');
     win.webContents.once('did-finish-load', () => win.webContents.send('update-status', updates.getState()));
   }
@@ -296,5 +307,5 @@ app.whenReady().then(async () => {
   updates.start();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
-app.on('before-quit', () => updates?.dispose());
+app.on('before-quit', () => {updates?.dispose();documentImporter.dispose();});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
