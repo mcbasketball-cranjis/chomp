@@ -60,6 +60,14 @@ jobs:
 
       - run: xvfb-run --auto-servernum pnpm test:folders
       - run: xvfb-run --auto-servernum pnpm test:appearance
+      - name: Upload visual audit snapshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: chomp-linux-visual-audit
+          path: test-results/Studio-*.png
+          if-no-files-found: ignore
 
   mac-icon:
     runs-on: macos-15-intel
@@ -96,6 +104,7 @@ jobs:
           pnpm dist:mac
           pnpm test:ffmpeg:package
           node scripts/verify-dmg.mjs x64
+          pnpm test:package
           node scripts/test-mac-updater.mjs
       - name: Cross-build and verify Apple Silicon package with native layered icon
         run: |
