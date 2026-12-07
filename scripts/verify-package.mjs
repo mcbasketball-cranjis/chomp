@@ -37,7 +37,10 @@ if (process.platform === 'darwin') {
   }
 }
 for (const test of ['tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs','tests/document-desktop.cjs']) {
-  const result = spawnSync(process.execPath, [test], { stdio: 'inherit', env: { ...process.env, CHOMP_TEST_EXECUTABLE: executable } });
-  if (result.status !== 0) process.exit(result.status || 1);
+  console.log(`Starting packaged regression: ${test}`);
+  const result = spawnSync(process.execPath, [test], { stdio: 'inherit', timeout: 300000, killSignal: 'SIGKILL', env: { ...process.env, CHOMP_TEST_EXECUTABLE: executable } });
+  if (result.error) throw new Error(`Packaged regression ${test}: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`Packaged regression ${test} failed: ${result.status ?? result.signal}`);
+  console.log(`Completed packaged regression: ${test}`);
 }
 console.log(`Packaged ${process.platform}/${process.arch} app verified.`);

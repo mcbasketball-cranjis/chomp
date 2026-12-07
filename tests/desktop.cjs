@@ -10,7 +10,8 @@ const work = path.join(root, 'test-results');
   const executablePath = process.env.CHOMP_TEST_EXECUTABLE;
   const app = await electron.launch({ ...(executablePath ? { executablePath } : {}), args: [...(executablePath ? [] : [root]), `--user-data-dir=${path.join(work, 'profile')}`], env });
   try {
-    const page = await app.firstWindow(); await page.waitForSelector('#compress');
+    const page = await app.firstWindow({timeout:30000}); page.setDefaultTimeout(15000); await page.waitForSelector('#compress');
+    console.log('Desktop regression: app ready');
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     const updateState = await page.evaluate(() => window.desktop.getUpdateState());
     assert.equal(updateState.version, require('../package.json').version);
@@ -141,5 +142,5 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('#summary')).toContainText('Batch stopped');
     await page.screenshot({ path: path.join(work, 'completed.png') });
     assert.deepEqual(errors, []); console.log('PASS: Native dialogs, sandbox bridge, real WASM exports (WebP/JPEG/PNG), resize, corrupt image recovery, filename collisions, source preservation, and cancellation.');
-  } finally { await app.close(); }
+  } catch(error) { console.error('Desktop regression failed:',error); throw error; } finally { await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1;}).catch(()=>{}); await app.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

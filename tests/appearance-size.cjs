@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
   const options = { ...(executablePath ? { executablePath } : {}), args: [...(executablePath ? [] : [root]), `--user-data-dir=${path.join(work, 'profile')}`], env };
   let app = await electron.launch(options);
   try {
-    let page = await app.firstWindow(); await page.waitForSelector('.brand'); const errors = []; page.on('pageerror', e => errors.push(e.message));
+    let page = await app.firstWindow({timeout:30000}); page.setDefaultTimeout(15000); await page.waitForSelector('.brand'); const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.click('#updates-open');await expect(page.locator('#settings-workspace')).toBeVisible();await page.click('[data-settings-section="processing"]');await page.evaluate(()=>window.desktop.setPreference('defaultQuality',76));await page.click('[data-settings-section="updates"]');
     await expect(page.locator('#updates-channel')).toHaveValue('stable');
     await page.evaluate(()=>window.desktop.setUpdateChannel('beta'));
@@ -73,5 +73,5 @@ const root = path.resolve(__dirname, '..');
     assert.equal((await page.evaluate(()=>window.desktop.getPreferences())).updateChannel,'stable');
     await page.evaluate(async theme => window.desktop.setAppearance(theme), 'system');  assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), 'system');
     console.log('PASS: Icon loading, light/dark/system themes, persisted appearance, native title-bar overlay, maximize/restore, strict size caps for all four formats, invalid limits, and original preservation.');
-  } finally { await app.close(); }
+  } catch(error) {console.error('Appearance regression failed:',error);throw error;} finally { await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1;}).catch(()=>{}); await app.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
