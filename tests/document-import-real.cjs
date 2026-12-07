@@ -14,7 +14,7 @@ if(require.main===module)(async()=>{
   const pdf=path.join(dir,'sample.pdf'),eps=path.join(dir,'sample.eps'),data=fixturePdf();await fs.writeFile(pdf,data);
   const images=await importer.convert(pdf);assert.equal(images.length,1);const image=await fs.readFile(images[0]);assert.equal(image.subarray(1,4).toString(),'PNG');assert.equal(image.readUInt32BE(16),2);assert.equal(image.readUInt32BE(20),2);assert.deepEqual(await fs.readFile(pdf),data);
   const source='%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 100\n1 0 0 setrgbcolor\n10 10 moveto 90 10 lineto 90 90 lineto closepath fill\nshowpage\n%%EOF\n';
-  await fs.writeFile(eps,source);const result=await importer.convert(eps);assert.equal(result.length,1);const svg=await fs.readFile(result[0],'utf8');assert.match(svg,/<svg[\s>]/);assert.match(svg,/<(?:path|polygon|rect)\b/);assert.equal(await fs.readFile(eps,'utf8'),source);
+  await fs.writeFile(eps,source);const result=await importer.convert(eps);assert.equal(result.length,1);const svg=await fs.readFile(result[0],'utf8');assert.match(svg,/<svg[\s>]/);assert.match(svg,/<(?:path|polygon|rect)\b/);assert.match(svg,/viewBox="0(?:\.0+)? 0(?:\.0+)? 100(?:\.0+)? 100(?:\.0+)?"|width="100(?:\.0+)?(?:pt|px)?"/);assert.equal(await fs.readFile(eps,'utf8'),source);
   await importer.clear();await assert.rejects(fs.stat(images[0]),{code:'ENOENT'});console.log('PASS: actual standalone bundled PDF extraction and EPS vector conversion.');
  }finally{importer.dispose();await fs.rm(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

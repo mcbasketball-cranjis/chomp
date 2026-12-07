@@ -51,6 +51,7 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: xvfb-run --auto-servernum pnpm test:vector
       - run: xvfb-run --auto-servernum pnpm test:desktop
+      - run: xvfb-run --auto-servernum node tests/document-desktop.cjs
       - name: Test real mixed photo/video bulk compression in one queue
         run: |
           sudo apt-get update -qq

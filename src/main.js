@@ -230,12 +230,11 @@ document.querySelector('#app').innerHTML = `
               <input id="quality" type="range" min="1" max="100" value="80"><div class="range-labels"><span>Smaller file</span><span>More detail</span></div>
               <div class="presets"><button type="button" data-quality="60">Smallest</button><button type="button" class="selected" data-quality="80">Balanced</button><button type="button" data-quality="92">Best quality</button></div>
             </section>
-            <section class="settings-section" id="document-options"><h3>Document options</h3><label class="toggle-row"><span><strong>Extract PDF pictures</strong><small>Automatically extract pictures from PDF files in this batch.</small></span><input id="pdf-import-toggle" type="checkbox" role="switch"><span class="switch"></span></label><p class="hint" id="pdf-pending-note" hidden></p></section>
-            <section class="settings-section" id="advanced-settings"><h3>Options</h3>
+            <section class="settings-section" id="advanced-settings"><h3>Options</h3><div id="document-options"><label class="toggle-row"><span><strong>Extract PDF pictures</strong><small>Extract embedded images, not full pages. PDF-only selections work automatically.</small></span><input id="pdf-import-toggle" type="checkbox" role="switch"><span class="switch"></span></label><p class="hint" id="pdf-pending-note" hidden></p></div>
               <div id="limit-section"><label class="toggle-row"><span><strong>Maximum file size</strong></span><input id="limit-size" type="checkbox" role="switch"><span class="switch"></span></label>
               <div id="limit-options" hidden><label class="field-label" for="max-bytes">Maximum per image</label><div class="size-input"><input id="max-bytes" type="number" min="0.001" step="any" value="500"><select id="size-unit" aria-label="File size unit"><option value="1024">KB</option><option value="1048576">MB</option></select></div></div></div>
-              <div class="mini-divider"></div><label class="toggle-row"><span><strong>Resize large images</strong></span><input id="resize" type="checkbox" role="switch"><span class="switch"></span></label>
-              <div id="resize-options" hidden><label class="field-label" for="max-size">Maximum long edge</label><div class="number-wrap"><input id="max-size" type="number" min="64" max="32768" value="2400" step="1"><span>px</span></div></div>
+              <div id="resize-section"><div class="mini-divider"></div><label class="toggle-row"><span><strong>Resize large images</strong></span><input id="resize" type="checkbox" role="switch"><span class="switch"></span></label>
+              <div id="resize-options" hidden><label class="field-label" for="max-size">Maximum long edge</label><div class="number-wrap"><input id="max-size" type="number" min="64" max="32768" value="2400" step="1"><span>px</span></div></div></div>
             </section>
             <section id="quick-panel" class="settings-section quick-panel" hidden><div class="quick-heading"><h3>Folder processing</h3><span id="folder-count"></span></div><p id="source-folders"></p><fieldset id="folder-modes"><label class="mode-option"><input type="radio" name="folder-mode" value="copy" checked><span><strong>Duplicate folder</strong><small>Keep other files untouched</small></span></label><label class="mode-option"><input type="radio" name="folder-mode" value="images"><span><strong>Media only</strong><small>Keep subfolders</small></span></label><label class="mode-option"><input type="radio" name="folder-mode" value="replace"><span><strong>Replace images</strong><small>Videos cannot be replaced</small></span></label></fieldset></section>
           </fieldset>
@@ -1293,9 +1292,10 @@ function row(item) {
   return el;
 }
 async function add(result) {
+  pendingPdfs=pendingPdfs.filter(p=>!(result.resolvedPending||[]).includes(p.id));
   for(const entry of result.pending||[])if(!pendingPdfs.some(p=>p.id===entry.id))pendingPdfs.push(entry);
   if(result.autoPdf){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
-  if(result.autoEps&&result.files.length&&!items.length){setWorkspace('convert');preferredFormats.convert='svg';$('format').value='svg';}
+  if(result.autoEps&&result.files.length&&!items.length)setWorkspace('vectorize');
   const firstFolder = !folderRoots.length && result.roots?.length;
   folderRoots.push(...(result.roots || []));
   let duplicates = 0;
@@ -1665,7 +1665,8 @@ $('format').onchange = () => {
   $('trace-controls').hidden = workspaceMode==='video' || format !== 'svg' || svgPassthrough;
   $('compression-controls').hidden=workspaceMode==='video' || lossless;
   $('limit-section').hidden = workspaceMode==='video' || format === 'svg';
-  $('advanced-settings').hidden = workspaceMode==='video' || svgPassthrough;
+  $('advanced-settings').hidden = ['video','metadata'].includes(workspaceMode);
+  $('resize-section').hidden=svgPassthrough||workspaceMode==='video';
   $('background-section').hidden = workspaceMode==='video' || opaque || svgPassthrough;
   $('preview-after-label').textContent=format==='svg'?'VECTOR':'RESULT';
   $('preview-badge').textContent=format==='svg'?'SVG · transparent':format==='original'?'Original format':format.toUpperCase()+(format==='jpg'?' · opaque':' · transparency');

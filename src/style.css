@@ -513,3 +513,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-options{flex-wrap:wrap;overflow:visible;gap:8px}.studio-options #s-draw-controls,.studio-options #s-mask-controls,.studio-brush-controls,.studio-options #s-pen-controls{flex-wrap:wrap;flex:0 1 auto;min-width:0}.studio-options #s-tool-hint{white-space:normal;flex:1 1 140px}.studio-brush-cursor.square{border-radius:0}.studio-workspace .studio-board canvas[data-cursor-tool=crop]{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M7 2v15h15M2 7h15v15' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M7 2v15h15M2 7h15v15' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 12 12,crosshair}
 
 #document-options .toggle-row small{display:block;font-size:10px;font-weight:400;color:var(--muted);line-height:1.4;margin-top:4px}#pdf-pending-note{margin:10px 0 0;color:var(--accent-ink)}
+
+#document-options{margin-bottom:15px}#document-options:only-child{margin-bottom:0}#document-options .hint{line-height:1.5}

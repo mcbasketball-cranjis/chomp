@@ -63,12 +63,12 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
   let skipped = 0, ignored = 0;
-  const addedRoots = [], warnings = [],pending=[];
+  const addedRoots = [], warnings = [],pending=[],resolvedPending=[];
   function addEntry(entry, root) {
     const id = randomUUID();
     const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.metadataOnly ? 'metadata' : entry.video ? 'video' : 'image' });
     inputs.set(id, input);
-    result.push({ id, name: path.basename(entry.path), size: entry.snapshot.size, key: entry.path, relative: entry.relative, rootId: root?.id, format: input.format, kind: input.kind });
+    result.push({ id, name: path.basename(entry.path), size: entry.snapshot.size, key: entry.documentKey||entry.path, relative: entry.relative, rootId: root?.id, format: input.format, kind: input.kind });
   }
   for (const file of paths) {
     try {
@@ -83,10 +83,11 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
         skipped += root.skipped; ignored += root.ignored;
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf)$/i.test(file)){
         if(/\.pdf$/i.test(file)&&!selection.extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
-        const outputs=await documentImporter.convert(await fs.realpath(file));
+        const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
+        for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
           const info=await fs.lstat(generated);
-          addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
+          addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generated)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
         }
         if(!outputs.length)warnings.push(path.basename(file)+': no embedded pictures found.');
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
@@ -97,7 +98,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
       } else ignored++;
     } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); }
   }
-  return { files: result, skipped, ignored, roots: addedRoots, warnings,pending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
+  return { files: result, skipped, ignored, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
 }
 function handle(name, fn) {
   ipcMain.handle(name, async (event, ...args) => {
