@@ -44,7 +44,6 @@ document.querySelector('#app').innerHTML = `
       <button type="button" data-workspace="metadata">${icon('shield')}<span>Metadata</span></button>
       <button type="button" data-workspace="video">${icon('video')}<span>Video</span></button>
       <button type="button" id="studio-open">${icon('image')}<span>Chomp Studio</span><small class="brand-version">Alpha</small></button>
-      <button type="button" id="settings-open">${icon('layers')}<span>Settings</span></button>
     </nav>
     <div class="sidebar-divider"></div>
     <div class="files-heading"><span class="sidebar-caption">YOUR FILES</span><span id="count" class="files-count">0</span></div>
@@ -55,9 +54,9 @@ document.querySelector('#app').innerHTML = `
       <button type="button" id="add-folder" class="add-folder">${icon('folder')} Add folder</button>
     </div>
     <div class="queue-footer"><span id="total">No images added yet</span><button id="clear" class="text-button" disabled>Clear all</button></div>
-    <div class="sidebar-updates"><button id="updates-open" type="button" aria-haspopup="dialog">${icon('refresh')}<span>Updates</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.5.2</span></div>
+    <div class="sidebar-updates"><button id="updates-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.5.2</span></div>
   </aside>
-  <main class="main-content">
+  <main class="main-content" id="processing-workspace">
     <header class="intro"><h1 id="workspace-title">Compress</h1><div class="header-actions"><button type="button" class="button secondary" id="new-batch" hidden>Clear all</button><button type="button" class="button secondary" id="add">${icon('upload')} Add images</button></div></header>
     <div class="workspace">
       <div class="center-column">
@@ -254,7 +253,7 @@ document.querySelector('#app').innerHTML = `
   </main>
   <div id="updates-modal" class="updates-backdrop" hidden>
     <section class="updates-dialog" role="dialog" aria-modal="true" aria-labelledby="updates-heading">
-      <header class="updates-dialog-header"><h2 id="updates-heading">Software Update</h2><button id="updates-close" type="button" aria-label="Close">×</button></header>
+      <header class="updates-dialog-header"><h2 id="updates-heading">Software update</h2></header>
       <div class="updates-dialog-body">
         <div class="updates-version" id="updates-version">Chomp 2.5.2</div>
         <p id="updates-message">Check for updates.</p>
@@ -1179,8 +1178,11 @@ async function renderPreview(){
     }
   }
 }
+let auxiliaryWorkspace=null;
 function setWorkspace(next){
   if(running||!workspaceCopy[next])return;
+  auxiliaryWorkspace?.hide();$('processing-workspace').hidden=false;
+  $('studio-open').classList.remove('active');$('studio-open').removeAttribute('aria-current');$('updates-open').classList.remove('active');$('updates-open').removeAttribute('aria-current');
   $('pdf-import-toggle').closest('label').hidden=!['compress','convert','vectorize'].includes(next);
   if(next!=='vectorize')closeVectorEditor();
   // Replacing in place must keep the original file format. Switching to a
@@ -1845,23 +1847,12 @@ function renderUpdateState(state) {
   if (['current','idle','unavailable','store'].includes(state.status)) $('updates-toast').hidden = true;
 }
 
-function openUpdateDialog() {
-  updateReturnFocus = document.activeElement;
-  updateDialogOpen = true;
-  $('updates-toast').hidden = true;
-  $('updates-modal').hidden = false;
-  $('updates-close').focus();
-}
-function closeUpdateDialog() {
-  updateDialogOpen = false;
-  $('updates-modal').hidden = true;
-  if (updateReturnFocus && updateReturnFocus.isConnected) updateReturnFocus.focus();
-}
-$('updates-open').onclick = openUpdateDialog;
-$('updates-toast-open').onclick = openUpdateDialog;
+function openUpdateDialog(section='updates') { updateDialogOpen=true;$('updates-toast').hidden=true;auxiliaryWorkspace?.openSettings(section); }
+function closeUpdateDialog() {updateDialogOpen=false;setWorkspace(workspaceMode);}
+$('updates-open').onclick = ()=>openUpdateDialog('general');
+$('updates-toast-open').onclick = ()=>openUpdateDialog('updates');
 $('updates-toast-dismiss').onclick = () => { $('updates-toast').hidden = true; };
-$('updates-close').onclick = closeUpdateDialog;
-$('updates-modal').onclick = e => { if (e.target === $('updates-modal')) closeUpdateDialog(); };
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && updateDialogOpen) closeUpdateDialog();
 });
@@ -1894,5 +1885,5 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
 }
 
 setWorkspace('compress');updatePreviewSplit();buttonState();
-mountExtras({api,selectedItem,isBusy:()=>running||scanning,notify:notice});
-if(api){api.getPreferences().then(p=>$('pdf-import-toggle').checked=p.pdfImages).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{try{await api.setPdfExtraction($('pdf-import-toggle').checked);}catch(e){notice(e.message);$('pdf-import-toggle').checked=!$('pdf-import-toggle').checked;}};}else $('pdf-import-toggle').disabled=true;
+auxiliaryWorkspace=mountExtras({api,selectedItem,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='studio')updateDialogOpen=false;else updateDialogOpen=true;$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{if(!running){$('quality').value=p.defaultQuality;quality();}}});
+if(api){api.getPreferences().then(p=>{$('pdf-import-toggle').checked=p.pdfImages;$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio')auxiliaryWorkspace.openStudio();else if(workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{try{await api.setPdfExtraction($('pdf-import-toggle').checked);}catch(e){notice(e.message);$('pdf-import-toggle').checked=!$('pdf-import-toggle').checked;}};}else $('pdf-import-toggle').disabled=true;

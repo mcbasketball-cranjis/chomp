@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('desktop', {
   setUpdateChannel:value=>ipcRenderer.invoke('set-update-channel',value),
   getPreferences:()=>ipcRenderer.invoke('get-preferences'),
   setPdfExtraction:value=>ipcRenderer.invoke('set-pdf-extraction',value),
+  setPreference:(key,value)=>ipcRenderer.invoke('set-preference',key,value),
   sendFeedback:payload=>ipcRenderer.invoke('send-feedback',payload),
   studioSave:bytes=>ipcRenderer.invoke('studio-save',bytes),
   studioSaveProject:bytes=>ipcRenderer.invoke('studio-save-project',bytes),

@@ -8,6 +8,8 @@ const { randomUUID } = require('node:crypto');
 const { createSidecar } = require('./metadata-sidecar.cjs');
 const { editJpegExif } = require('./metadata-embedded.cjs');
 const { createUpdateService } = require('./updater.cjs');
+const {createFeedbackService}=require('./feedback.cjs');
+const {defaults,loadOptions,validateOption}=require('./preferences.cjs');
 const { supported, videoSupported, saveUnique } = require('./files.cjs');
 const { VIDEO_LIMIT, processVideo } = require('./video.cjs');
 const { bundledPaths, detectFFmpeg, transcodeFFmpeg, durationOf } = require('./ffmpeg.cjs');
@@ -36,7 +38,7 @@ async function videoEngine() {
 }
 let activeVideoJob = null;
 let themePreference = 'system';
-let preferences = { pdfImages: false, updateChannel:'stable' };
+let preferences = { ...defaults,pdfImages:false,updateChannel:'stable' };
 let studioDirty=false;
 const preferencePath=()=>path.join(app.getPath('userData'),'preferences.json');
 let preferenceWrites=Promise.resolve();
@@ -101,7 +103,7 @@ function handle(name, fn) {
   });
 }
 app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; preferences.pdfImages=saved.pdfImages===true; preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.pdfImages=saved.pdfImages===true; preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
   nativeTheme.themeSource = themePreference;
   nativeTheme.on('updated', updateTheme);
   protocol.handle('chomp', request => {
@@ -134,12 +136,9 @@ app.whenReady().then(async () => {
   handle('get-preferences',()=>({...preferences,theme:themePreference,version:app.getVersion()}));
   handle('set-update-channel',async value=>{const state=updates.setChannel(value);preferences.updateChannel=state.channel;await persistPreferences();return state;});
   handle('set-pdf-extraction',async value=>{if(typeof value!=='boolean')throw Error('Invalid preference.');preferences.pdfImages=value;await persistPreferences();return value;});
-  handle('send-feedback',async ({category,message,includeVersion}={})=>{
-    if(!['Bug report','Feature request','General feedback'].includes(category)||typeof message!=='string'||!message.trim()||message.length>3000)throw Error('Enter feedback (up to 3,000 characters).');
-    const details=includeVersion===true?'\n\nChomp '+app.getVersion()+' • '+process.platform+' '+process.arch:'';
-    await shell.openExternal('mailto:support@pajic.us?subject='+encodeURIComponent('[Chomp] '+category)+'&body='+encodeURIComponent(message+details));
-    return true;
-  });
+  const submitFeedback=createFeedbackService({info:{version:app.getVersion(),platform:process.platform,arch:process.arch}});
+  handle('send-feedback',submitFeedback);
+  handle('set-preference',async (key,value)=>{preferences[key]=validateOption(key,value);await persistPreferences();if(key==='autoUpdateChecks'){updates.dispose();if(value)updates.start();}return {...preferences,theme:themePreference,version:app.getVersion()};});
   handle('studio-dirty',value=>{studioDirty=value===true;});
   handle('studio-save-project',async bytes=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
@@ -322,7 +321,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{role:'about'},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}] }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await persistPreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
   else Menu.setApplicationMenu(null);
   createWindow();
-  updates.start();
+  if(preferences.autoUpdateChecks)updates.start();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('before-quit', () => {updates?.dispose();documentImporter.dispose();});
