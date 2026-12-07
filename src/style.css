@@ -502,3 +502,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 #s-handles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}#s-pen-controls,#s-mask-controls{display:grid;gap:6px}#s-no-fill-label{display:flex;align-items:center;gap:8px}#s-blend{width:100%}
 
 .sidebar{overflow-y:auto}.studio-board{min-width:0;min-height:0}.studio-inspector,.studio-tools{min-width:0}.studio-header-actions{flex-wrap:wrap}.extras-body{overflow:auto;max-height:calc(88vh - 70px)}
+
+.updates-channel-panel{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;display:grid;gap:7px}.updates-channel-panel label{font-size:12px;font-weight:650}.updates-channel-panel select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--ink);padding:6px 9px;font:inherit}.updates-channel-panel p{font-size:11px;color:var(--muted);line-height:1.5;margin:0}

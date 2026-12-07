@@ -55,7 +55,7 @@ document.querySelector('#app').innerHTML = `
       <button type="button" id="add-folder" class="add-folder">${icon('folder')} Add folder</button>
     </div>
     <div class="queue-footer"><span id="total">No images added yet</span><button id="clear" class="text-button" disabled>Clear all</button></div>
-    <div class="sidebar-updates"><button id="updates-open" type="button" aria-haspopup="dialog">${icon('refresh')}<span>Updates</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.5.0</span></div>
+    <div class="sidebar-updates"><button id="updates-open" type="button" aria-haspopup="dialog">${icon('refresh')}<span>Updates</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.5.1</span></div>
   </aside>
   <main class="main-content">
     <header class="intro"><h1 id="workspace-title">Compress</h1><div class="header-actions"><button type="button" class="button secondary" id="new-batch" hidden>Clear all</button><button type="button" class="button secondary" id="add">${icon('upload')} Add images</button></div></header>
@@ -256,10 +256,11 @@ document.querySelector('#app').innerHTML = `
     <section class="updates-dialog" role="dialog" aria-modal="true" aria-labelledby="updates-heading">
       <header class="updates-dialog-header"><h2 id="updates-heading">Software Update</h2><button id="updates-close" type="button" aria-label="Close">×</button></header>
       <div class="updates-dialog-body">
-        <div class="updates-version" id="updates-version">Chomp 2.5.0</div>
+        <div class="updates-version" id="updates-version">Chomp 2.5.1</div>
         <p id="updates-message">Check for updates.</p>
         <div class="updates-progress" id="updates-progress-wrap" hidden><progress max="100" value="0" id="updates-progress"></progress><span id="updates-percent"></span></div>
         <p id="updates-warning" class="updates-warning" hidden></p>
+        <div id="updates-channel-panel" class="updates-channel-panel"><label for="updates-channel">Update channel</label><select id="updates-channel"><option value="stable">Stable (recommended)</option><option value="beta">Beta program</option></select><p id="updates-channel-hint">Get early access to preview releases. Beta builds may contain bugs. Leaving beta does not downgrade your installed version.</p></div>
       </div>
       <footer class="updates-actions"><button type="button" id="updates-check" class="button secondary">Check now</button><button type="button" id="updates-action" class="button primary" hidden>Download update</button></footer>
     </section>
@@ -1788,7 +1789,7 @@ $('compress').onclick = async () => {
     if(selectedItem())queuePreview();
   }
 };
-let updateState = { version: '2.5.0', mode: 'unavailable', status: 'idle', availableVersion: null, progress: 0 };
+let updateState = { version: '2.5.1', mode: 'unavailable', status: 'idle', availableVersion: null, progress: 0 };
 let lastUpdateNotice = '';
 let updateDialogOpen = false;
 let updateReturnFocus = null;
@@ -1796,6 +1797,9 @@ let updateReturnFocus = null;
 function renderUpdateState(state) {
   if (!state || typeof state !== 'object') return;
   updateState = state;
+  $('updates-channel').value=state.channel==='beta'?'beta':'stable';
+  $('updates-channel').disabled=!api?.setUpdateChannel||state.mode==='store'||['checking','downloading','ready','installing'].includes(state.status);
+  $('updates-channel-panel').hidden=state.mode==='store';
   $('app-version').textContent = 'v' + state.version;
   $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
   const available = ['available', 'downloading', 'ready'].includes(state.status);
@@ -1838,7 +1842,7 @@ function renderUpdateState(state) {
     $('updates-toast-message').textContent = 'Move Chomp to Applications';
     $('updates-toast').hidden = false;
   }
-  if (state.status === 'current') $('updates-toast').hidden = true;
+  if (['current','idle','unavailable','store'].includes(state.status)) $('updates-toast').hidden = true;
 }
 
 function openUpdateDialog() {
@@ -1861,6 +1865,13 @@ $('updates-modal').onclick = e => { if (e.target === $('updates-modal')) closeUp
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && updateDialogOpen) closeUpdateDialog();
 });
+$('updates-channel').onchange=async()=>{
+  const select=$('updates-channel'),next=select.value,old=updateState.channel||'stable';
+  if(next==='beta'&&!window.confirm('Join the Chomp Beta Program? Preview versions may contain bugs.')){select.value=old;return;}
+  select.disabled=true;
+  try{renderUpdateState(await api.setUpdateChannel(next));lastUpdateNotice='';$('updates-toast').hidden=true;if(!['unavailable','store','mac-move'].includes(updateState.mode))renderUpdateState(await api.checkForUpdates());}
+  catch(error){renderUpdateState(updateState);$('updates-message').textContent=error.message;}
+};
 $('updates-check').onclick = async () => {
   if (!api?.checkForUpdates) return;
   try { renderUpdateState(await api.checkForUpdates()); }
