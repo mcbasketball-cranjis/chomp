@@ -97,7 +97,7 @@ jobs:
       matrix:
         os: [windows-2022, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -117,13 +117,32 @@ jobs:
       - name: Run native document integration before packaging
         run: node tests/document-desktop.cjs
         timeout-minutes: 3
+      - name: Stage native media resources
+        run: pnpm prepare:ffmpeg
+      - name: Prepare macOS native icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          xcodes=(/Applications/Xcode_26*.app)
+          if (( ${#xcodes[@]} == 0 )); then exit 1; fi
+          sudo xcode-select --switch "${xcodes[${#xcodes[@]}-1]}/Contents/Developer"
+          node scripts/prepare-mac-icon.mjs
+      - name: Build unpacked production app before installers
+        run: pnpm exec electron-builder --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        timeout-minutes: 8
+      - name: Verify packaged document engine resources and real imports
+        run: node scripts/test-unpacked-documents.mjs
+        timeout-minutes: 4
       - name: Preserve desktop diagnostics on failure
         if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: desktop-preflight-${{ matrix.os }}
-          path: test-results/desktop-regression-failure.png
+          path: test-results/*regression-failure.png
           if-no-files-found: ignore
   build:
     needs: [prepare-release, native-desktop-preflight]
