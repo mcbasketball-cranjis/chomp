@@ -1,10 +1,17 @@
-# Chomp 2.5.1
+# Chomp 2.6.0 Beta 1
 
-## Chomp Beta Program
+**Preview release — opt-in testers only through the app updater. Chomp Studio is Alpha.**
 
-- Open **Updates → Update channel → Beta program** to opt in to early preview releases. Stable updates remain the default.
-- Enrollment is remembered across restarts. Switching back to Stable stops future preview offers without downgrading your installed version.
-- Beta offers use the official GitHub installer; preview installations are manual. Existing stable update behavior is unchanged. Microsoft Store installations remain Store-managed.
-- This is a small updater-only stable patch. No Studio, metadata editor, document ingestion or other 2.6 features are included.
+- Editable image metadata, new Settings, feedback email drafts and stable/beta channel enrollment.
+- EPS-to-SVG and embedded PDF picture extraction (optional separately installed Inkscape with EPS support/Ghostscript and Poppler pdfimages; not bundled in this beta).
+- Improved vector color segmentation, ICO conversion and multi-resolution icon export.
+- Chomp Studio Alpha: editable raster/vector layers, photo adjustments, crop/resize, transformations, shapes/text, pen and path points, reversible masks, blend modes, .chomp projects, and export presets including PNG, JPEG, WebP, ICO and supported SVG.
 
-Windows and macOS packages are published after the existing production validation pipeline completes.
+## Known limitations
+
+- Native document tools are not bundled in this prerelease; use trusted documents and maintained external tools. The stable release requires approved bundled helpers.
+- Complex SVG imports may need raster fallback. SVG export is limited to supported vector layers. Save editable projects before leaving Studio; use a new filename for project revisions.
+- The original reported WebP color regression has not been directly verified.
+- Beta update offers open the official installer rather than installing in-app. Microsoft Store builds are excluded. Stable installations do not receive this prerelease unless enrolled.
+
+Publication is gated on Linux regression tests and Windows/macOS packaging and runtime checks.

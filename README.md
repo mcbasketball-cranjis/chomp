@@ -195,3 +195,6 @@ Settings → Updates → Beta program opts into preview offers. Stable is defaul
 Native EPS/PDF packaging is gated on approved checksum-locked redistributable helpers for every target. See `docs/DOCUMENT_TOOLS.md`. Development can use external tools; release builds will not publish without the native bundles.
 
 Existing Chomp 2.5.0 installations do not contain the channel selector. The first beta can be installed manually by testers, or a separate stable updater-only bootstrap release can expose the channel selector before 2.6.0. Neither is published by this PR.
+
+### 2.6.0-beta.1 preview exception
+The explicitly tagged or matching release-branch beta may be published with external document conversion helpers, after all preview validation passes. Native bundling remains mandatory for stable 2.6 releases.
