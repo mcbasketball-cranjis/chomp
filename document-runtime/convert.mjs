@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Independent, file-oriented document conversion CLI. No Chomp imports or IPC.
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import * as mupdf from 'mupdf';
+
+const [mode,input,output]=process.argv.slice(2);
+const MAX_INPUT=128*1024*1024,MAX_OUTPUT=256*1024*1024;
+const fail=msg=>{throw Error(msg);};
+function psData(bytes){
+ if(bytes.length>=12&&bytes.readUInt32LE(0)===0xc6d3d0c5){const offset=bytes.readUInt32LE(4),size=bytes.readUInt32LE(8);if(offset<12||size<1||offset+size>bytes.length)fail('Invalid binary EPS preview header.');return bytes.subarray(offset,offset+size);}
+ return bytes;
+}
+function epsBounds(bytes){
+ const text=bytes.toString('latin1');
+ const numeric='([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))';
+ const re=new RegExp('^%%(HiResBoundingBox|BoundingBox):[ \\t]*'+[numeric,numeric,numeric,numeric].join('[ \\t]+')+'[ \\t]*\\r?$','gm');
+ const matches=[...text.matchAll(re)];
+ const m=matches.filter(x=>x[1]==='HiResBoundingBox').at(-1)||matches.at(-1);
+ if(!m)fail('EPS has no numeric bounding box.');
+ const b=m.slice(2).map(Number);
+ if(!b.every(Number.isFinite)||b[2]<=b[0]||b[3]<=b[1]||Math.max(...b.map(Math.abs))>32768)fail('Unsupported EPS bounds.');
+ return b;
+}
+function openPdf(bytes){
+ if(!bytes?.length)fail('The converter produced no PDF data.');
+ const doc=new mupdf.PDFDocument(new Uint8Array(bytes));
+ if(doc.needsPassword())fail('This PDF is password-protected. Unlock it before importing.');
+ const n=doc.countPages();if(n<1||n>500)fail('Document page limit exceeded (500).');
+ return doc;
+}
+function extractPictures(doc){
+ const records=[],seen=new Set();let totalPixels=0,totalBytes=0;
+ for(let i=0;i<doc.countPages();i++){
+  const page=doc.loadPage(i),text=page.toStructuredText('preserve-images');
+  try{text.walk({onImageBlock(_bbox,_transform,image){
+   if(image.getImageMask())return;
+   const w=image.getWidth(),h=image.getHeight();
+   if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w*h>32_000_000)fail('An embedded picture exceeds 32 megapixels.');
+   if(records.length>=128||totalPixels+w*h>64_000_000)fail('PDF picture count or pixel limit exceeded.');
+   // Draw just this image at its original resolution, with its color space
+   // and soft mask. Never render the entire page as an extracted picture.
+   const pix=new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB,[0,0,w,h],true);
+   let data;
+   try{pix.clear(0);const dev=new mupdf.DrawDevice(mupdf.Matrix.identity,pix);try{dev.fillImage(image,[w,0,0,h,0,0],1);dev.close();}finally{dev.destroy?.();}data=Buffer.from(pix.asPNG());}finally{pix.destroy?.();}
+   const digest=createHash('sha256').update(data).digest('hex');if(seen.has(digest))return;seen.add(digest);
+   totalBytes+=data.length;totalPixels+=w*h;if(totalBytes>MAX_OUTPUT)fail('Extracted pictures exceed 256 MB.');
+   const filename='picture-'+String(records.length+1).padStart(3,'0')+'.png';
+   fs.writeFileSync(path.join(output,filename),data,{flag:'wx'});records.push(filename);
+  }});}finally{text.destroy?.();page.destroy?.();}
+ }
+ return records;
+}
+async function convertEps(bytes){
+ bytes=psData(bytes);if(!bytes.subarray(0,16).toString('ascii').startsWith('%!PS-Adobe-'))fail('Invalid EPS/PostScript header.');
+ const bounds=epsBounds(bytes),w=bounds[2]-bounds[0],h=bounds[3]-bounds[1];
+ const {initWGhostscript}=await import('@wasmedia/wghostscript');
+ const gs=await initWGhostscript();
+ const converted=await gs.ops.psToPdf(new Uint8Array(bytes),{epsCrop:true});
+ const pdf=converted instanceof Blob?new Uint8Array(await converted.arrayBuffer()):converted instanceof Uint8Array?converted:converted instanceof ArrayBuffer?new Uint8Array(converted):converted?.data instanceof Uint8Array?converted.data:null;
+ if(!pdf||pdf.length>MAX_OUTPUT||Buffer.from(pdf.subarray(0,5)).toString()!=='%PDF-')fail('EPS interpreter did not return a valid PDF.');
+ const doc=openPdf(pdf);if(doc.countPages()!==1)fail('EPS must contain exactly one page.');
+ let page=doc.loadPage(0),box=page.getBounds();
+ // Some interpreter wrappers produce a default-size PDF instead of applying
+ // EPSCrop. Crop only when the declared original EPS bounds fit that page.
+ if(Math.abs((box[2]-box[0])-w)>1||Math.abs((box[3]-box[1])-h)>1){
+  if(bounds[0]<0||bounds[1]<0||bounds[2]>box[2]-box[0]+1||bounds[3]>box[3]-box[1]+1)fail('EPS bounding box did not match the converted page.');
+  page.destroy?.();const obj=doc.findPage(0);obj.put('CropBox',bounds);page=doc.loadPage(0);box=page.getBounds();
+ }
+ if(Math.abs((box[2]-box[0])-w)>1||Math.abs((box[3]-box[1])-h)>1)fail('EPS crop could not be preserved.');
+ const buf=new mupdf.Buffer(),writer=new mupdf.DocumentWriter(buf,'svg','');
+ try{const device=writer.beginPage(box);page.run(device,mupdf.Matrix.identity);device.close();writer.endPage();writer.close();const svg=buf.asString();if(!/<svg[\s>]/.test(svg)||Buffer.byteLength(svg)>MAX_OUTPUT)fail('EPS converter returned an invalid SVG.');
+  fs.writeFileSync(path.join(output,'artwork.svg'),svg,{flag:'wx'});
+ }finally{writer.destroy?.();buf.destroy?.();page.destroy?.();doc.destroy?.();}
+ return ['artwork.svg'];
+}
+try{
+ if(!['pdf','eps'].includes(mode)||!input||!output)fail('Usage: node convert.mjs pdf|eps input output-directory');
+ if(!fs.statSync(input).isFile()||fs.statSync(input).size>MAX_INPUT)fail('Document exceeds 128 MB.');
+ const bytes=fs.readFileSync(input);let files;
+ if(mode==='eps')files=await convertEps(bytes);
+ else{const doc=openPdf(bytes);try{files=extractPictures(doc);}finally{doc.destroy?.();}}
+ fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({files}),{flag:'wx'});
+}catch(error){console.error('Document conversion: '+String(error?.message||error).slice(0,500));process.exitCode=1;}

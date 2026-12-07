@@ -199,3 +199,5 @@ Existing Chomp 2.5.0 installations do not contain the channel selector. The firs
 The corrected beta updater in 2.5.2 and 2.6.0-beta.2 uses the existing verified macOS ZIP replacement or a release-pinned Windows updater feed. Portable and Microsoft Store installations retain their existing rules. On 2.5.1 select Stable once to receive 2.5.2, then rejoin Beta.
 
 Studio is a first-class workspace in the main shell; it preserves the document when switching tabs. The toolbar exposes tool-specific shortcuts and cursors, and brush/mask controls affect rendered strokes, projects and SVG export.
+
+PDF picture extraction is a batch-level Document options toggle. PDF-only drops and picker selections auto-extract; mixed selections keep PDFs pending until the toggle is enabled. Clear all resets the toggle. EPS-only input defaults to SVG. The standalone document runtime is packaged locally, with actual conversion and packaged UI tests required before release. See `docs/DOCUMENT_RUNTIME.md` for implementation and source requirements.

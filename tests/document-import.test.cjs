@@ -1,18 +1,4 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');
-const fs=require('node:fs/promises');const os=require('node:os');const path=require('node:path');
-const {createDocumentImporter,parseImageList}=require('../electron/document-import.cjs');
-test('PDF preflight separates image masks and rejects oversized pictures',()=>{
-  const rows=parseImageList('  1  0 image 100 200 rgb 3 8 image no 1 0\n  1  1 smask 100 200 gray 1 8 image no 2 0');
-  assert.deepEqual(rows.map(r=>r.type),['image','smask']);
-  assert.throws(()=>parseImageList('1 0 image 100000 100000 rgb'),/megapixel/);
-});
-test('document importer registers only extracted pictures and cleans staging',async()=>{
-  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chomp-doc-test-'));
-  const input=path.join(dir,'sample.pdf');await fs.writeFile(input,'synthetic');
-  const importer=createDocumentImporter({execute:async(tool,args)=>{
-    assert.equal(tool,'pdfimages');
-    if(args[0]==='-list')return{stdout:'1 0 image 10 10 rgb\n1 1 smask 10 10 gray'};
-    await fs.writeFile(args[2]+'-000.png','image');await fs.writeFile(args[2]+'-001.png','mask');return{};
-  }});
-  try{const outputs=await importer.convert(input);assert.equal(outputs.length,1);assert.match(outputs[0],/-000\.png$/);assert.equal(await fs.readFile(input,'utf8'),'synthetic');await importer.clear();await assert.rejects(fs.stat(outputs[0]),{code:'ENOENT'});}finally{importer.dispose();await fs.rm(dir,{recursive:true,force:true});}
-});
+const {test}=require('node:test');const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {createDocumentImporter}=require('../electron/document-import.cjs');
+test('document import stages and cleans only verified named outputs',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chomp-doc-test-'));const source=path.join(dir,'Sample.PDF');await fs.writeFile(source,'synthetic');const importer=createDocumentImporter({execute:async(mode,input,out)=>{assert.equal(mode,'pdf');assert.equal(await fs.readFile(input,'utf8'),'synthetic');await fs.writeFile(path.join(out,'picture-001.png'),'image');await fs.writeFile(path.join(out,'result.json'),JSON.stringify({files:['picture-001.png']}));}});try{const files=await importer.convert(source);assert.match(files[0],/Sample-picture-001\.png$/);assert.equal(await fs.readFile(source,'utf8'),'synthetic');await importer.clear();await assert.rejects(fs.stat(files[0]),{code:'ENOENT'});}finally{importer.dispose();await fs.rm(dir,{recursive:true,force:true});}});
+test('missing converter output is a meaningful error, not raw ENOENT',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chomp-doc-test-'));const source=path.join(dir,'sample.eps');await fs.writeFile(source,'synthetic');const importer=createDocumentImporter({execute:async(_m,_i,out)=>fs.writeFile(path.join(out,'result.json'),JSON.stringify({files:['artwork.svg']}))});try{await assert.rejects(importer.convert(source),/did not produce the expected SVG/);assert.equal(importer.busy,false);}finally{importer.dispose();await fs.rm(dir,{recursive:true,force:true});}});

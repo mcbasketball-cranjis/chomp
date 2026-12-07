@@ -22,3 +22,5 @@ vendor/ffmpeg/
 
 /vendor/document-tools/*
 !/vendor/document-tools/.gitkeep
+
+/vendor/document-runtime/

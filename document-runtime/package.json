@@ -1,0 +1,11 @@
+{
+  "name": "chomp-document-cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "@wasmedia/wghostscript": "0.2.0",
+    "mupdf": "1.28.6"
+  }
+}

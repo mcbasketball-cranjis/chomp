@@ -36,7 +36,7 @@ if (process.platform === 'darwin') {
     if (icon.toString('ascii', 0, 4) !== 'icns') throw new Error('Invalid macOS icon.');
   }
 }
-for (const test of ['tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs']) {
+for (const test of ['tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs','tests/document-desktop.cjs']) {
   const result = spawnSync(process.execPath, [test], { stdio: 'inherit', env: { ...process.env, CHOMP_TEST_EXECUTABLE: executable } });
   if (result.status !== 0) process.exit(result.status || 1);
 }
