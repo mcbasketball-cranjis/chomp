@@ -43,6 +43,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - name: Validate real EPS and PDF conversion
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq inkscape ghostscript poppler-utils
+          pnpm test:documents:real
       - run: pnpm build
       - run: node node_modules/electron/install.js
       - run: xvfb-run --auto-servernum pnpm test:vector

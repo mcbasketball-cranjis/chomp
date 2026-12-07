@@ -19,3 +19,6 @@ windows-signing/LOCAL-SIGNING-RESULT.txt
 
 # Pinned FFmpeg LGPL builds are staged by packaging CI; never committed.
 vendor/ffmpeg/
+
+/vendor/document-tools/*
+!/vendor/document-tools/.gitkeep

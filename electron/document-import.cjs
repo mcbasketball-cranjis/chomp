@@ -1,18 +1,24 @@
 const fs=require('node:fs/promises');
-const {rmSync}=require('node:fs');
+const {rmSync,existsSync}=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const run=promisify(execFile);
+function bundledTool(tool){
+  if(!process.resourcesPath)return null;
+  const exe=path.join(process.resourcesPath,'document-tools',process.platform+'-'+process.arch,'bin',tool+(process.platform==='win32'?'.exe':''));
+  return existsSync(exe)?exe:null;
+}
 function candidates(tool){
+  const bundled=bundledTool(tool);if(bundled)return [bundled];
   if(process.platform==='darwin')return tool==='inkscape'?['/Applications/Inkscape.app/Contents/MacOS/inkscape','/opt/homebrew/bin/inkscape','/usr/local/bin/inkscape','inkscape']:['/opt/homebrew/bin/pdfimages','/usr/local/bin/pdfimages','pdfimages'];
   if(process.platform==='win32')return tool==='inkscape'?[path.join(process.env.ProgramFiles||'C:\\Program Files','Inkscape','bin','inkscape.exe'),'inkscape.exe']:['pdfimages.exe'];
   return [tool];
 }
 async function invoke(tool,args,dir){
   for(const exe of candidates(tool)){
-    try{return await run(exe,args,{cwd:dir,timeout:45000,maxBuffer:2*1024*1024,windowsHide:true,shell:false});}
+    try{const bundled=bundledTool(tool);const env=bundled?{...process.env,PATH:path.dirname(bundled)+path.delimiter+(process.env.PATH||'')}:process.env;return await run(exe,args,{cwd:dir,timeout:45000,maxBuffer:2*1024*1024,windowsHide:true,shell:false,env});}
     catch(e){if(e.code==='ENOENT')continue;throw Error(tool+' could not process the document. Check the file and your installed tool.');}
   }
   throw Error(tool==='inkscape'?'EPS import requires Inkscape with EPS support (and Ghostscript where required).':'PDF picture extraction requires Poppler pdfimages on your PATH.');
