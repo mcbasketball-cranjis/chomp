@@ -34,6 +34,14 @@ async function videoEngine() {
 }
 let activeVideoJob = null;
 let themePreference = 'system';
+let preferences = { pdfImages: false };
+const preferencePath=()=>path.join(app.getPath('userData'),'preferences.json');
+let preferenceWrites=Promise.resolve();
+function persistPreferences(){
+  const contents=JSON.stringify({...preferences,theme:themePreference});
+  preferenceWrites=preferenceWrites.catch(()=>{}).then(()=>fs.writeFile(preferencePath(),contents));
+  return preferenceWrites;
+}
 const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform });
 function updateTheme() {
   if (!win || win.isDestroyed()) return;
@@ -81,8 +89,7 @@ function handle(name, fn) {
   });
 }
 app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; } catch {}
-  if (process.platform !== 'darwin') themePreference = 'system';
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; preferences.pdfImages=saved.pdfImages===true; } catch {}
   nativeTheme.themeSource = themePreference;
   nativeTheme.on('updated', updateTheme);
   protocol.handle('chomp', request => {
@@ -108,8 +115,25 @@ app.whenReady().then(async () => {
   handle('set-appearance', async theme => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Invalid theme.');
     themePreference = theme; nativeTheme.themeSource = theme;
-    await fs.writeFile(path.join(app.getPath('userData'), 'preferences.json'), JSON.stringify({ theme }));
+    await persistPreferences();
     updateTheme(); return themeState();
+  });
+  handle('get-preferences',()=>({...preferences,theme:themePreference,version:app.getVersion()}));
+  handle('set-pdf-extraction',async value=>{if(typeof value!=='boolean')throw Error('Invalid preference.');preferences.pdfImages=value;await persistPreferences();return value;});
+  handle('send-feedback',async ({category,message,includeVersion}={})=>{
+    if(!['Bug report','Feature request','General feedback'].includes(category)||typeof message!=='string'||!message.trim()||message.length>3000)throw Error('Enter feedback (up to 3,000 characters).');
+    const details=includeVersion===true?'\n\nChomp '+app.getVersion()+' • '+process.platform+' '+process.arch:'';
+    await shell.openExternal('mailto:support@pajic.us?subject='+encodeURIComponent('[Chomp] '+category)+'&body='+encodeURIComponent(message+details));
+    return true;
+  });
+  handle('studio-save',async bytes=>{
+    if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
+    if(!(bytes instanceof Uint8Array)||bytes.length<8||bytes.length>128*1024*1024||!Buffer.from(bytes.subarray(0,8)).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('Invalid PNG export.');
+    activeWrites++;
+    try{const target=await dialog.showSaveDialog(win,{title:'Export Chomp Studio artwork',defaultPath:'Artwork.png',filters:[{name:'PNG image',extensions:['png']}]});
+    if(target.canceled||!target.filePath)return false;
+    if(path.extname(target.filePath).toLowerCase()!=='.png')throw Error('Choose a PNG filename.');
+    await fs.writeFile(target.filePath,bytes,{flag:'wx'});return true;}finally{activeWrites--;}
   });
   handle('pick-images', async metadataOnly => {
     const pick = await dialog.showOpenDialog(win, { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg','mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
@@ -266,7 +290,7 @@ app.whenReady().then(async () => {
     win.loadURL('chomp://app/index.html');
     win.webContents.once('did-finish-load', () => win.webContents.send('update-status', updates.getState()));
   }
-  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await fs.writeFile(path.join(app.getPath('userData'),'preferences.json'),JSON.stringify({theme})); updateTheme(); } })) }, { role: 'windowMenu' }]));
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{role:'about'},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}] }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await persistPreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
   else Menu.setApplicationMenu(null);
   createWindow();
   updates.start();

@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('update-status', listener);
     return () => ipcRenderer.removeListener('update-status', listener);
   },
+  getPreferences:()=>ipcRenderer.invoke('get-preferences'),
+  setPdfExtraction:value=>ipcRenderer.invoke('set-pdf-extraction',value),
+  sendFeedback:payload=>ipcRenderer.invoke('send-feedback',payload),
+  studioSave:bytes=>ipcRenderer.invoke('studio-save',bytes),
+  onOpenSettings:callback=>{const listener=()=>callback();ipcRenderer.on('open-settings',listener);return()=>ipcRenderer.removeListener('open-settings',listener);},
   getAppearance: () => ipcRenderer.invoke('get-appearance'),
   setAppearance: theme => ipcRenderer.invoke('set-appearance', theme),
   onAppearance: callback => { const listener = (_event, state) => callback(state); ipcRenderer.on('theme-changed', listener); return () => ipcRenderer.removeListener('theme-changed', listener); },

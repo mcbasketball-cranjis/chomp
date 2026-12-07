@@ -12,6 +12,7 @@ import { vectorPathBounds, vectorPathPoints, moveVectorPathPoint,
 import { openVectorDocument, modifyVectorShape, modifyVectorShapes,
   matchingShapeIds, vectorPalette, undoVectorEdit, redoVectorEdit,
   resetVectorEdits, optimizeVectorDocument, hasVectorEdits, serializeVectorDocument } from './vector-editor.js';
+import { mountExtras } from './extras.js';
 import './style.css';
 const icons = {
   layers: '<rect x="4" y="4" width="11" height="11" rx="3"/><path d="M9 19h8a3 3 0 0 0 3-3V9"/>',
@@ -41,6 +42,8 @@ document.querySelector('#app').innerHTML = `
       <button type="button" class="active" data-workspace="vectorize">${icon('spark')}<span>Vectorize</span></button>
       <button type="button" data-workspace="metadata">${icon('shield')}<span>Metadata</span></button>
       <button type="button" data-workspace="video">${icon('video')}<span>Video</span></button>
+      <button type="button" id="studio-open">${icon('image')}<span>Chomp Studio</span><small class="brand-version">Alpha</small></button>
+      <button type="button" id="settings-open">${icon('layers')}<span>Settings</span></button>
     </nav>
     <div class="sidebar-divider"></div>
     <div class="files-heading"><span class="sidebar-caption">YOUR FILES</span><span id="count" class="files-count">0</span></div>
@@ -1876,3 +1879,4 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
 }
 
 setWorkspace('compress');updatePreviewSplit();buttonState();
+mountExtras({api,selectedItem,isBusy:()=>running||scanning,notify:notice});
