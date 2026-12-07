@@ -1,4 +1,5 @@
 import {vectorPathPoints,vectorPathBounds,moveVectorPathPoint,serializeVectorPath,parseVectorPath} from './vector-path.js';
+import {importVectorSvg} from './studio-svg.js';
 import {encodeProject,decodeProject} from './studio-project.js';
 import {decodeIco,encodeIco} from './ico.js';
 import {decodeSvgBitmap} from './svg-input.js';
@@ -76,6 +77,14 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
   async function addImage(blob,name,mode){
     if(loading)return;loading=true;try{if(blob.size>64*1024*1024)throw Error('Image exceeds 64 MB.');pruneImages();if(images.size>=16)throw Error('Alpha image history limit reached. Export your work and restart Studio.');
       const ext=name.split('.').pop().toLowerCase(),bytes=ext==='ico'||ext==='svg'?new Uint8Array(await blob.arrayBuffer()):null;
+      if(ext==='svg'){
+        try{
+          const v=importVectorSvg(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+          if(mode!=='open'&&layers.length+v.layers.length>200)throw Error('Layer limit reached.');
+          if(!d.open)return;record();if(mode==='open'){canvas.width=v.width;canvas.height=v.height;layers=[];}else{const s=Math.min(1,canvas.width/v.width,canvas.height/v.height);v.layers.forEach(l=>{l.x=l.x*s+(canvas.width-v.width*s)/2;l.y=l.y*s+(canvas.height-v.height*s)/2;l.w*=s;l.h*=s;});}
+          layers.push(...v.layers);selected=layers.length-1;selectTool('move');draw();status('SVG imported as editable vector layers. Select a layer and Edit points.');return;
+        }catch(e){if(!window.confirm(e.message+'\n\nImport as a raster image instead?'))return;}
+      }
       const im=ext==='ico'?await decodeIco(bytes):ext==='svg'?await decodeSvgBitmap(bytes):await createImageBitmap(blob);
       if(im.width*im.height>16_000_000||[...images.values()].reduce((n,b)=>n+b.width*b.height,0)+im.width*im.height>48_000_000){im.close();throw Error('Image or alpha history pixel limit exceeded.');}
       if(!d.open){im.close();return;}
@@ -84,7 +93,7 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
       layers.push({type:'image',image:id,name,x:(canvas.width-w)/2,y:(canvas.height-h)/2,w,h,opacity:1,adjust:{}});selected=layers.length-1;selectTool('move');draw();status(ext==='svg'?'SVG imported as a raster layer. Use Vectorize for original vector editing.':ext==='ico'?'Largest decodable ICO frame imported.':'Image loaded.');}catch(e){status(e.message);}finally{loading=false;}
   }
   q('project-save').onclick=async()=>{
-    if(loading||gesture)return;loading=true;
+    if(loading||gesture||pen.length){status('Finish the active edit first.');return;}loading=true;
     try{
       if(!api?.studioSaveProject)throw Error('Use the desktop app to save a project.');
       const assets=[];for(const id of new Set(layers.filter(l=>l.type==='image').map(l=>l.image))){
@@ -94,7 +103,7 @@ export function mountStudio({api,selectedItem,isBusy,notify}){
       if(await api.studioSaveProject(bytes)){setDirty(false);status('Editable project saved.');}
     }catch(e){status(e.code==='EEXIST'?'Choose a new project filename; existing projects are not overwritten.':e.message);}finally{loading=false;}
   };
-  q('project-open').onclick=()=>{if(!loading&&(!dirty||window.confirm('Open another project and discard unsaved changes?')))q('project-file').click();};
+  q('project-open').onclick=()=>{if(!loading&&!gesture&&!pen.length&&(!dirty||window.confirm('Open another project and discard unsaved changes?')))q('project-file').click();};
   q('project-file').onchange=async()=>{const file=q('project-file').files[0];q('project-file').value='';if(!file||loading)return;loading=true;const decoded=new Map();
     try{
       if(file.size>128*1024*1024)throw Error('Project exceeds 128 MB.');

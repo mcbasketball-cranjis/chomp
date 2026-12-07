@@ -43,6 +43,11 @@ const work = path.join(root, 'test-results');
     await page.click('#s-export');await page.selectOption('#s-preset','vector');await page.click('#s-save');
     await expect(page.locator('.studio-export-dialog')).toBeHidden({timeout:15000});
     assert.match(await fs.readFile(targetSvg,'utf8'),/<rect /);
+    const project=path.join(work,'studio-'+Date.now()+'.chomp');
+    await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},project);
+    await page.click('#s-project-save');await expect(page.locator('#s-status')).toContainText('Editable project saved.');
+    const savedProject=JSON.parse(await fs.readFile(project,'utf8'));assert.equal(savedProject.layers.length,2);
+    await page.locator('#s-project-file').setInputFiles(project);await expect(page.locator('#s-status')).toContainText('Editable project opened.');
     await page.locator('.studio-dialog [data-close]').click();
     await expect(page.locator('.studio-dialog')).toBeHidden();
     const fixture = await page.evaluate(() => {
