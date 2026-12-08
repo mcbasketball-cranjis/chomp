@@ -600,3 +600,19 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-document-dock button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 @media(max-width:1000px){.studio-document-tab{max-width:160px;min-width:100px}.studio-tab-preview{width:24px;height:19px}.studio-tab-select{gap:6px;padding-left:7px}.studio-document-dock{height:38px}}
 @media(prefers-reduced-motion:reduce){.studio-document-tab{transition:none}}
+
+/* Collapsed navigation keeps workspaces and Settings reachable. */
+#sidebar-toggle{display:grid;place-items:center;width:27px;height:27px;flex:none;padding:4px;border:0;border-radius:6px;color:var(--muted);background:transparent;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag}
+#sidebar-toggle svg{width:19px;height:19px}#sidebar-toggle:hover{background:var(--raised);color:var(--ink)}
+#sidebar-toggle:focus-visible{outline:2px solid var(--accent)}
+:root[data-sidebar=collapsed] .app-shell{grid-template-columns:58px minmax(0,1fr)}
+:root[data-sidebar=collapsed] .sidebar{padding:12px 7px;overflow-x:hidden}
+:root[data-sidebar=collapsed] .sidebar-brand{justify-content:center;padding:0 0 18px}
+:root[data-sidebar=collapsed] .sidebar-brand strong,:root[data-sidebar=collapsed] .sidebar-caption,:root[data-sidebar=collapsed] .files-heading,:root[data-sidebar=collapsed] .queue,:root[data-sidebar=collapsed] .sidebar-buttons,:root[data-sidebar=collapsed] .queue-footer,:root[data-sidebar=collapsed] .tool-nav button span,:root[data-sidebar=collapsed] .tool-nav button small,:root[data-sidebar=collapsed] .sidebar-updates button span,:root[data-sidebar=collapsed] #app-version{display:none!important}
+:root[data-sidebar=collapsed] .tool-nav button,:root[data-sidebar=collapsed] .sidebar-updates button{width:42px;height:40px;padding:0;display:grid;place-items:center;gap:0}
+:root[data-sidebar=collapsed] .sidebar-divider{margin:12px 3px}
+:root[data-sidebar=collapsed] .sidebar-updates{padding:9px 0 0}
+:root[data-sidebar=collapsed] .sidebar-updates button{position:relative}
+:root[data-sidebar=collapsed] .sidebar-updates #update-indicator:not([hidden]){display:block!important;position:absolute;right:5px;top:4px;width:7px;height:7px;border-radius:50%;padding:0;font-size:0;background:var(--accent)}
+:root[data-platform=darwin] [data-brand-image]:not([src]){display:none!important}
+.studio-board canvas[data-quick-pick=true]{cursor:crosshair!important}

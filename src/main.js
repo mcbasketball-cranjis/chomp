@@ -34,10 +34,10 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 
 document.querySelector('#app').innerHTML = `
-<div class="titlebar"><img src="./icon.png" alt=""><span>Chomp</span></div>
+<div class="titlebar"><button id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><img data-brand-image alt=""><span>Chomp</span></div>
 <div class="app-shell">
-  <aside class="sidebar">
-    <div class="sidebar-brand brand"><img src="./icon.png" class="brand-mark" alt=""><strong>Chomp</strong></div>
+  <aside class="sidebar" id="app-sidebar">
+    <div class="sidebar-brand brand"><img data-brand-image class="brand-mark" alt=""><strong>Chomp</strong></div>
     <div class="sidebar-caption">TOOLS</div>
     <nav class="tool-nav" aria-label="Image tools">
       <button type="button" data-workspace="compress">${icon('layers')}<span>Compress</span></button>
@@ -270,7 +270,9 @@ document.querySelector('#app').innerHTML = `
 
 const $ = id => document.getElementById(id);
 const api = window.desktop;
-function applyAppearance(state) { document.documentElement.dataset.theme = state.dark ? 'dark' : 'light'; document.documentElement.dataset.platform = state.platform;  }
+let sidebarCollapsed=false;try{sidebarCollapsed=localStorage.getItem('chomp.sidebar.collapsed')==='true';}catch{}function setSidebarCollapsed(value){sidebarCollapsed=value;document.documentElement.dataset.sidebar=value?'collapsed':'expanded';const button=$('sidebar-toggle');button.setAttribute('aria-expanded',String(!value));button.title=value?'Expand sidebar':'Collapse sidebar';button.setAttribute('aria-label',button.title);try{localStorage.setItem('chomp.sidebar.collapsed',String(value));}catch{}}$('sidebar-toggle').onclick=()=>setSidebarCollapsed(!sidebarCollapsed);for(const b of document.querySelectorAll('.tool-nav button,.sidebar-updates button')){const label=b.querySelector('span')?.textContent||b.textContent;b.title=label;b.setAttribute('aria-label',label);}setSidebarCollapsed(sidebarCollapsed);
+async function applyBrand(platform){let src='./icon.png';if(platform==='darwin'){src=await api?.getBrandIcon?.().catch(()=>null)||null;}for(const img of document.querySelectorAll('[data-brand-image]')){if(src){img.src=src;img.hidden=false;}else{img.removeAttribute('src');img.hidden=true;}}const favicon=document.querySelector('link[rel=icon]');if(favicon){if(src)favicon.href=src;else favicon.removeAttribute('href');}}
+function applyAppearance(state) { document.documentElement.dataset.theme = state.dark ? 'dark' : 'light'; document.documentElement.dataset.platform = state.platform; applyBrand(state.platform); }
 if (api) { api.getAppearance().then(applyAppearance).catch(error => notice(error.message)); api.onAppearance(applyAppearance); }
 else { applyAppearance({ dark: matchMedia('(prefers-color-scheme: dark)').matches, platform: 'browser', preference: 'system' }); }
 let pendingPdfs=[];
