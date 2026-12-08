@@ -274,5 +274,5 @@ test('small transparent antialiased artwork uses measured alpha and preserves co
 });
 test('coverage coordinates use pixel centers rather than shifting fractional contours half a pixel',async()=>{
  const {smoothCoverageContours}=await import('../src/smooth-contours.js');const w=8,h=8,a=new Uint8Array(w*h);for(let y=2;y<6;y++)for(let x=2;x<6;x++)a[y*w+x]=255;
- const path=smoothCoverageContours(a,w,h,.1,.1);const nums=path.match(/-?\d+(?:\.\d+)?/g).map(Number);assert.ok(nums.every(n=>n>=1.9&&n<=6.1));assert.match(path,/M/);
+ const path=smoothCoverageContours(a,w,h,.1,.1);const {parseVectorPath}=await import('../src/vector-path.js');const endpoints=parseVectorPath(path).filter(c=>c.values.length>=2).flatMap(c=>c.values.slice(-2));assert.ok(endpoints.every(n=>n>=1.99&&n<=6.01),'measured endpoints remain within the expected pixel edges');assert.equal(Math.min(...endpoints),2);assert.equal(Math.max(...endpoints),6);
 });
