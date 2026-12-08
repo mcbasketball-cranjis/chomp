@@ -1,0 +1,31 @@
+// Native-resolution pixel operations. A null mask means unrestricted editing.
+export const blendModes={ 'source-over':'Normal',darken:'Darken',multiply:'Multiply','color-burn':'Color burn',lighten:'Lighten',screen:'Screen','color-dodge':'Color dodge',overlay:'Overlay','soft-light':'Soft light','hard-light':'Hard light',difference:'Difference',exclusion:'Exclusion',hue:'Hue',saturation:'Saturation',color:'Color',luminosity:'Luminosity'};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export function combineSelection(old,next,mode){if(!old||mode==='replace')return mode==='subtract'&&!old?new Uint8Array(next.length):next;const out=new Uint8Array(next.length);for(let i=0;i<out.length;i++)out[i]=mode==='add'?(old[i]||next[i]?1:0):(old[i]&&!next[i]?1:0);return out;}
+export function regionMask(w,h,points,kind){
+ const out=new Uint8Array(w*h);if(!points.length)return out;
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x0=clamp(Math.floor(Math.min(...xs)),0,w),x1=clamp(Math.ceil(Math.max(...xs)),0,w),y0=clamp(Math.floor(Math.min(...ys)),0,h),y1=clamp(Math.ceil(Math.max(...ys)),0,h);
+ if(kind==='lasso'){if(points.length<3)return out;for(let y=y0;y<y1;y++){const intersections=[];for(let i=0,j=points.length-1;i<points.length;j=i++){const [ax,ay]=points[i],[bx,by]=points[j];if((ay>y+.5)!==(by>y+.5))intersections.push(ax+(y+.5-ay)*(bx-ax)/(by-ay));}intersections.sort((a,b)=>a-b);for(let i=0;i+1<intersections.length;i+=2){const a=clamp(Math.ceil(intersections[i]-.5),0,w),b=clamp(Math.ceil(intersections[i+1]-.5),0,w);out.fill(1,y*w+a,y*w+b);}}return out;}
+ const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=(x1-x0)/2,ry=(y1-y0)/2;
+ if(!rx||!ry)return out;
+ for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(kind!=='ellipse'||((x+.5-cx)/rx)**2+((y+.5-cy)/ry)**2<=1)out[y*w+x]=1;return out;
+}
+export function wandMask(data,w,h,x,y,tolerance=32,contiguous=true,allowed=null){
+ const out=new Uint8Array(w*h);x=Math.floor(x);y=Math.floor(y);if(x<0||x>=w||y<0||y>=h)return out;
+ const seed=y*w+x,offset=seed*4;if(allowed&&!allowed[seed])return out;
+ const matches=i=>{if(allowed&&!allowed[i])return false;const o=i*4;if(Math.abs(data[o+3]-data[offset+3])>tolerance)return false;if(data[offset+3]===0&&data[o+3]===0)return true;return Math.max(Math.abs(data[o]-data[offset]),Math.abs(data[o+1]-data[offset+1]),Math.abs(data[o+2]-data[offset+2]))<=tolerance;};
+ if(!contiguous){for(let i=0;i<out.length;i++)if(matches(i))out[i]=1;return out;}
+ const queue=new Int32Array(w*h);let head=0,tail=0;const visit=i=>{if(!out[i]&&matches(i)){out[i]=1;queue[tail++]=i;}};visit(seed);
+ while(head<tail){const i=queue[head++],col=i%w;if(col>0)visit(i-1);if(col+1<w)visit(i+1);if(i>=w)visit(i-w);if(i+w<out.length)visit(i+w);}return out;
+}
+export function fillPixels(data,mask,rgba){let changed=0;for(let i=0;i<data.length/4;i++)if(mask[i]){const o=i*4;if(data[o]!==rgba[0]||data[o+1]!==rgba[1]||data[o+2]!==rgba[2]||data[o+3]!==rgba[3]){data.set(rgba,o);changed++;}}return changed;}
+export function healPixels(data,w,h,points,radius,strength=1,selection=null){
+ // Local, texture-aware blemish repair: estimate surrounding color on a ring,
+ // retain a small amount of original high-frequency detail, and feather edges.
+ const original=new Uint8ClampedArray(data);let changed=0;radius=clamp(radius,2,128);
+ for(const [px,py] of points){const x0=Math.floor(px),y0=Math.floor(py),sum=[0,0,0],samples=[];let n=0;
+  for(let a=0;a<32;a++){const t=a*Math.PI/16,x=Math.round(px+radius*1.35*Math.cos(t)),y=Math.round(py+radius*1.35*Math.sin(t));if(x<0||x>=w||y<0||y>=h)continue;const o=(y*w+x)*4;if(original[o+3]<32)continue;const c=[original[o],original[o+1],original[o+2]];samples.push(c);for(let k=0;k<3;k++)sum[k]+=c[k];n++;}
+  if(!n)continue;const avg=sum.map(v=>v/n);
+  for(let y=Math.max(0,y0-radius);y<=Math.min(h-1,y0+radius);y++)for(let x=Math.max(0,x0-radius);x<=Math.min(w-1,x0+radius);x++){const i=y*w+x,o=i*4;if((selection&&!selection[i])||!original[o+3])continue;const d=Math.hypot(x-px,y-py)/radius;if(d>=1)continue;const a=strength*(1-d*d)**2;if(a<=0)continue;for(let k=0;k<3;k++){const value=Math.round(original[o+k]*(1-a)+avg[k]*a);if(data[o+k]!==value){data[o+k]=value;changed++;}}}
+ }return changed;
+}
