@@ -678,6 +678,42 @@
       [
         "canvas-only",
         "Canvas Only"
+      ],
+      [
+        "toggle-rulers",
+        "Show / Hide Rulers"
+      ],
+      [
+        "toggle-guides",
+        "Show / Hide Guides"
+      ],
+      [
+        "guide-horizontal",
+        "Add Horizontal Guide…"
+      ],
+      [
+        "guide-vertical",
+        "Add Vertical Guide…"
+      ],
+      [
+        "lock-guides",
+        "Lock / Unlock Guides"
+      ],
+      [
+        "clear-guides",
+        "Clear All Guides"
+      ],
+      [
+        "snap-guides",
+        "Toggle Snap to Guides"
+      ],
+      [
+        "toggle-pixel-grid",
+        "Show / Hide Pixel Grid"
+      ],
+      [
+        "snap-pixel-grid",
+        "Toggle Snap to Pixel Grid"
       ]
     ]
   }

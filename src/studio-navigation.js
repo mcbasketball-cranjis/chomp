@@ -24,10 +24,10 @@ export function rotateLayer(l,x,y,startX,startY,snap=false){
  const angle=((l.rotation||0)+delta+540)%360-180;
  return snap?Math.round(angle/15)*15:Math.round(angle*10)/10;
 }
-export function moveLayer(l,dx,dy,canvasWidth,canvasHeight,tolerance=0){
+export function moveLayer(l,dx,dy,canvasWidth,canvasHeight,tolerance=0,referenceGuides=[],pixelSnap=false){
  let x=l.x+dx,y=l.y+dy;const guides=[];
  if(tolerance>0&&!l.rotation){
-  const snap=(v,size,total,axis)=>{const targets=[0,total/2,total],offsets=[0,size/2,size];let best=null;for(const target of targets)for(const offset of offsets){const distance=target-(v+offset);if(Math.abs(distance)<=tolerance&&(!best||Math.abs(distance)<Math.abs(best.distance)))best={distance,target};}if(best){guides.push({axis,value:best.target});return v+best.distance;}return v;};
+  const snap=(v,size,total,axis)=>{const offsets=[0,size/2,size],targets=[0,total/2,total,...referenceGuides.filter(g=>g.axis===axis).map(g=>g.value)];if(pixelSnap)for(const offset of offsets)targets.push(Math.round(v+offset));let best=null;for(const target of targets)for(const offset of offsets){const distance=target-(v+offset);if(Math.abs(distance)<=tolerance&&(!best||Math.abs(distance)<Math.abs(best.distance)))best={distance,target};}if(best){guides.push({axis,value:best.target});return v+best.distance;}return v;};
   x=snap(x,l.w,canvasWidth,'x');y=snap(y,l.h,canvasHeight,'y');
  }
  return {x:clamp(x,-32768,32768),y:clamp(y,-32768,32768),guides};
