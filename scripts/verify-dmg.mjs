@@ -53,7 +53,9 @@ try {
   if (!catalogStat.isFile() || catalogStat.size < 1024) throw new Error(`Packaged ${arch} Icon Composer asset catalog missing or empty.`);
   const iconName = run('/usr/bin/plutil', ['-extract', 'CFBundleIconName', 'raw', '-o', '-', path.join(app, 'Contents', 'Info.plist')]);
   if (!iconName || !/^(Icon|chomp)$/i.test(iconName.trim())) throw new Error(`Native Icon Composer name missing from ${arch} Info.plist: ${iconName}`);
-  const catalogEntries=JSON.parse(run('/usr/bin/assetutil',['--info',assetCatalog]));
+  const inspected=spawnSync('/usr/bin/assetutil',['--info',assetCatalog],{encoding:'utf8',maxBuffer:16*1024*1024});
+  if(inspected.status!==0)throw Error('Unable to inspect compiled icon catalog: '+inspected.stderr);
+  const catalogEntries=JSON.parse(inspected.stdout);
   if(!Array.isArray(catalogEntries)||!catalogEntries.some(entry=>typeof entry.Name==='string'&&entry.Name.toLowerCase()===iconName.trim().toLowerCase()))throw Error('The compiled catalog does not contain the registered application icon.');
   console.log(`PASS: ${arch} DMG and ZIP present, ad-hoc code signature valid, architecture and Icon Composer asset catalog verified.`);
   if (process.arch !== arch) console.log(`NOTE: ${arch} build statically verified only; runtime testing requires ${arch} hardware.`);

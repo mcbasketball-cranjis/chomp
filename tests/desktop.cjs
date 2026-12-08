@@ -96,6 +96,7 @@ const work = path.join(root, 'test-results');
     await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});},editedProject);
     await page.click('#s-project-save');await expect(page.locator('#s-status')).toContainText('Editable project saved.');
     const edited=JSON.parse(await fs.readFile(editedProject,'utf8'));assert.equal(edited.layers[1].type,'path');assert.equal(edited.layers[2].type,'brush');assert.equal(edited.layers[2].hardness,15);assert.equal(edited.layers[2].opacity,.65);
+    if(process.platform==='darwin'&&await page.locator('#app-sidebar').isHidden())await page.click('#s-nav-toggle');
     await page.click('button[data-workspace="compress"]');
     await expect(page.locator('.studio-workspace')).toBeHidden();await page.click('#studio-open');await expect(page.locator('#s-layers button')).toHaveCount(3);
     const rasterFixture=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,16,32);x.fillStyle='#0000ff';x.fillRect(16,0,16,32);return c.toDataURL('image/png').split(',')[1];});
@@ -117,6 +118,7 @@ const work = path.join(root, 'test-results');
     await page.locator('#studio-workspace').focus();await page.evaluate(svg=>{const data=new DataTransfer();data.setData('text/plain',svg);document.querySelector('#studio-workspace').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},pastedSvg);await expect(page.locator('#s-status')).toContainText('Editable vector placed');await expect(page.locator('#s-layers button')).toHaveCount(3);await expect(page.locator('#s-layer-type')).toHaveText('Vector');await advancedCommand('rasterize-copy');await expect(page.locator('#s-status')).toContainText('editable original retained');await expect(page.locator('#s-layers button')).toHaveCount(4);await expect(page.locator('#s-layer-type')).toHaveText('Image');await page.click('#s-undo');await expect(page.locator('#s-layers button')).toHaveCount(3);await expect(page.locator('#s-layer-type')).toHaveText('Vector');await page.click('#s-undo');await expect(page.locator('#s-layers button')).toHaveCount(2);
 
 
+    if(process.platform==='darwin'&&await page.locator('#app-sidebar').isHidden())await page.click('#s-nav-toggle');
     await page.click('button[data-workspace="compress"]');
     const fixture = await page.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 600; c.height = 400; const ctx = c.getContext('2d');

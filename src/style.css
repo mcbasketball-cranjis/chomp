@@ -836,3 +836,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 @media(max-width:1100px){.preferences-layout{grid-template-columns:124px minmax(0,1fr);gap:12px}.preferences-scroll{padding-right:8px}}
 
 .studio-workspace.studio-mac-layout .studio-inspector #s-properties:not([hidden]){flex:none;min-width:0;max-width:100%}.studio-workspace.studio-mac-layout .studio-inspector #s-properties label{min-width:0}.studio-workspace.studio-mac-layout .studio-inspector #s-properties :is(input,select,button){max-width:100%;min-width:0}
+
+.studio-workspace.studio-mac-layout .studio-layers-panel .studio-layer-header{padding:2px 0 0}.studio-workspace.studio-mac-layout .studio-layer-header h3{font-size:15px;font-weight:650}.studio-workspace.studio-mac-layout .studio-layer-row{min-height:44px}.studio-workspace.studio-mac-layout .studio-tools{scrollbar-width:thin}.studio-workspace.studio-mac-layout .studio-board{isolation:isolate}.studio-workspace.studio-mac-layout .studio-ruler{font-variant-numeric:tabular-nums}
