@@ -1,0 +1,5 @@
+# Native Studio Liquid Glass
+
+On macOS 26 and later, the AppKit bridge creates individual NSGlassEffectView instances behind the layers panel, inspector, tools and toolbar groups. The Chromium controls stay interactive; rounded cutouts reveal native material rather than CSS blur. A local downsampled artwork mirror is updated at most about eight times a second during edits, and moves with pan/zoom. No artwork is transmitted outside the app. The native geometry is checked at the IPC boundary. Unsupported OS versions, Reduce Transparency and failed native calls retain the existing renderer material. Modal dialogs temporarily suspend the native panels.
+
+Visual verification on actual macOS 26 hardware is required: confirm refracted artwork, light/dark text contrast, panel position on Retina and non-Retina displays, mouse/keyboard interaction, zoom/pan, collapse and canvas-only mode, resizing and modal dialogs. The HTML controls are not native AppKit controls and do not receive AppKit content-view vibrancy automatically. The underlying artwork mirror is limited to 1024 pixels per edge. The native compositing path is not validated by Linux/Windows tests.

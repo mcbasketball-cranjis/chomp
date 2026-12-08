@@ -733,3 +733,12 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 :root:not([data-platform=darwin]) .app-shell:has(.studio-canvas-only:not([hidden])){grid-template-columns:0 minmax(0,1fr)}
 :root:not([data-platform=darwin]) .app-shell:has(.studio-canvas-only:not([hidden]))>.sidebar{display:none!important}
 :root:not([data-platform=darwin]) .app-shell:has(.studio-canvas-only:not([hidden]))>main{grid-column:2}
+
+/* Native AppKit panels sit behind holes in the Chromium artwork surface.
+   Do not stack a CSS blur over real Liquid Glass. */
+:root[data-platform=darwin][data-glass=native] .studio-workspace[data-native-panels=true]{background:transparent}
+.studio-workspace.studio-mac-layout[data-native-panels=true] .studio-viewport{background:transparent}
+.studio-workspace.studio-mac-layout[data-native-panels=true] .studio-board{clip-path:var(--native-board-clip,none)}
+.studio-workspace.studio-mac-layout[data-native-panels=true] .studio-header{position:relative;background:transparent;isolation:isolate}
+.studio-workspace.studio-mac-layout[data-native-panels=true] .studio-header::before{content:"";position:absolute;inset:0;background:var(--bg);clip-path:var(--native-header-clip,none);z-index:-1;pointer-events:none}
+.studio-workspace.studio-mac-layout[data-native-panels=true] [data-native-glass-panel]{background:transparent!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
