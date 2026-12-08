@@ -34,9 +34,9 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('.studio-workspace')).toBeVisible();
     await expect(page.locator('#processing-workspace')).toBeHidden();
     await expect(page.locator('#studio-open')).toHaveAttribute('aria-current','page');
-    await expect(page.locator('.studio-tool-grid button svg')).toHaveCount(11);await expect(page.locator('.studio-welcome')).toBeVisible();await page.click('#s-new');await expect(page.locator('.studio-new-dialog')).toBeVisible();await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await expect(page.locator('#s-canvas-info')).toHaveText('1080 × 1080 px');await page.click('#s-undo');await expect(page.locator('#s-canvas-info')).toHaveText('1200 × 800 px');await page.click('#s-zoom-in');await page.click('#s-fit');await expect(page.locator('#s-snap')).toBeChecked();
+    await expect(page.locator('.studio-tool-grid button[data-tool]')).toHaveCount(10);await expect(page.locator('.studio-welcome')).toBeVisible();await page.click('#s-new');await expect(page.locator('.studio-new-dialog')).toBeVisible();await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await expect(page.locator('#s-canvas-info')).toHaveText('1080 × 1080 px');await page.click('#s-undo');await expect(page.locator('#s-canvas-info')).toHaveText('1200 × 800 px');await page.click('#s-zoom-in');await page.click('#s-fit');await expect(page.locator('#s-snap')).toBeChecked();
     await expect(page.locator('#s-undo svg')).toHaveCount(1);await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeHidden();await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeVisible();
-    await page.locator('[data-tool="rect"]').click();
+    await page.locator('[data-tool="shape"]').click();await page.click('#s-shape-flyout');await expect(page.locator('#s-shape-menu button')).toHaveCount(10);await page.click('[data-shape-kind="rect"]');
     const canvas=page.locator('.studio-workspace canvas');
     // Contextual options wrap differently on native platforms. Recompute and
     // verify hit targets after every tool switch, not just after opening Studio.
@@ -52,10 +52,10 @@ const work = path.join(root, 'test-results');
       await page.mouse.move(a.x,a.y);await page.mouse.down();
       await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
     }
-    await canvasDrag(.2,.2,.6,.6);
+    const start=await canvasPoint(.2,.2),end=await canvasPoint(.6,.6);await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:5});await page.keyboard.down('Shift');await page.mouse.up();await page.keyboard.up('Shift');assert.ok(Math.abs(Number(await page.locator('#s-w').inputValue())-Number(await page.locator('#s-h').inputValue()))<=1,'Shift creates a square');
     await expect(page.locator('#s-layers button')).toHaveCount(1);
     await page.click('#s-lock');await expect(page.locator('#s-lock')).toHaveAttribute('aria-pressed','true');await page.click('#s-lock');await expect(page.locator('#s-lock')).toHaveAttribute('aria-pressed','false');
-    await page.locator('[data-tool="move"]').click();await expect(page.locator('#s-handles rect')).toHaveCount(4);const beforeWidth=Number(await page.locator('#s-w').inputValue());await canvasDrag(.6,.6,.72,.72);assert.ok(Number(await page.locator('#s-w').inputValue())>beforeWidth,'dragging a corner resizes the selected layer');
+    await page.locator('[data-tool="move"]').click();await expect(page.locator('#s-handles rect')).toHaveCount(4);const beforeWidth=Number(await page.locator('#s-w').inputValue());const corner=await canvas.evaluate(el=>{const r=el.getBoundingClientRect(),s=document.querySelector('#s-selection').getBoundingClientRect();return [(s.right-r.left)/r.width,(s.bottom-r.top)/r.height];});await canvasDrag(corner[0],corner[1],Math.min(.95,corner[0]+.12),Math.min(.95,corner[1]+.12));assert.ok(Number(await page.locator('#s-w').inputValue())>beforeWidth,'dragging a corner resizes the selected layer');
     await page.click('#s-duplicate');await expect(page.locator('#s-layers button')).toHaveCount(2);
     await page.click('#s-undo');await expect(page.locator('#s-layers button')).toHaveCount(1);
     await page.click('#s-redo');await expect(page.locator('#s-layers button')).toHaveCount(2);await page.locator('#studio-workspace').focus();await page.keyboard.press(process.platform==='darwin'?'Meta+z':'Control+z');await expect(page.locator('#s-layers button')).toHaveCount(1);await page.click('#s-redo');await expect(page.locator('#s-layers button')).toHaveCount(2);

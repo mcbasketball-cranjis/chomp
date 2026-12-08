@@ -1,4 +1,5 @@
 import {brushBlur,brushSvgPaths} from './studio-brush.js';
+import {shapeGeometry,isOpenShape} from './studio-shapes.js';
 export const presets=[
   {id:'original',label:'Original size · PNG',format:'png'},
   {id:'web',label:'Web image · WebP',format:'webp',edge:1600,quality:.82},
@@ -24,6 +25,7 @@ export function vectorSvg(layers,w,h){
     const fill=l.noFill?'none':xml(l.color),stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;
     if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+    else if(l.type==='shape'){const open=isOpenShape(l);node='<path d="'+xml(shapeGeometry(l.shapeKind,l.w,l.h,{...l,points:l.pointsCount}))+'" fill="'+(open?'none':fill)+'" stroke="'+(open&&!sw?xml(l.color):stroke)+'" stroke-width="'+(open?sw||3:sw)+'" stroke-linecap="round" stroke-linejoin="round"/>';}
     else if(l.type==='path')node='<path transform="scale('+(l.w/l.originalW)+' '+(l.h/l.originalH)+')" d="'+xml(l.d)+'" fill="'+fill+'" fill-rule="'+xml(l.fillRule||'nonzero')+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='text')node='<text x="0" y="0" dominant-baseline="text-before-edge" font-family="'+xml(l.font||'sans-serif')+'" font-size="'+l.size+'" fill="'+fill+'">'+xml(l.text)+'</text>';
     else if(l.type==='brush'||l.type==='line'){const tip=l.tip==='square'?'square':'round';node='<polyline transform="scale('+(l.w/(l.originalW||l.w))+' '+(l.h/(l.originalH||l.h))+')" points="'+(l.type==='line'?'0,0 '+l.w+','+l.h:brushSvgPaths(l.points))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="'+tip+'" stroke-linejoin="'+(tip==='square'?'bevel':'round')+'"'+blurAttr(l.size,l.hardness,l.type==='line'?[[0,0],[l.w,l.h]]:l.points)+'/>';}
