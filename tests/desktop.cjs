@@ -34,7 +34,7 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('.studio-workspace')).toBeVisible();
     await expect(page.locator('#processing-workspace')).toBeHidden();
     await expect(page.locator('#studio-open')).toHaveAttribute('aria-current','page');
-    await expect(page.locator('.studio-tool-grid button svg')).toHaveCount(11);await expect(page.locator('.studio-welcome')).toBeVisible();await page.click('#s-new');await expect(page.locator('.studio-new-dialog')).toBeVisible();await page.locator('.studio-new-dialog [data-cancel]').click();await page.click('#s-zoom-in');await page.click('#s-fit');await expect(page.locator('#s-snap')).toBeChecked();
+    await expect(page.locator('.studio-tool-grid button svg')).toHaveCount(11);await expect(page.locator('.studio-welcome')).toBeVisible();await page.click('#s-new');await expect(page.locator('.studio-new-dialog')).toBeVisible();await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await expect(page.locator('#s-canvas-info')).toHaveText('1080 × 1080 px');await page.click('#s-undo');await expect(page.locator('#s-canvas-info')).toHaveText('1200 × 800 px');await page.click('#s-zoom-in');await page.click('#s-fit');await expect(page.locator('#s-snap')).toBeChecked();
     await expect(page.locator('#s-undo svg')).toHaveCount(1);await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeHidden();await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeVisible();
     await page.locator('[data-tool="rect"]').click();
     const canvas=page.locator('.studio-workspace canvas');
