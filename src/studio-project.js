@@ -1,3 +1,4 @@
+import {validDocumentInfo} from './studio-new-document.js';
 import {validGuides} from './studio-rulers.js';
 import {parseVectorPath} from './vector-path.js';
 import {shapeKinds} from './studio-shapes.js';
@@ -21,7 +22,7 @@ const point=p=>Array.isArray(p)&&p.length===2&&p.every(v=>bounded(v,-32768,32768
 function fail(){throw Error('Invalid or unsupported Chomp Studio project.');}
 export function validateProject(p){
   if(!p||p.format!=='chomp-studio'||p.version!==1||!integer(p.width,1,4096)||!integer(p.height,1,4096)||!Array.isArray(p.layers)||p.layers.length>200||!Array.isArray(p.assets)||p.assets.length>16)fail();
-  if(!optional(p.referenceGuides,validGuides))fail();
+  if(!optional(p.referenceGuides,validGuides)||!optional(p.documentInfo,validDocumentInfo))fail();
   const assetIds=new Set();let pixels=0,encoded=0;
   for(const a of p.assets){
     if(!a||!integer(a.id,1,1e9)||assetIds.has(a.id)||!integer(a.width,1,16384)||!integer(a.height,1,16384)||a.width*a.height>16e6||typeof a.png!=='string'||!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(a.png))fail();
