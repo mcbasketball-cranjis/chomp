@@ -1,7 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session, nativeTheme, Menu } = require('electron');
 const {aboutLink,readAboutDocument}=require('./about.cjs');
 const fs = require('node:fs/promises');
-const { createDocumentImporter } = require('./document-import.cjs');
+const { createDocumentImporter,retryFileOperation } = require('./document-import.cjs');
 const documentImporter=createDocumentImporter();
 const {documentSelection}=require('./document-selection.cjs');
 const pendingDocuments=new Map();
@@ -185,9 +185,9 @@ app.whenReady().then(async () => {
   handle('read-image', async id => {
     if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
     const entry = inputs.get(id);
-    await verifyFile(entry);
-    const data = new Uint8Array(await fs.readFile(entry.path));
-    await verifyFile(entry); entry.readSnapshot = { ...entry.snapshot };
+    await retryFileOperation(()=>verifyFile(entry));
+    const data = new Uint8Array(await retryFileOperation(()=>fs.readFile(entry.path)));
+    await retryFileOperation(()=>verifyFile(entry)); entry.readSnapshot = { ...entry.snapshot };
     return data;
   });
   handle('open-metadata-sidecar',async id=>{

@@ -5,6 +5,19 @@ const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const run=promisify(execFile);
 const MAX_OUTPUT=256*1024*1024;
+const lockCodes=new Set(['EBUSY','EPERM','EACCES','ETXTBSY','EAGAIN']);
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function retryFileOperation(operation,{attempts=8,wait=delay}={}){
+ for(let n=0;;n++){
+  try{return await operation();}
+  catch(error){if(!lockCodes.has(error.code)||n+1>=attempts)throw error;await wait(Math.min(1000,60*2**n));}
+ }
+}
+function stageError(error,stage){
+ if(!lockCodes.has(error.code))return error;
+ const descriptions={source:'The original document is locked or unavailable. Close any application editing it, or copy it to a local folder and retry.',manifest:'The temporary conversion manifest is still locked. Retry the import.',output:'The extracted image is temporarily locked by the operating system. Retry the import.'};
+ const e=new Error(descriptions[stage]||'The document temporary folder is locked. Retry the import.');e.code=error.code;return e;
+}
 function runtimeDirectory(){
  const packaged=process.resourcesPath&&path.join(process.resourcesPath,'document-runtime');
  const development=path.join(__dirname,'..','vendor','document-runtime-bundle');
@@ -15,7 +28,7 @@ function runUtility(root,args,dir){
  return new Promise((resolve,reject)=>{
   let stderr='',done=false,timer;
   const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;delete env.NODE_OPTIONS;
-  const child=utilityProcess.fork(path.join(root,'launch.cjs'),args,{cwd:dir,env,stdio:'pipe',serviceName:'Chomp Document Converter'});
+  const child=utilityProcess.fork(path.join(root,'launch.cjs'),args,{cwd:root,env,stdio:'pipe',serviceName:'Chomp Document Converter'});
   function finish(error){if(done)return;done=true;clearTimeout(timer);error?reject(error):resolve();}
   child.stdout?.on('data',()=>{});
   child.stderr?.on('data',data=>{stderr=(stderr+data.toString()).slice(-8192);});
@@ -28,7 +41,7 @@ async function invoke(mode,input,dir){
  try{
   const env={...process.env,ELECTRON_RUN_AS_NODE:'1'};delete env.NODE_OPTIONS;
   if(process.versions.electron)await runUtility(root,[mode,input,dir],dir);
-  else await run(process.execPath,[path.join(root,'convert.mjs'),mode,input,dir],{cwd:dir,env,timeout:90000,maxBuffer:1024*1024,windowsHide:true,shell:false});
+  else await run(process.execPath,[path.join(root,'convert.mjs'),mode,input,dir],{cwd:root,env,timeout:90000,maxBuffer:1024*1024,windowsHide:true,shell:false});
  }catch(e){
   const reason=String(e.stderr||'').split(/\r?\n/).find(s=>s.startsWith('Document conversion: '));
   if(reason)throw Error(reason.slice('Document conversion: '.length,500));
@@ -37,35 +50,49 @@ async function invoke(mode,input,dir){
   throw Error('The bundled '+mode.toUpperCase()+' converter could not complete this document.');
  }
 }
-function createDocumentImporter({execute=invoke}={}){
- const dirs=new Set();let busy=false;
+function createDocumentImporter({execute=invoke,io=fs,wait=delay}={}){
+ const dirs=new Set(),retired=new Set();let busy=false;
+ const retry=(fn,attempts=8)=>retryFileOperation(fn,{attempts,wait});
+ async function remove(dir){
+  // Cleanup is best-effort; a locked scratch directory must never invalidate
+  // successful extraction or hide the original conversion error.
+  try{await retry(()=>io.rm(dir,{recursive:true,force:true,maxRetries:2,retryDelay:80}),3);dirs.delete(dir);retired.delete(dir);return true;}
+  catch(error){retired.add(dir);console.warn('Deferred document temporary cleanup:',error.code||'unknown');return false;}
+ }
  async function convert(source){
   if(busy)throw Error('Another document is being imported.');
-  busy=true;let dir;
+  busy=true;let scratch,output,stage='source';
   try{
-   const ext=path.extname(source).toLowerCase(),stat=await fs.lstat(source);
+   const ext=path.extname(source).toLowerCase(),stat=await retry(()=>io.lstat(source));
    if(!stat.isFile()||stat.isSymbolicLink()||stat.size>128*1024*1024||!['.eps','.pdf'].includes(ext))throw Error('Unsupported document or document exceeds 128 MB.');
-   const tempRoot=await fs.realpath(os.tmpdir());dir=await fs.mkdtemp(path.join(tempRoot,'chomp-import-'));dirs.add(dir);
-   const stem=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80)||'document';
-   const input=path.join(dir,'source'+ext);await fs.copyFile(source,input);
-   await execute(ext.slice(1),input,dir);
-   let result;try{const manifest=path.join(dir,'result.json');if((await fs.stat(manifest)).size>32768)throw Error();result=JSON.parse(await fs.readFile(manifest,'utf8'));}catch{throw Error('Document converter did not return a valid output manifest.');}
+   const tempRoot=await retry(()=>io.realpath(os.tmpdir()));stage='temporary';
+   scratch=await retry(()=>io.mkdtemp(path.join(tempRoot,'chomp-import-')));dirs.add(scratch);
+   let stem=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80).replace(/[. ]+$/,'')||'document';
+   if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem))stem='document-'+stem;
+   const input=path.join(scratch,'source'+ext);stage='source';await retry(()=>io.copyFile(source,input));
+   await execute(ext.slice(1),input,scratch);
+   stage='manifest';let result;try{const manifest=path.join(scratch,'result.json'),info=await retry(()=>io.lstat(manifest));if(!info.isFile()||info.isSymbolicLink()||info.size>32768)throw Error();result=JSON.parse(await retry(()=>io.readFile(manifest,'utf8')));}catch(error){if(lockCodes.has(error.code))throw error;throw Error('Document converter did not return a valid output manifest.');}
    if(!Array.isArray(result.files)||result.files.length>128||new Set(result.files).size!==result.files.length||ext==='.eps'&&(result.files.length!==1||result.files[0]!=='artwork.svg'))throw Error('Invalid document converter output.');
-   const outputs=[];let total=0;
+   const outputs=[];let total=0;stage='output';
+   if(result.files.length){output=await retry(()=>io.mkdtemp(path.join(tempRoot,'chomp-images-')));dirs.add(output);}
    for(const name of result.files){
     if(typeof name!=='string'||!(ext==='.eps'?name==='artwork.svg':/^picture-\d{3}\.png$/.test(name)))throw Error('Invalid converter output filename.');
-    const file=path.join(dir,name),info=await fs.lstat(file).catch(()=>null);
+    const file=path.join(scratch,name),info=await retry(()=>io.lstat(file)).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
     if(!info?.isFile()||info.isSymbolicLink()||!info.size)throw Error('Document converter did not produce the expected '+(ext==='.eps'?'SVG':'PNG')+' output.');
     total+=info.size;if(total>MAX_OUTPUT)throw Error('Document output exceeds 256 MB.');
-    const target=path.join(dir,ext==='.eps'?stem+'.svg':stem+'-'+name);await fs.rename(file,target);outputs.push(await fs.realpath(target));
+    // Copy to a separate app-owned directory instead of renaming engine files.
+    // Windows can allow reading a file while denying rename/delete operations.
+    const target=path.join(output,ext==='.eps'?stem+'.svg':stem+'-'+name);
+    await retry(()=>io.copyFile(file,target));
+    const copied=await retry(()=>io.lstat(target));if(!copied.isFile()||copied.isSymbolicLink()||copied.size!==info.size)throw Error('Extracted image copy is incomplete.');
+    outputs.push(await retry(()=>io.realpath(target)));
    }
-   await fs.unlink(input);await fs.unlink(path.join(dir,'result.json'));
-   if(!outputs.length){await fs.rm(dir,{recursive:true,force:true});dirs.delete(dir);}
+   await remove(scratch);
    return outputs;
-  }catch(e){if(dir){await fs.rm(dir,{recursive:true,force:true});dirs.delete(dir);}throw e;}finally{busy=false;}
+  }catch(error){const original=stageError(error,stage);if(scratch)await remove(scratch);if(output)await remove(output);throw original;}finally{busy=false;}
  }
- async function clear(){if(busy)throw Error('Document import is active.');for(const dir of dirs){await fs.rm(dir,{recursive:true,force:true});dirs.delete(dir);}}
- function dispose(){for(const dir of dirs){try{rmSync(dir,{recursive:true,force:true});}catch{}}}
+ async function clear(){if(busy)throw Error('Document import is active.');for(const dir of [...dirs])await remove(dir);}
+ function dispose(){for(const dir of dirs){try{rmSync(dir,{recursive:true,force:true,maxRetries:2,retryDelay:80});}catch{}}}
  return {convert,clear,dispose,get busy(){return busy;}};
 }
-module.exports={createDocumentImporter,runtimeDirectory};
+module.exports={createDocumentImporter,runtimeDirectory,retryFileOperation};
