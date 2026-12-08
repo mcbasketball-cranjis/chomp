@@ -123,7 +123,7 @@ app.whenReady().then(async () => {
     if (!file.startsWith(base + path.sep)) return new Response('', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
-  const localFontsAllowed=(wc,permission,url)=>permission==='local-fonts'&&wc===win?.webContents&&typeof url==='string'&&url.startsWith('chomp://app/');
+  const localFontsAllowed=(wc,permission,url)=>permission==='local-fonts'&&wc===win?.webContents&&typeof url==='string'&&(url==='chomp://app'||url.startsWith('chomp://app/'));
   session.defaultSession.setPermissionRequestHandler((wc,permission,callback,details)=>callback(details?.isMainFrame===true&&localFontsAllowed(wc,permission,details.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((wc,permission,origin,details)=>details?.isMainFrame===true&&localFontsAllowed(wc,permission,details.requestingUrl||origin));
   updates = createUpdateService({
