@@ -1,5 +1,10 @@
-# Chomp 2.5.2
+# Chomp 2.6.0 Beta 11
 
-Updater-only correction: installed macOS and Windows versions can download beta updates in-app and use Restart & install, just like stable releases. Stable remains the default, opted-in clients may receive newer previews, and downgrades remain disabled. Portable and Store installations retain their existing rules.
+Shortcut correction for the Beta 10 Studio expansion.
 
-If you enrolled in beta on 2.5.1 and have not installed the preview yet, temporarily select Stable to receive this patch, then select Beta again.
+- macOS: Option-scroll zooms at the pointer; Command-scroll adjusts brush diameter. Hold Option to preview a color and click to sample it without switching tools.
+- Windows: Alt-scroll zooms; Ctrl-scroll adjusts brush diameter; hold Alt to preview and click to sample.
+- Native trackpad pinch zoom on macOS remains supported. Clone source selection and selection modifiers retain their existing behavior. For center-origin shape drawing, press Option/Alt during the drag.
+- Updated shortcut hints and automated desktop regression coverage.
+
+All Beta 10 features remain included. Stable and Microsoft Store channels are unchanged.
