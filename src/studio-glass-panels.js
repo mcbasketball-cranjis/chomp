@@ -1,6 +1,7 @@
 // Actual AppKit glass is acknowledged by the main process before making
 // the Chromium material transparent. Controls stay real DOM elements.
-const selectors=['.studio-layers-panel','.studio-inspector','.studio-tools','.studio-file-group','.studio-header-actions'];
+// Docked panes own their backgrounds. Only compact toolbar groups use native glass.
+const selectors=['.studio-file-group','.studio-header-actions'];
 const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
 const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
 const round=n=>Math.round(n*100)/100;
