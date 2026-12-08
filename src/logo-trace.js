@@ -47,16 +47,16 @@ function lineMatch(rgb, seed, matte) {
 }
 function backgroundStats(image, matte) {
   const {data}=image, n=data.length/4, stride=Math.max(1,Math.ceil(n/24000));
-  let near=0,opaque=0,transparent=0,sampled=0,peak=0,strong=0;for(let p=3;p<data.length;p+=4)peak=Math.max(peak,data[p]);
+  let near=0,opaque=0,transparent=0,sampled=0,peak=0,strong=0,strongNear=0;for(let p=3;p<data.length;p+=4)peak=Math.max(peak,data[p]);
   for(let i=0;i<n;i+=stride){
     const p=i*4,alpha=data[p+3];sampled++;
-    if(alpha<=8)transparent++;if(alpha>=Math.max(9,peak*.8))strong++;
+    if(alpha<=8)transparent++;if(alpha>=Math.max(9,peak*.8)){strong++;if(colorDistance2(colorAt(data,i),matte)<29*29*3)strongNear++;}
     if(alpha>=240){
       opaque++;
       if(colorDistance2(colorAt(data,i),matte)<29*29*3)near++;
     }
   }
-  return {nearFraction:near/sampled,opaqueFraction:opaque/sampled,strongFraction:strong/sampled,transparentFraction:transparent/sampled};
+  return {nearFraction:near/sampled,opaqueFraction:opaque/sampled,strongFraction:strong/sampled,strongNearFraction:strong?strongNear/strong:0,transparentFraction:transparent/sampled};
 }
 function binColors(image, matte, matteAware, detail, colorLimit = 0) {
   const {data}=image,n=data.length/4,stride=Math.max(1,Math.ceil(n/40000));
@@ -145,7 +145,7 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   const hintedMatte = Array.isArray(matteHint) && matteHint.length === 3 &&
     matteHint.every(value => Number.isFinite(value) && value >= 0 && value <= 255) ? matteHint : null;
   const recoveredMatte = transparentLogo && (!!hintedMatte ||
-    (corners.consistent && corners.rgb.some(value => value > 30)));
+    (corners.consistent && corners.rgb.some(value => value > 30) && stats.strongNearFraction<.8));
   const matteAware = opaqueBackground || recoveredMatte;
   const matte = opaqueBackground ? corners.rgb :
     recoveredMatte ? (hintedMatte || corners.rgb) : [0,0,0];
