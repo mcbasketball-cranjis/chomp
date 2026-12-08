@@ -1,56 +1,164 @@
-name: Beta 4 source recovery only
+name: Beta 4 source attachment and publication
 on:
   push:
     branches: ['maintenance/beta4-source-recovery']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: beta4-source-attachment-publication
+  cancel-in-progress: false
+env:
+  BINARY_COMMIT: 5bf3dc295e201cdc1f39714cb2fa6b889aed07aa
+  RELEASE_TAG: v2.6.0-beta.4
 jobs:
-  source-inventory:
+  assemble-source:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 5bf3dc295e201cdc1f39714cb2fa6b889aed07aa
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Locate exact upstream revisions and source build inputs
+      - name: Assemble exact source and build inputs
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/chomp-source-inventory"
-          cd "$RUNNER_TEMP/chomp-source-inventory"
-          npm view @wasmedia/wghostscript@0.2.0 --json > wghostscript-npm.json
-          npm view mupdf@1.28.6 --json > mupdf-npm.json
-          node -e 'for(const f of ["wghostscript-npm.json","mupdf-npm.json"]){const p=require("./"+f);console.log(JSON.stringify({name:p.name,version:p.version,license:p.license,gitHead:p.gitHead,repository:p.repository,dist:p.dist},null,2))}'
-          echo '--- Ghostscript wrapper tags ---'
-          git ls-remote --tags https://gitlab.com/wasmedia/wghostscript.git | tail -60
-          rev="$(node -p 'require("./wghostscript-npm.json").gitHead || ""')"
-          git init wghostscript
-          git -C wghostscript remote add origin https://gitlab.com/wasmedia/wghostscript.git
-          if [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
-            git -C wghostscript fetch --depth=1 origin "$rev"
+          out="$RUNNER_TEMP/chomp-corresponding-source"
+          mkdir -p "$out"
+          npm view @wasmedia/wghostscript@0.2.0 --json > "$out/wghostscript-npm.json"
+          npm view mupdf@1.28.6 --json > "$out/mupdf-npm.json"
+          node -e 'const fs=require("node:fs");const [w,m]=process.argv.slice(1).map(p=>JSON.parse(fs.readFileSync(p)));if(w.gitHead!=="a221f27ec044886114260dd261a269ab152cb037"||m.gitHead!=="da5f5eb890d7b3fb76903160b5f7f48ba1301492")throw Error("npm source revision mismatch");if(w.dist.integrity!=="sha512-RWxAl0XJ/W5B/c0M0SFNGR4abh8CpJ/0c2tpt/yq68O2MMlj+Jfue8yOWi/NwJTZxIp9aBvpmCWIBYckUNY0ig=="||m.dist.integrity!=="sha512-LsNqk3a9TNJGjJKWVOUK1YMlWJNxFh8bIf+SSxGI+A+WXDlkwc4R2PW/n1qINb4YpqZfOazjPdRqw95WpmCrfw==")throw Error("npm integrity mismatch")' "$out/wghostscript-npm.json" "$out/mupdf-npm.json"
+          git archive --format=tar.gz --prefix=chomp-beta4/ -o "$out/chomp-beta4-source.tar.gz" "$BINARY_COMMIT"
+          git init "$RUNNER_TEMP/wghostscript"
+          git -C "$RUNNER_TEMP/wghostscript" remote add origin https://gitlab.com/wasmedia/wghostscript.git
+          git -C "$RUNNER_TEMP/wghostscript" fetch --depth=1 origin a221f27ec044886114260dd261a269ab152cb037
+          git -C "$RUNNER_TEMP/wghostscript" checkout --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/wghostscript" submodule update --init --recursive --depth=1
+          test "$(git -C "$RUNNER_TEMP/wghostscript" rev-parse HEAD)" = a221f27ec044886114260dd261a269ab152cb037
+          cd "$RUNNER_TEMP/wghostscript"
+          cat native/settings/common.sh
+          cat native/scripts/fetch-sources.sh
+          grep -F 'GHOSTSCRIPT_VERSION="10.08.0"' native/settings/common.sh
+          test -f native/Dockerfile
+          test -f native/scripts/build-ghostscript.sh
+          test -f native/scripts/build-wasm.sh
+          # Resolve the pinned source configuration in an isolated, read-only job.
+          # This is the upstream release's exact settings file, not an arbitrary version guess.
+          readarray -t gs_config < <(bash -c 'source native/settings/common.sh >/dev/null; printf "%s\n%s\n" "$GHOSTPDL_SOURCE_REPO" "$GHOSTPDL_SOURCE_TAG"')
+          gs_repo="${gs_config[0]:-}"
+          gs_tag="${gs_config[1]:-}"
+          printf 'GhostPDL repository: %s\nGhostPDL tag: %s\n' "$gs_repo" "$gs_tag"
+          # If the wrapper uses the canonical upstream source tag, the full
+          # upstream release archive below supplies the source and delegates.
+          # Otherwise preserve the actual fork/revision too, including submodules.
+          if [[ "$gs_tag" != ghostpdl-10.08.0 || ( "$gs_repo" != https://github.com/ArtifexSoftware/ghostpdl.git && "$gs_repo" != https://github.com/ArtifexSoftware/ghostpdl ) ]]; then
+            [[ "$gs_repo" =~ ^https://(github\.com|gitlab\.com)/[A-Za-z0-9._/-]+$ && "$gs_tag" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Unrecognized pinned GhostPDL source; cannot establish complete source"; exit 1; }
+            git clone --depth=1 --branch "$gs_tag" --recurse-submodules --shallow-submodules "$gs_repo" "$RUNNER_TEMP/ghostpdl-pinned"
+            git -C "$RUNNER_TEMP/ghostpdl-pinned" rev-parse HEAD > "$out/ghostpdl-pinned-revision.txt"
+            tar --exclude=.git -czf "$out/ghostpdl-pinned-source.tar.gz" -C "$RUNNER_TEMP" ghostpdl-pinned
           else
-            git -C wghostscript fetch --depth=1 origin refs/tags/v0.2.0 || git -C wghostscript fetch --depth=1 origin refs/tags/0.2.0
+            printf '%s\n' 05631c2cba4e578fdd6bd25cae6f0939436de848 > "$out/ghostpdl-pinned-revision.txt"
           fi
-          git -C wghostscript checkout --detach FETCH_HEAD
-          git -C wghostscript submodule update --init --recursive --depth=1
-          git -C wghostscript rev-parse HEAD
-          node -e 'const p=require("./wghostscript/package.json");if(p.version!=="0.2.0")throw Error("Wrong wrapper version")'
-          echo '--- Ghostscript build inputs and scripts ---'
-          find wghostscript/native -maxdepth 4 -type f | sort | head -200 || true
-          git -C wghostscript grep -n -i -E 'ghostscript.*(version|tar|github|sha256)|GS_VERSION|GHOSTSCRIPT_VERSION|emscripten|emsdk|URW' -- ':!package-lock.json' ':!*.wasm' ':!*.map' | cut -c1-400 | head -200 || true
-          echo '--- MuPDF 1.28.6 verified upstream source archive ---'
+          printf '%s\n%s\n' "$gs_repo" "$gs_tag" > "$out/ghostpdl-pinned-origin.txt"
+          git submodule status --recursive > "$out/wghostscript-submodules.txt"
+          tar --exclude=.git -czf "$out/wghostscript-0.2.0-source.tar.gz" -C "$RUNNER_TEMP" wghostscript
+          cd "$out"
           curl --fail --location --retry 2 --max-time 300 --output mupdf-1.28.6-source.tar.gz https://github.com/ArtifexSoftware/mupdf-downloads/releases/download/1.28.6/mupdf-1.28.6-source.tar.gz
-          printf '%s  %s\n' dc85000640a45d90ca9b77b061f6ca67cce0c4d4fbecf8819647baf573eef101 mupdf-1.28.6-source.tar.gz | sha256sum --check -
+          curl --fail --location --retry 2 --max-time 300 --output ghostpdl-10.08.0-source.tar.gz https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/ghostpdl-10.08.0.tar.gz
+          printf '%s  %s\n' dc85000640a45d90ca9b77b061f6ca67cce0c4d4fbecf8819647baf573eef101 mupdf-1.28.6-source.tar.gz 605821a16ddbc159d8f6ccd961e0b96e6fee5af28048ea3b3ceaa1927237bdd6 ghostpdl-10.08.0-source.tar.gz | sha256sum --check -
           tar -tzf mupdf-1.28.6-source.tar.gz > mupdf-files.txt
-          grep -E 'platform/wasm/(BUILDING|tools/|package.json)' mupdf-files.txt | head -60 || true
-          echo 'Source inventory complete; not a distribution compliance determination.'
-      - name: Preserve source inventory
-        if: always()
-        uses: actions/upload-artifact@v4
+          grep -q 'platform/wasm/BUILDING.md' mupdf-files.txt
+          grep -q 'platform/wasm/tools/build.sh' mupdf-files.txt
+          tar -tzf ghostpdl-10.08.0-source.tar.gz > ghostpdl-files.txt
+          grep -Eq '/(COPYING|LICENSE)(\.txt)?$' ghostpdl-files.txt
+          tar -tzf wghostscript-0.2.0-source.tar.gz > wrapper-files.txt
+          grep -q 'native/scripts/fetch-sources.sh' wrapper-files.txt
+          grep -q 'native/scripts/build-wasm.sh' wrapper-files.txt
+          tar -tzf chomp-beta4-source.tar.gz > chomp-files.txt
+          grep -q 'document-runtime/convert.mjs' chomp-files.txt
+          grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
+          cat > README.txt <<'EOF'
+          Chomp 2.6.0-beta.4 — document conversion corresponding-source materials
+          
+          This archive accompanies the exact previously built release commit
+          5bf3dc295e201cdc1f39714cb2fa6b889aed07aa. The Chomp source archive includes
+          the standalone document CLI and staging scripts, release build instructions,
+          and license notices. The document CLI is AGPL-3.0-or-later.
+          
+          wghostscript 0.2.0: upstream npm gitHead
+          a221f27ec044886114260dd261a269ab152cb037. Its native/ directory includes
+          Docker/Emscripten build scripts, patches and pinned GhostPDL settings.
+          See docs/building.md and the upstream package's license notices.
+          
+          GhostPDL 10.08.0: full official Artifex source distribution, including
+          upstream delegate sources. If the wrapper pins a noncanonical source
+          reference, that exact checkout and its submodules are included separately.
+          
+          MuPDF 1.28.6: official full source distribution, tag and npm gitHead
+          da5f5eb890d7b3fb76903160b5f7f48ba1301492. See platform/wasm/BUILDING.md
+          and the upstream notices for build instructions and licensing.
+          
+          All source archives and metadata are checksummed in SHA256SUMS.
+          Original upstream copyrights and license terms apply. Chomp's application
+          license is Apache-2.0; the independent document CLI and its engines
+          retain their respective AGPL licenses. No legal certification is implied.
+          EOF
+          sha256sum *.tar.gz *.json *.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          tar -czf "$RUNNER_TEMP/Chomp-document-runtime-source.tar.gz" -C "$RUNNER_TEMP" chomp-corresponding-source
+          cd "$RUNNER_TEMP"
+          sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
+          ls -lh Chomp-document-runtime-source.*
+      - uses: actions/upload-artifact@v4
         with:
-          name: beta4-source-inventory
-          path: ${{ runner.temp }}/chomp-source-inventory/
-          if-no-files-found: ignore
+          name: beta4-corresponding-source
+          path: |
+            ${{ runner.temp }}/Chomp-document-runtime-source.tar.gz
+            ${{ runner.temp }}/Chomp-document-runtime-source.sha256
+          if-no-files-found: error
           retention-days: 7
+  publish-existing-draft:
+    needs: assemble-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5bf3dc295e201cdc1f39714cb2fa6b889aed07aa
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: beta4-corresponding-source
+          path: source-attachment
+      - name: Verify existing draft and attach source, without rebuilding
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd source-attachment
+          sha256sum --check Chomp-document-runtime-source.sha256
+          tar -tzf Chomp-document-runtime-source.tar.gz >/dev/null
+          cd ..
+          gh api "repos/$GH_REPO/actions/runs/47850437180/jobs?per_page=100" > "$RUNNER_TEMP/original-jobs.json"
+          gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,targetCommitish,tagName,assets > "$RUNNER_TEMP/draft.json"
+          node -e 'const fs=require("node:fs");const j=JSON.parse(fs.readFileSync(process.argv[1]));const d=JSON.parse(fs.readFileSync(process.argv[2]));const required=["prepare-release","Real FFmpeg encoding (synthetic media)","native-desktop-preflight (windows-2022)","native-desktop-preflight (macos-15-intel)","beta-validate","build (macos-15-intel, mac, x64, dist:mac)","build (windows-2022, win, x64, dist:win)"];for(const n of required){if(!j.jobs.some(x=>x.name===n&&x.conclusion==="success"&&x.head_sha===process.env.BINARY_COMMIT))throw Error("Missing successful original job: "+n)}if(!d.isDraft||!d.isPrerelease||d.targetCommitish!==process.env.BINARY_COMMIT||d.tagName!==process.env.RELEASE_TAG)throw Error("Draft does not match tested release commit");if(d.assets.filter(x=>x.size>0).length<13)throw Error("Existing release assets incomplete");console.log("Verified original builds and exact draft; no rebuild required.")' "$RUNNER_TEMP/original-jobs.json" "$RUNNER_TEMP/draft.json"
+          gh release upload "$RELEASE_TAG" source-attachment/Chomp-document-runtime-source.tar.gz source-attachment/Chomp-document-runtime-source.sha256 --clobber
+          cat >> RELEASE_NOTES.md <<'EOF'
+          
+          ### Corresponding source
+          
+          The accompanying Chomp-document-runtime-source.tar.gz contains the exact
+          release source, upstream document-engine source distributions, build
+          scripts, provenance and applicable license notices. The SHA-256 checksum
+          is provided in Chomp-document-runtime-source.sha256. No application
+          binaries were rebuilt for this publication.
+          EOF
+          node scripts/release.mjs
