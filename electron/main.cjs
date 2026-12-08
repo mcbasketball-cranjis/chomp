@@ -58,7 +58,7 @@ const themeState = () => ({ preference: themePreference, dark: nativeTheme.shoul
 function updateTheme() {
   if (!win || win.isDestroyed()) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  glassActive=macGlass?.apply(win)===true;win.setBackgroundColor(glassActive?'#00000000':dark ? '#101e25' : '#f1f8f7');
+  glassActive=macGlass?.apply(win)===true;if(!glassActive)macGlass?.setPanels(win,null);win.setBackgroundColor(glassActive?'#00000000':dark ? '#101e25' : '#f1f8f7');
   if (process.platform === 'win32') win.setTitleBarOverlay({ color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 });
   win.webContents.send('theme-changed', themeState());
 }
@@ -157,6 +157,7 @@ app.whenReady().then(async () => {
   handle('studio-write-clipboard',payload=>{const text=payload?.text,png=payload?.png;if(typeof text!=='string'||text.length>2e6||typeof png!=='string'||png.length>64*1024*1024||!png.startsWith('data:image/png;base64,'))throw Error('Invalid Studio clipboard payload.');const bytes=Buffer.from(png.slice(22),'base64');if(bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||bytes.readUInt32BE(16)*bytes.readUInt32BE(20)>16e6)throw Error('Clipboard image exceeds Studio limits.');const image=nativeImage.createFromBuffer(bytes);if(image.isEmpty())throw Error('Invalid Studio clipboard image.');clipboard.write({text,image});});
   handle('studio-read-clipboard',()=>{for(const format of clipboard.availableFormats()){if(!/^(image\/svg\+xml|public\.svg-image|public\.svg|SVG)$/i.test(format))continue;const b=clipboard.readBuffer(format);if(b.length&&b.length<=2e6){const svg=b.toString('utf8');if(/<svg[\s>]/i.test(svg))return {svg};}}const plain=clipboard.readText();if(plain.length<=2e6&&/^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(plain))return {svg:plain,text:plain};const image=clipboard.readImage();if(!image.isEmpty()){const {width,height}=image.getSize();if(width*height>16e6)throw Error('Clipboard image exceeds Studio limits.');const png=image.toPNG();if(png.length<=64*1024*1024)return {png:new Uint8Array(png),text:plain.length<=2e6?plain:''};}return null;});
   handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','vector','text','path','shape','group','range','clip','raster','selection','artwork','undo','redo','paste'].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
+  handle('studio-glass-panels',payload=>{if(!glassActive||!payload){macGlass?.setPanels(win,null);return false;}return macGlass?.setPanels(win,payload)===true;});
   handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
   handle('studio-save-project',async bytes=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');

@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('desktop', {
   studioMenuState:value=>ipcRenderer.invoke('studio-menu-state',value),
   onStudioCommand:callback=>{const listener=(_event,id)=>callback(id);ipcRenderer.on('studio-command',listener);return()=>ipcRenderer.removeListener('studio-command',listener);},
   setColorLoupe:payload=>ipcRenderer.invoke('studio-color-loupe',payload),
+  setGlassPanels:payload=>ipcRenderer.invoke('studio-glass-panels',payload),
   onOpenSettings:callback=>{const listener=(_event,section)=>callback(section==='about'?'about':'general');ipcRenderer.on('open-settings',listener);return()=>ipcRenderer.removeListener('open-settings',listener);},
   getAppearance: () => ipcRenderer.invoke('get-appearance'),
   setAppearance: theme => ipcRenderer.invoke('set-appearance', theme),
