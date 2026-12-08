@@ -19,14 +19,19 @@ export function wandMask(data,w,h,x,y,tolerance=32,contiguous=true,allowed=null)
  while(head<tail){const i=queue[head++],col=i%w;if(col>0)visit(i-1);if(col+1<w)visit(i+1);if(i>=w)visit(i-w);if(i+w<out.length)visit(i+w);}return out;
 }
 export function fillPixels(data,mask,rgba){let changed=0;for(let i=0;i<data.length/4;i++)if(mask[i]){const o=i*4;if(data[o]!==rgba[0]||data[o+1]!==rgba[1]||data[o+2]!==rgba[2]||data[o+3]!==rgba[3]){data.set(rgba,o);changed++;}}return changed;}
+// Interpolate fast pointer strokes so no holes are left between dabs.
+function strokeDabs(points,step){const out=[];for(let i=0;i<points.length;i++){const a=points[i-1],b=points[i];if(!a){out.push(b);continue;}const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/step));for(let k=1;k<=n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);}return out;}
+export function clonePixels(data,w,h,points,radius,opacity,source,selection=null,hardness=.65){
+ if(!points.length||!source)return 0;radius=clamp(radius,1,128);const original=new Uint8ClampedArray(data),dx=source[0]-points[0][0],dy=source[1]-points[0][1],coverage=new Map();let changed=0;
+ for(const [px,py] of strokeDabs(points,Math.max(1,radius*.35)))for(let y=Math.max(0,Math.ceil(py-radius));y<=Math.min(h-1,Math.floor(py+radius));y++)for(let x=Math.max(0,Math.ceil(px-radius));x<=Math.min(w-1,Math.floor(px+radius));x++){const i=y*w+x;if(selection&&!selection[i])continue;const d=Math.hypot(x-px,y-py)/radius;if(d>=1)continue;const a=opacity*(d<=hardness?1:(1-d)/Math.max(.001,1-hardness));if(a<=(coverage.get(i)||0))continue;const sx=Math.round(x+dx),sy=Math.round(y+dy);if(sx<0||sx>=w||sy<0||sy>=h)continue;coverage.set(i,a);const o=i*4,j=(sy*w+sx)*4;for(let k=0;k<4;k++){const v=Math.round(original[o+k]*(1-a)+original[j+k]*a);if(data[o+k]!==v){data[o+k]=v;changed++;}}}return changed;
+}
+// Patch matching: compare intact boundary samples, then transplant nearby texture with local tone correction.
 export function healPixels(data,w,h,points,radius,strength=1,selection=null){
- // Local, texture-aware blemish repair: estimate surrounding color on a ring,
- // feather the repair into surrounding pixels.
- const original=new Uint8ClampedArray(data);let changed=0;radius=Math.round(clamp(radius,2,128));
- for(const [px,py] of points){const x0=Math.floor(px),y0=Math.floor(py),sum=[0,0,0];let n=0;
-  for(let a=0;a<32;a++){const t=a*Math.PI/16,x=Math.round(px+radius*1.35*Math.cos(t)),y=Math.round(py+radius*1.35*Math.sin(t));if(x<0||x>=w||y<0||y>=h)continue;const o=(y*w+x)*4;if(original[o+3]<32)continue;const c=[original[o],original[o+1],original[o+2]];for(let k=0;k<3;k++)sum[k]+=c[k];n++;}
-  if(!n)continue;const avg=sum.map(v=>v/n);
-  for(let y=Math.max(0,y0-radius);y<=Math.min(h-1,y0+radius);y++)for(let x=Math.max(0,x0-radius);x<=Math.min(w-1,x0+radius);x++){const i=y*w+x,o=i*4;if((selection&&!selection[i])||!original[o+3])continue;const d=Math.hypot(x-px,y-py)/radius;if(d>=1)continue;const a=strength*(1-d*d)**2;if(a<=0)continue;for(let k=0;k<3;k++){const value=Math.round(original[o+k]*(1-a)+avg[k]*a);if(data[o+k]!==value){data[o+k]=value;changed++;}}}
+ const original=new Uint8ClampedArray(data);radius=Math.round(clamp(radius,2,128));let changed=0;const coverage=new Map(),dabs=strokeDabs(points,Math.max(2,radius*.65));const ring=Array.from({length:24},(_,i)=>[Math.cos(i*Math.PI/12),Math.sin(i*Math.PI/12)]);const idx=(x,y)=>x>=0&&x<w&&y>=0&&y<h?(y*w+x)*4:-1;
+ for(const [px,py] of dabs){const x0=Math.round(px),y0=Math.round(py);const boundary=ring.map(([u,v])=>[Math.round(u*radius*1.25),Math.round(v*radius*1.25)]).filter(([x,y])=>{const j=idx(x0+x,y0+y);return j>=0&&original[j+3]>31;});if(boundary.length<4)continue;
+ let best=null,score=Infinity;for(const distance of [2.5,3.75,5.5])for(let a=0;a<12;a++){const sx=x0+Math.round(Math.cos(a*Math.PI/6)*radius*distance),sy=y0+Math.round(Math.sin(a*Math.PI/6)*radius*distance);if(sx-radius<0||sx+radius>=w||sy-radius<0||sy+radius>=h)continue;const diff=[0,0,0],sq=[0,0,0];let n=0;for(const [x,y] of boundary){const j=idx(sx+x,sy+y),i=idx(x0+x,y0+y);if(j<0||original[j+3]<32)continue;n++;for(let k=0;k<3;k++){const v=original[i+k]-original[j+k];diff[k]+=v;sq[k]+=v*v;}}if(n<boundary.length*.75)continue;const tone=diff.map(v=>v/n),cost=sq.reduce((z,v,k)=>z+v/n-.85*tone[k]*tone[k],0)+distance*2;if(cost<score){score=cost;best={sx,sy,tone};}}
+ const avg=[0,0,0];for(const [x,y] of boundary){const i=idx(x0+x,y0+y);for(let k=0;k<3;k++)avg[k]+=original[i+k]/boundary.length;}
+ for(let y=Math.max(0,y0-radius);y<=Math.min(h-1,y0+radius);y++)for(let x=Math.max(0,x0-radius);x<=Math.min(w-1,x0+radius);x++){const i=y*w+x,o=i*4;if(selection&&!selection[i]||!original[o+3])continue;const d=Math.hypot(x-px,y-py)/radius;if(d>=1)continue;const a=strength*(1-d*d)**2;if(a<=(coverage.get(i)||0))continue;coverage.set(i,a);const j=best?idx(best.sx+x-x0,best.sy+y-y0):-1;for(let k=0;k<3;k++){const sample=j>=0&&original[j+3]>31?clamp(original[j+k]+best.tone[k],0,255):avg[k],v=Math.round(original[o+k]*(1-a)+sample*a);if(data[o+k]!==v){data[o+k]=v;changed++;}}}
  }return changed;
 }
 
