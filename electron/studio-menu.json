@@ -177,6 +177,56 @@
     ]
   },
   {
+    "label": "Format",
+    "items": [
+      [
+        "gradient-fill",
+        "Gradient Fill…",
+        "vector"
+      ],
+      [
+        "remove-gradient",
+        "Remove Gradient Fill",
+        "vector"
+      ],
+      [
+        "align-left",
+        "Align Left Edge",
+        "unlocked"
+      ],
+      [
+        "align-right",
+        "Align Right Edge",
+        "unlocked"
+      ],
+      [
+        "align-top",
+        "Align Top Edge",
+        "unlocked"
+      ],
+      [
+        "align-bottom",
+        "Align Bottom Edge",
+        "unlocked"
+      ],
+      [
+        "rotate",
+        "Rotate Layer 90°",
+        "unlocked"
+      ],
+      [
+        "flipx",
+        "Flip Layer Horizontally",
+        "unlocked"
+      ],
+      [
+        "flipy",
+        "Flip Layer Vertically",
+        "unlocked"
+      ]
+    ]
+  },
+  {
     "label": "Adjustments",
     "items": [
       [

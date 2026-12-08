@@ -1,4 +1,5 @@
 import {strokeDash} from './studio-curve.js';
+import {gradientGeometry,validGradient} from './studio-gradient.js';
 import {brushBlur,brushSvgPaths} from './studio-brush.js';
 import {shapeGeometry,isOpenShape} from './studio-shapes.js';
 import {textLines,lineHeight,textPosition} from './studio-text.js';
@@ -24,7 +25,7 @@ export function layerTransform(l){return 'translate('+l.x+' '+l.y+') translate('
 export function vectorSvg(layers,w,h){
   const body=[],defs=[];const blurAttr=(size,hardness,points)=>{const blur=brushBlur(size,hardness??100);if(!blur)return '';const id='chomp-brush-blur-'+defs.length;const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),pad=size/2+blur*4;const x=Math.min(...xs)-pad,y=Math.min(...ys)-pad,w=Math.max(...xs)-x+pad,h=Math.max(...ys)-y+pad;defs.push('<filter id="'+id+'" filterUnits="userSpaceOnUse" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><feGaussianBlur stdDeviation="'+blur+'"/></filter>');return ' filter="url(#'+id+')"';};
   for(const l of layers){if(l.hidden)continue;if(l.type==='image')throw Error('SVG export supports shape, text and brush layers only. Choose PNG for photo or imported image layers.');
-    const fill=l.noFill?'none':xml(l.color),stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;
+    let fill=l.noFill?'none':xml(l.color);const stroke=xml(l.stroke||'none'),sw=l.strokeWidth||0;let node;if(!l.noFill&&validGradient(l.gradient)){const g=l.gradient,id='chomp-gradient-'+defs.length,w=l.type==='path'?l.originalW:l.w,h=l.type==='path'?l.originalH:l.h,stops=g.stops.map(s=>'<stop offset="'+s.offset+'" stop-color="'+xml(s.color)+'"/>').join('');if(g.kind==='radial'){defs.push('<radialGradient id="'+id+'" gradientUnits="userSpaceOnUse" cx="'+w/2+'" cy="'+h/2+'" r="'+Math.hypot(w,h)/2+'">'+stops+'</radialGradient>');}else{const [x1,y1,x2,y2]=gradientGeometry(w,h,g.angle);defs.push('<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse" x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'">'+stops+'</linearGradient>');}fill='url(#'+id+')';}
     if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='shape'){const open=isOpenShape(l);node='<path d="'+xml(shapeGeometry(l.shapeKind,l.w,l.h,{...l,points:l.pointsCount}))+'" fill="'+(open?'none':fill)+'" stroke="'+(open&&!sw?xml(l.color):stroke)+'" stroke-width="'+(open?sw||3:sw)+'" stroke-linecap="round" stroke-linejoin="round"/>';}

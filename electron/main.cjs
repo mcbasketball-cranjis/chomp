@@ -154,7 +154,7 @@ app.whenReady().then(async () => {
   handle('send-feedback',submitFeedback);
   handle('set-preference',async (key,value)=>{preferences[key]=validateOption(key,value);await persistPreferences();if(key==='autoUpdateChecks'){updates.dispose();if(value)updates.start();}return {...preferences,theme:themePreference,version:app.getVersion()};});
   handle('studio-dirty',value=>{studioDirty=value===true;});
-  handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','raster','selection','artwork','undo','redo','paste'].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
+  handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','vector','raster','selection','artwork','undo','redo','paste'].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
   handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
   handle('studio-save-project',async bytes=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
