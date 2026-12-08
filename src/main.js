@@ -1820,7 +1820,7 @@ function renderUpdateState(state) {
   $('app-version').textContent = 'v' + state.version;
   $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
   const available = ['available', 'downloading', 'ready','split-offer','split-downloading','split-ready'].includes(state.status);
-  $('update-indicator').hidden = !available;$('update-indicator').textContent=state.status==='ready'?'Ready':state.status==='downloading'?'Updating':'Update';$('update-indicator').title=available?'Chomp '+state.availableVersion+' available':'';$('updates-open').setAttribute('aria-label',available?'Settings — update '+state.availableVersion+' available':'Settings');
+  $('update-indicator').hidden = !available;$('update-indicator').textContent=['ready','split-ready'].includes(state.status)?'Ready':['downloading','split-downloading'].includes(state.status)?'Updating':'Update';$('update-indicator').title=available?'Chomp '+state.availableVersion+' available':'';$('updates-open').setAttribute('aria-label',available?'Settings — update '+state.availableVersion+' available':'Settings');
   const messages = {
     idle: 'Check for updates.',
     checking: 'Checking…',

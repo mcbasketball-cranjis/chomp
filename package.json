@@ -118,7 +118,8 @@
       "window": {
         "width": 560,
         "height": 340
-      }
+      },
+      "icon": null
     },
     "portable": {
       "artifactName": "Chomp-${version}-win-${arch}-Portable.exe"
