@@ -20,7 +20,7 @@ const root = path.resolve(__dirname, '..');
     for (const theme of ['dark', 'light']) {
       await page.evaluate(async theme => window.desktop.setAppearance(theme), theme); await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource), theme);
-      assert.equal((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toLowerCase(), theme === 'dark' ? '#101e25' : '#f1f8f7');
+      const appearance=await page.evaluate(()=>window.desktop.getAppearance());await expect(page.locator('html')).toHaveAttribute('data-glass',appearance.glass);if(appearance.glass==='native'){assert.equal(process.platform,'darwin');await expect.poll(()=>page.locator('.sidebar').evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe(theme==='dark'?'rgb(24, 40, 44)':'rgb(255, 255, 255)');}else assert.equal((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toLowerCase(), theme === 'dark' ? '#101e25' : '#f1f8f7');
       if(process.platform==='darwin'){await expect(page.locator('.brand-mark')).not.toHaveAttribute('src','./icon.png');}else await expect.poll(()=>page.locator('.brand-mark').evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
       await page.screenshot({ path: path.join(root, 'test-results', `Chomp-${theme}.png`), fullPage: true });
       for(const [w,h] of [[1240,940],[960,720]]){

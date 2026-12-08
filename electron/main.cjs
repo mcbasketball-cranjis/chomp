@@ -11,6 +11,8 @@ const { randomUUID } = require('node:crypto');
 const { createSidecar } = require('./metadata-sidecar.cjs');
 const { editJpegExif } = require('./metadata-embedded.cjs');
 const { createUpdateService } = require('./updater.cjs');
+const {createMacGlass}=require('./mac-glass.cjs');
+let macGlass=null,glassActive=false;
 const {createFeedbackService}=require('./feedback.cjs');
 const {defaults,loadOptions,validateOption}=require('./preferences.cjs');
 const { supported, videoSupported, saveUnique } = require('./files.cjs');
@@ -50,11 +52,11 @@ function persistPreferences(){
   preferenceWrites=preferenceWrites.catch(()=>{}).then(()=>fs.writeFile(preferencePath(),contents));
   return preferenceWrites;
 }
-const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform });
+const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform, glass:glassActive?'native':'opaque' });
 function updateTheme() {
   if (!win || win.isDestroyed()) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  win.setBackgroundColor(dark ? '#101e25' : '#f1f8f7');
+  glassActive=macGlass?.apply(win)===true;win.setBackgroundColor(glassActive?'#00000000':dark ? '#101e25' : '#f1f8f7');
   if (process.platform === 'win32') win.setTitleBarOverlay({ color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 });
   win.webContents.send('theme-changed', themeState());
 }
@@ -321,13 +323,15 @@ app.whenReady().then(async () => {
   handle('show-output', async () => { for (const folder of lastPaths.length ? lastPaths : [outputFolder].filter(Boolean)) { const error = await shell.openPath(folder); if (error) throw new Error(error); } });
   function createWindow() {
     const dark = nativeTheme.shouldUseDarkColors;
-    win = new BrowserWindow({ width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor: dark ? '#101e25' : '#f1f8f7', title: 'Chomp', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
+    macGlass=createMacGlass({app});glassActive=false;
+    win = new BrowserWindow({ width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor: dark ? '#101e25' : '#f1f8f7', ...(macGlass.supported?{transparent:true}:{}), title: 'Chomp', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
     // Let macOS use the native Icon Composer asset in the packaged app.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
     win.on('close', event => { if (activeWrites || preparing || activeBatch || documentImporter.busy){event.preventDefault();return;} if(studioDirty&&dialog.showMessageBoxSync(win,{type:'warning',buttons:['Keep editing','Discard and quit'],defaultId:0,cancelId:0,message:'Your Studio project has unsaved editable changes.'})!==1)event.preventDefault();else studioDirty=false; });
     win.loadURL('chomp://app/index.html');
-    win.webContents.once('did-finish-load', () => win.webContents.send('update-status', updates.getState()));
+    win.webContents.once('did-finish-load', () => {if(macGlass.supported){win.setWindowButtonVisibility(true);updateTheme();}win.webContents.send('update-status', updates.getState());});
+    win.on('focus',()=>{if(macGlass.supported)updateTheme();});
   }
   if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{label:'About Chomp',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}] }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await persistPreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
   else Menu.setApplicationMenu(null);

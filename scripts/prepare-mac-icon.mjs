@@ -47,3 +47,6 @@ try {
 } finally {
   await fs.rm(temp, { recursive: true, force: true });
 }
+
+// The same native preparation step is used by PR and release packaging.
+await import('./prepare-mac-glass.mjs');

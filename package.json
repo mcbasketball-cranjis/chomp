@@ -82,7 +82,13 @@
       "identity": "-",
       "icon": "build/chomp.icon",
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.inherit.plist"
+      "entitlementsInherit": "build/entitlements.mac.inherit.plist",
+      "extraResources": [
+        {
+          "from": "build/chomp-glass.node",
+          "to": "chomp-glass.node"
+        }
+      ]
     },
     "artifactName": "Chomp-${version}-${os}-${arch}.${ext}",
     "compression": "normal",
