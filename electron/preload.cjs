@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('desktop', {
   studioSave:bytes=>ipcRenderer.invoke('studio-save',bytes),
   studioSaveProject:bytes=>ipcRenderer.invoke('studio-save-project',bytes),
   studioDirty:value=>ipcRenderer.invoke('studio-dirty',value),
+  studioReadClipboard:()=>ipcRenderer.invoke('studio-read-clipboard'),
   studioMenuState:value=>ipcRenderer.invoke('studio-menu-state',value),
   onStudioCommand:callback=>{const listener=(_event,id)=>callback(id);ipcRenderer.on('studio-command',listener);return()=>ipcRenderer.removeListener('studio-command',listener);},
   setColorLoupe:payload=>ipcRenderer.invoke('studio-color-loupe',payload),

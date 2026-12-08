@@ -1,0 +1,4 @@
+// Detect SVG clipboard payloads without inserting clipboard HTML into the DOM.
+export function readClipboardSvg(...values){for(const value of values){if(typeof value!=='string'||value.length>2e6)continue;const text=value.trim();if(/^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(text)&&/<\/svg>\s*$/i.test(text))return text;const match=text.match(/<svg[\s>][\s\S]*?<\/svg>/i);if(match&&!/<!DOCTYPE|<!ENTITY/i.test(match[0]))return match[0];}return null;}
+export function vectorBounds(layers){let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;for(const l of layers){left=Math.min(left,l.x);top=Math.min(top,l.y);right=Math.max(right,l.x+l.w);bottom=Math.max(bottom,l.y+l.h);}return {left,top,right,bottom};}
+export function fitVectorLayers(layers,w,h,targetW,targetH){const s=Math.min(1,targetW/w,targetH/h),dx=(targetW-w*s)/2,dy=(targetH-h*s)/2;return layers.map(l=>({...l,x:l.x*s+dx,y:l.y*s+dy,w:l.w*s,h:l.h*s}));}

@@ -62,6 +62,10 @@
         "unlocked"
       ],
       [
+        "paste-artwork",
+        "Paste Artwork from Clipboard"
+      ],
+      [
         "paste-layer",
         "Paste Layer"
       ],
@@ -173,12 +177,37 @@
         "flatten-image",
         "Flatten Image…",
         "artwork"
+      ],
+      [
+        "rasterize-copy",
+        "Rasterize a Copy",
+        "unlocked"
+      ],
+      [
+        "trace-layer",
+        "Convert Image to Vectors…",
+        "photo"
       ]
     ]
   },
   {
     "label": "Format",
     "items": [
+      [
+        "convert-path",
+        "Convert Shape to Editable Path",
+        "shape"
+      ],
+      [
+        "edit-points",
+        "Edit Points",
+        "path"
+      ],
+      [
+        "optimize-path",
+        "Simplify Path",
+        "path"
+      ],
       [
         "gradient-fill",
         "Gradient Fill…",
