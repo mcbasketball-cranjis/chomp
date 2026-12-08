@@ -572,6 +572,21 @@
         "effect-bend",
         "Bend…",
         "photo"
+      ],
+      [
+        "effect-highPass",
+        "High Pass…",
+        "photo"
+      ],
+      [
+        "effect-clarity",
+        "Clarity…",
+        "photo"
+      ],
+      [
+        "effect-bloom",
+        "Bloom…",
+        "photo"
       ]
     ]
   },
