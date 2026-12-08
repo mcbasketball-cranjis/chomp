@@ -187,6 +187,31 @@
         "trace-layer",
         "Convert Image to Vectors…",
         "photo"
+      ],
+      [
+        "group-range",
+        "Group Selected Layers…",
+        "range"
+      ],
+      [
+        "ungroup",
+        "Ungroup",
+        "group"
+      ],
+      [
+        "group-visibility",
+        "Toggle Group Visibility",
+        "group"
+      ],
+      [
+        "group-lock",
+        "Toggle Group Lock",
+        "group"
+      ],
+      [
+        "clip-layer",
+        "Toggle Clipping to Layer Below",
+        "clip"
       ]
     ]
   },
@@ -252,6 +277,26 @@
         "flipy",
         "Flip Layer Vertically",
         "unlocked"
+      ],
+      [
+        "boolean-union",
+        "Unite with Shape Below",
+        "vector"
+      ],
+      [
+        "boolean-subtract",
+        "Subtract from Shape Below",
+        "vector"
+      ],
+      [
+        "boolean-intersect",
+        "Intersect with Shape Below",
+        "vector"
+      ],
+      [
+        "boolean-xor",
+        "Exclude Overlap with Shape Below",
+        "vector"
       ]
     ]
   },

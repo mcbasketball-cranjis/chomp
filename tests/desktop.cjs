@@ -78,7 +78,7 @@ const work = path.join(root, 'test-results');
     // Add a small editable SVG, use the pen and paint a reversible mask.
     const svgInput=path.join(work,'studio-editable.svg');await fs.writeFile(svgInput,'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M10 10L90 10L90 90Z" fill="#123456"/></svg>');
     await page.locator('#s-file').setInputFiles(svgInput);
-    await expect(page.locator('#s-status')).toContainText('SVG imported as editable vector layers');
+    await expect(page.locator('#s-status')).toContainText('Editable vector placed');
     await page.locator('[data-tool="nodes"]').click();await expect(page.locator('#s-handles circle').first()).toBeVisible();
     await page.locator('[data-tool="pen"]').click();await canvasClick(.2,.2);await canvasClick(.8,.2);await canvasClick(.8,.8);
     await page.click('#s-pen-close');await expect(page.locator('#s-layers button')).toHaveCount(2);

@@ -23,6 +23,7 @@ export function validateProject(p){
   let totalPoints=0;
   for(const l of p.layers){
     if(!l||!['image','rect','ellipse','text','brush','path','shape'].includes(l.type)||!str(l.name,300)||!bounded(l.x,-32768,32768)||!bounded(l.y,-32768,32768)||!bounded(l.w,.001,32768)||!bounded(l.h,.001,32768)||!bounded(l.opacity,0,1)||!optional(l.rotation,v=>bounded(v,-36000,36000))||!bool(l.hidden)||!bool(l.locked)||!bool(l.flipX)||!bool(l.flipY)||!bool(l.noFill)||!optional(l.blend,v=>Object.hasOwn(blendModes,v)))fail();
+    if(!bool(l.clipToBelow)||!optional(l.group,g=>!!g&&str(g.id,80)&&str(g.name,80)))fail();
     if(l.gradient!==undefined&&(!['rect','ellipse','shape','path','text'].includes(l.type)||!validGradient(l.gradient)))fail();
     if(l.type==='image'){
       if(!assetIds.has(l.image)||!optional(l.curves,validCurves)||!optional(l.selective,validSelective)||!optional(l.effects,validEffects))fail();
