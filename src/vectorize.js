@@ -174,14 +174,16 @@ export function traceImageData(image, options = {}) {
       ? '<path data-chomp-shape="s' + shapeNumber++ + '" fill="' + hex + '" fill-rule="evenodd" d="M0 0H' + width + 'V' + height + 'H0Z"/>'
       : '<path fill="' + hex + '" d="M0 0H' + width + 'V' + height + 'H0Z"/>';
   }
+  const smallSource=Math.max(width,height)<=192;
   for (let c = 0; c < palette.length; c++) {
     // When the flat-artwork detector can recover ink coverage, retain the
     // half-pixel geometry of small letters instead of tracing a binary mask.
     // Geometric, transparent and photographic artwork keep the existing tracer.
     const path = logo?.coverage?.[c]
       ? smoothCoverageContours(logo.coverage[c], width, height,
-          geometry.coverageTolerance, geometry.coverageMinArea,
-          options.detail === 'detailed' ? .24 : Infinity, geometry.corners, editable)
+          smallSource?Math.min(geometry.coverageTolerance,.52*geometry.toleranceFactor):geometry.coverageTolerance,
+          smallSource?geometry.coverageMinArea*.45:geometry.coverageMinArea,
+          options.detail === 'detailed' ? (smallSource?.36:.24) : Infinity, geometry.corners, editable)
       : smoothColorContours(indices, width, height, c,
           (logo ? Math.min(.65, preset.tolerance) : preset.tolerance) * geometry.toleranceFactor,
           preset.minArea * geometry.areaFactor, geometry.corners, editable);

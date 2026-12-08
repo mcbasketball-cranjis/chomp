@@ -264,3 +264,15 @@ test('opaque-background high-detail tracing keeps the solid logo rectangle sharp
   assert.ok(!gold[1].includes('C'), 'sharp rectangular corners must not be rounded by the text tracer');
   assert.ok(gold[1].length < 450,'solid rectangle should remain a compact editable path');
 });
+
+test('small transparent antialiased artwork uses measured alpha and preserves color, opacity and holes',async()=>{
+ const {flatLogoLayers}=await import('../src/logo-trace.js'),{traceImageData}=await vector;
+ const img=image(24,24);
+ for(let y=0;y<24;y++)for(let x=0;x<24;x++){const r=Math.hypot(x+.5-12,y+.5-12),a=Math.max(0,Math.min(1,8.8-r,r-4.1));pixel(img,x,y,[30,90,180,Math.round(a*180)]);}
+ const logo=flatLogoLayers(img,'detailed');assert.ok(logo?.coverage?.[0],'transparent antialias coverage is not a binary mask');assert.ok(logo.coverage[0].some(v=>v>0&&v<128));assert.equal(Math.max(...logo.coverage[0]),255);
+ const svg=traceImageData(img,{detail:'detailed',outputWidth:240,outputHeight:240});assert.match(svg,/fill-opacity="0\.706"/);assert.equal((svg.match(/<path /g)||[]).length,1);assert.equal((svg.match(/M[\d.]+/g)||[]).length,2);assert.match(svg,/C[\d.]+/);
+});
+test('coverage coordinates use pixel centers rather than shifting fractional contours half a pixel',async()=>{
+ const {smoothCoverageContours}=await import('../src/smooth-contours.js');const w=8,h=8,a=new Uint8Array(w*h);for(let y=2;y<6;y++)for(let x=2;x<6;x++)a[y*w+x]=255;
+ const path=smoothCoverageContours(a,w,h,.1,.1);const nums=path.match(/-?\d+(?:\.\d+)?/g).map(Number);assert.ok(nums.every(n=>n>=1.9&&n<=6.1));assert.match(path,/M/);
+});

@@ -156,12 +156,17 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   // Keep the actual antialias coverage for each ink. Binary segmentation alone
   // destroys narrow glyph curves, joins adjacent letters and shifts strokes.
   // Use Uint8 arrays to bound memory even for six detailed ink layers.
-  const coverage=matteAware?seeds.map(()=>new Uint8Array(width*height)):null;
+  // Genuine PNG alpha is itself coverage. Previously this path fell back
+  // to a binary outline for transparent artwork, dropping fractional edges.
+  // Leave truly hard-edged source artwork on the existing geometric tracer.
+  let hasFractionalAlpha=false;
+  if(transparentLogo&&!matteAware)for(let i=3;i<data.length;i+=4)if(data[i]>0&&data[i]<maximumAlpha){hasFractionalAlpha=true;break;}
+  const coverage=matteAware||hasFractionalAlpha?seeds.map(()=>new Uint8Array(width*height)):null;
   const support=new Uint32Array(seeds.length);
   let retainedMattePixels=0;
   for(let i=0;i<indices.length;i++){
     const p=i*4,alpha=data[p+3];
-    if(alpha<Math.max(8,maximumAlpha*.34))continue;
+    if(alpha<Math.max(1,maximumAlpha*(coverage?.length?.08:.34)))continue;
     const rgb=colorAt(data,i);
     if(matteAware&&colorDistance2(rgb,matte)<32*32) {
       // Edge-only removal intentionally retains enclosed background islands
@@ -183,10 +188,10 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
     }
     if(best>=0 && (matteAware?lineMatch(rgb,seeds[best],matte).error:Math.sqrt(colorDistance2(rgb,seeds[best]))) < (matteAware?45:34)){
       if(coverage){
-        const visibleCoverage=clamp(bestCoverage,0,1)*(alpha/255);
+        const visibleCoverage=clamp(bestCoverage,0,1)*(alpha/Math.max(1,maximumAlpha));
         coverage[best][i]=Math.round(visibleCoverage*255);
       }
-      if(bestCoverage>=.42){indices[i]=best;support[best]++;}
+      if(bestCoverage>=.42&&alpha>=maximumAlpha*.42){indices[i]=best;support[best]++;}
     }
   }
   removeSpeckles(indices,width,height,Math.max(2,Math.min(7,Math.round(width*height*.000012))));
