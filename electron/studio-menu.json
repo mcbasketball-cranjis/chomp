@@ -334,11 +334,6 @@
         "photo"
       ],
       [
-        "effects",
-        "Effects Stack…",
-        "photo"
-      ],
-      [
         "auto-levels",
         "Auto Levels",
         "photo"
@@ -386,6 +381,126 @@
       [
         "preset-vivid",
         "Vivid",
+        "photo"
+      ]
+    ]
+  },
+  {
+    "label": "Effects",
+    "items": [
+      [
+        "effects",
+        "Edit Effects Stack…",
+        "photo"
+      ],
+      [
+        "effect-gaussian",
+        "Gaussian Blur…",
+        "photo"
+      ],
+      [
+        "effect-box",
+        "Box Blur…",
+        "photo"
+      ],
+      [
+        "effect-motion",
+        "Motion Blur…",
+        "photo"
+      ],
+      [
+        "effect-spin",
+        "Radial / Spin Blur…",
+        "photo"
+      ],
+      [
+        "effect-zoom",
+        "Zoom Blur…",
+        "photo"
+      ],
+      [
+        "effect-lens",
+        "Lens / Disk Blur…",
+        "photo"
+      ],
+      [
+        "effect-tilt",
+        "Tilt-Shift Blur…",
+        "photo"
+      ],
+      [
+        "effect-surface",
+        "Surface Blur…",
+        "photo"
+      ],
+      [
+        "effect-median",
+        "Median / Despeckle…",
+        "photo"
+      ],
+      [
+        "effect-denoise",
+        "Reduce Noise…",
+        "photo"
+      ],
+      [
+        "effect-sharpen",
+        "Sharpen…",
+        "photo"
+      ],
+      [
+        "effect-uniformNoise",
+        "Uniform Noise…",
+        "photo"
+      ],
+      [
+        "effect-gaussianNoise",
+        "Gaussian Noise…",
+        "photo"
+      ],
+      [
+        "effect-colorNoise",
+        "Color Noise…",
+        "photo"
+      ],
+      [
+        "effect-saltPepper",
+        "Salt & Pepper…",
+        "photo"
+      ],
+      [
+        "effect-speckle",
+        "Speckle Noise…",
+        "photo"
+      ],
+      [
+        "effect-grain",
+        "Film Grain…",
+        "photo"
+      ],
+      [
+        "effect-bulge",
+        "Bulge…",
+        "photo"
+      ],
+      [
+        "effect-pinch",
+        "Pinch…",
+        "photo"
+      ],
+      [
+        "effect-twirl",
+        "Twirl…",
+        "photo"
+      ],
+      [
+        "effect-ripple",
+        "Ripple…",
+        "photo"
+      ],
+      [
+        "effect-bend",
+        "Bend…",
         "photo"
       ]
     ]
