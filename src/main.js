@@ -1,5 +1,5 @@
 import {mountPresetWizard} from './preset-wizard.js';
-import {recipeFields,workspaces as presetWorkspaces,cleanRecipe,parseRecipes,presetSummary} from './processing-presets.js';
+import {recipeFields,workspaces as presetWorkspaces,cleanRecipe,parseRecipes,presetSummary,mediaRules,matchesRecipe} from './processing-presets.js';
 import { decodeSvgBitmap } from './svg-input.js';
 import { decodeIco } from './ico.js';
 import { inspectMetadata } from './metadata-inspect.js';
@@ -274,7 +274,7 @@ function applyAppearance(state) { document.documentElement.dataset.theme = state
 if (api) { api.getAppearance().then(applyAppearance).catch(error => notice(error.message)); api.onAppearance(applyAppearance); }
 else { applyAppearance({ dark: matchMedia('(prefers-color-scheme: dark)').matches, platform: 'browser', preference: 'system' }); }
 let pendingPdfs=[];
-let items = [], folderRoots = [], output = null, running = false, stopped = false, worker = null, scanning = false;
+let activeRecipe=null;let items = [], folderRoots = [], output = null, running = false, stopped = false, worker = null, scanning = false;
 // Folder actions only apply when every queued item came from a folder import.
 const isFolderBatch = () => !!items.length && !!folderRoots.length && items.every(item => !!item.rootId);
 const mode = () => isFolderBatch() ? document.querySelector('[name="folder-mode"]:checked').value : 'files';
@@ -360,7 +360,7 @@ const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',metadata:'
 // The input formats are intentionally shared, including SVG. These lists only
 // restrict OUTPUT choices, so SVG -> PNG/JPEG/WebP/AVIF remains possible in Convert.
 const outputFormats={
-  compress:['original','webp','jpg','png','avif','ico'],
+  compress:['original','webp','jpg','png','avif','ico','svg'],
   video:['original','webp','jpg','png','avif'],
   convert:['webp','jpg','png','avif','ico'],
   metadata:['png'],
@@ -377,6 +377,7 @@ function syncOutputFormats(){
 }
 function selectedItem(){return items.find(item=>item.id===selectedId)||null;}
 function eligibleItems(){
+  if(activeRecipe&&workspaceMode!=='metadata')return items.filter(item=>matchesRecipe(item,activeRecipe));
   return items.filter(item => workspaceMode==='metadata' ? metadataEligible(item) : item.kind==='metadata' ? false : workspaceMode==='video' ? item.kind==='video' :
     workspaceMode==='compress' ? true : item.kind!=='video');
 }
@@ -402,7 +403,7 @@ function updateVideoChoices(){
 $('video-codec').onchange=updateVideoChoices;
 function updateVideoControls(){
   const visible=workspaceMode==='video' ||
-    (workspaceMode==='compress' && items.some(item=>item.kind==='video'));
+    (workspaceMode==='compress' && (activeRecipe?mediaRules(activeRecipe).videos:items.some(item=>item.kind==='video')));
   $('video-controls').hidden=!visible;
   $('image-format-controls').hidden=workspaceMode==='video'||workspaceMode==='metadata';
 
@@ -1182,8 +1183,9 @@ async function renderPreview(){
   }
 }
 let auxiliaryWorkspace=null;
-function setWorkspace(next){
+function setWorkspace(next,keepRecipe=false){
   if(running||!workspaceCopy[next])return;
+  if(!keepRecipe&&activeRecipe){activeRecipe=null;refreshRecipes();}
   auxiliaryWorkspace?.hide();$('processing-workspace').hidden=false;
   $('studio-open').classList.remove('active');$('studio-open').removeAttribute('aria-current');$('updates-open').classList.remove('active');$('updates-open').removeAttribute('aria-current');
   $('document-options').hidden=!['compress','convert','vectorize'].includes(next);
@@ -1210,7 +1212,7 @@ function updatePreviewSplit(){
 const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 function notice(message) { $('notice').textContent = message; }
 function buttonState() {
-  const containsVideo=items.some(item=>item.kind==='video'||item.format==='ico');
+  const containsVideo=!!activeRecipe||items.some(item=>item.kind==='video'||item.format==='ico');
   if(containsVideo && mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
@@ -1297,8 +1299,8 @@ function row(item) {
 async function add(result) {
   pendingPdfs=pendingPdfs.filter(p=>!(result.resolvedPending||[]).includes(p.id));
   for(const entry of result.pending||[])if(!pendingPdfs.some(p=>p.id===entry.id))pendingPdfs.push(entry);
-  if(result.autoPdf){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
-  if((result.autoEps||(result.autoPdf&&result.files.length&&result.files.every(f=>f.pageArtwork&&f.format==='svg')))&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
+  if(result.autoPdf&&!activeRecipe){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
+  if(!activeRecipe&&(result.autoEps||(result.autoPdf&&result.files.length&&result.files.every(f=>f.pageArtwork&&f.format==='svg')))&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
   const firstFolder = !folderRoots.length && result.roots?.length;
   folderRoots.push(...(result.roots || []));
   let duplicates = 0;
@@ -1312,9 +1314,7 @@ async function add(result) {
   }
   if (firstFolder && isFolderBatch()) {
     document.querySelector('[name="folder-mode"][value="copy"]').checked = true;
-    setWorkspace(items.every(item=>item.kind==='video')?'video':'compress');
-    $('format').value = 'original';
-    $('format').onchange();
+    if(!activeRecipe){setWorkspace(items.every(item=>item.kind==='video')?'video':'compress');$('format').value='original';$('format').onchange();}else syncOutputFormats();
   } else {
     if (!isFolderBatch() && document.querySelector('[name="folder-mode"][value="replace"]').checked)
       document.querySelector('[name="folder-mode"][value="images"]').checked = true;
@@ -1578,7 +1578,7 @@ async function clearBatch() {
   try {
     await api.clearInputs();
     for (const url of urls) URL.revokeObjectURL(url);
-    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];$('pdf-import-toggle').checked=false;
+    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];$('pdf-import-toggle').checked=activeRecipe?.values['pdf-import-toggle']===true;
     $('queue').replaceChildren(); $('summary').hidden = true;
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
@@ -1899,29 +1899,29 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
 // Personal preset library is local to the Chomp application profile.
 const presetKey='chomp.processing-presets.v1';let recipes=[];try{const raw=localStorage.getItem(presetKey);if(raw)recipes=parseRecipes(raw);}catch(error){console.warn('Preset library:',error.message);}
 function persistRecipes(next){localStorage.setItem(presetKey,JSON.stringify({version:1,presets:next}));recipes=next;refreshRecipes();}
-function captureRecipe(name,description='',favorite=false,id=crypto.randomUUID()){const values={};for(const k of recipeFields){const el=$(k);values[k]=el.type==='checkbox'?el.checked:el.value;}return cleanRecipe({id,name,description,favorite,workspace:workspaceMode,values,bgMode:document.querySelector('[name="bg-mode"]:checked').value});}
+function captureRecipe(name,description='',favorite=false,id=crypto.randomUUID()){const values={};for(const k of recipeFields){const el=$(k);values[k]=el.type==='checkbox'?el.checked:el.value;}return cleanRecipe({id,name,description,favorite,workspace:workspaceMode,media:activeRecipe?mediaRules(activeRecipe):undefined,values,bgMode:document.querySelector('[name="bg-mode"]:checked').value});}
 function refreshRecipes(selected=''){const select=$('preset-select');select.replaceChildren(new Option('Choose a preset…',''),...[...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name)).map(p=>new Option((p.favorite?'★ ':'')+p.name,p.id)));select.value=selected;$('preset-summary').textContent=recipes.find(p=>p.id===selected)?presetSummary(recipes.find(p=>p.id===selected)):'Save your current settings to reuse them in one click.';}
 function applyRecipe(p){
  if(running||scanning)return;const v=p.values;const folder=document.querySelector('[name="folder-mode"][value="copy"]');if(mode()==='replace')folder.checked=true;
- setWorkspace(p.workspace);
+ activeRecipe=p;const m=mediaRules(p);setWorkspace(m.images&&m.videos?'compress':m.videos?'video':v.format==='svg'?'vectorize':p.workspace==='video'?'convert':p.workspace,true);
  for(const k of recipeFields){if(k==='pdf-import-toggle'||k==='format'||!Object.hasOwn(v,k))continue;const el=$(k),value=v[k];if(el.type==='checkbox'){if(typeof value==='boolean')el.checked=value;}else if(el.tagName==='SELECT'){if([...el.options].some(o=>o.value===value))el.value=value;}else if(el.type==='color'){if(/^#[a-f0-9]{6}$/i.test(value))el.value=value;}else if(typeof value==='string'&&Number.isFinite(Number(value))&&value.trim()&&(!el.min||Number(value)>=Number(el.min))&&(!el.max||Number(value)<=Number(el.max)))el.value=value;}
  if([...$('format').options].some(o=>o.value===v.format))$('format').value=v.format;
  document.querySelector('[name="bg-mode"][value="'+p.bgMode+'"]').checked=true;
  for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
  $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
  if($('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
- refreshRecipes(p.id);notice('Preset applied: '+p.name+'. Review the settings and choose your output folder.');queuePreview();buttonState();
+ refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
 }
 const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);
 const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('status').textContent=msg;
 function manageRecipes(){pq('library').replaceChildren();for(const p of [...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name))){const row=document.createElement('div');row.className='preset-library-row';const title=document.createElement('strong');title.textContent=(p.favorite?'★ ':'')+p.name;const desc=document.createElement('small');desc.textContent=presetSummary(p)+(p.description?' · '+p.description:'');const actions=document.createElement('div');for(const [label,fn] of [['Apply',()=>{applyRecipe(p);presetDialog.close();}],['Edit workflow',()=>{presetDialog.close();wizard.open(p,'edit');}],['Replace settings',()=>{if(window.confirm('Replace the saved procedure with the current settings?')){persistRecipes(recipes.map(a=>a.id===p.id?captureRecipe(p.name,p.description,p.favorite,p.id):a));manageRecipes();}}],['Duplicate',()=>{if(recipes.length>=100)throw Error('Preset library is full.');persistRecipes([...recipes,{...p,id:crypto.randomUUID(),name:(p.name+' copy').slice(0,80)}]);manageRecipes();}],['Delete',()=>{if(window.confirm('Delete preset '+p.name+'?')){persistRecipes(recipes.filter(a=>a.id!==p.id));manageRecipes();}}]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{fn();}catch(error){presetStatus(error.message);}};actions.append(b);}row.append(title,desc,actions);pq('library').append(row);}}
 function openPresets(save=false){if(running||scanning)return;pq('name').value='';pq('description').value='';pq('favorite').checked=false;delete pq('create').dataset.edit;pq('create').textContent='Save current settings as new preset';presetStatus('');manageRecipes();presetDialog.showModal();if(save)pq('name').focus();}
 presetDialog.querySelector('[data-close]').onclick=()=>presetDialog.close();
-$('preset-manage').onclick=()=>openPresets();$('preset-save').onclick=()=>openPresets(true);$('preset-select').onchange=()=>{const p=recipes.find(p=>p.id===$('preset-select').value);if(p)applyRecipe(p);};
+$('preset-manage').onclick=()=>openPresets();$('preset-save').onclick=()=>openPresets(true);$('preset-select').onchange=()=>{const p=recipes.find(p=>p.id===$('preset-select').value);if(p)applyRecipe(p);else{activeRecipe=null;refreshRecipes();buttonState();queuePreview();}};
 pq('create').onclick=()=>{try{const existing=recipes.find(p=>p.id===pq('create').dataset.edit),name=pq('name').value.trim();if(!name)throw Error('Enter a preset name.');if(!existing&&recipes.length>=100)throw Error('Preset library is full.');const p=existing?cleanRecipe({...existing,name,description:pq('description').value,favorite:pq('favorite').checked}):captureRecipe(name,pq('description').value,pq('favorite').checked);persistRecipes(existing?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(p.id);manageRecipes();delete pq('create').dataset.edit;pq('create').textContent='Save current settings as new preset';pq('name').value='';pq('description').value='';pq('favorite').checked=false;presetStatus('Saved '+p.name+'.');}catch(error){presetStatus(error.message);}};
 pq('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,presets:recipes},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Chomp-presets.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);};
 pq('import').onclick=()=>pq('file').click();pq('file').onchange=async()=>{const file=pq('file').files[0];pq('file').value='';if(!file)return;try{if(file.size>1024*1024)throw Error('Preset library exceeds 1 MB.');const incoming=parseRecipes(await file.text());if(recipes.length+incoming.length>100)throw Error('Import exceeds the 100-preset limit.');persistRecipes([...recipes,...incoming.map(p=>({...p,id:crypto.randomUUID()}))]);manageRecipes();presetStatus('Imported '+incoming.length+' presets.');}catch(error){presetStatus(error.message);}};
-const wizard=mountPresetWizard({optionsFor:(key,workspace)=>{if(key==='format')return (outputFormats[workspace]||['png']).map(k=>[k,optionLabels.get(k)||k]);return [...$(key).options].map(o=>[o.value,o.textContent]);},onSave:(p,mode)=>{if(mode!=='edit'&&recipes.length>=100)throw Error('Preset library is full.');persistRecipes(mode==='edit'?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(p.id);notice('Saved personal workflow: '+p.name);}});
+const wizard=mountPresetWizard({optionsFor:(key,workspace)=>{if(key==='format')return (outputFormats[workspace]||['png']).map(k=>[k,optionLabels.get(k)||k]);return [...$(key).options].map(o=>[o.value,o.textContent]);},onSave:(p,mode)=>{if(mode!=='edit'&&recipes.length>=100)throw Error('Preset library is full.');persistRecipes(mode==='edit'?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(activeRecipe?.id||'');notice('Saved personal workflow: '+p.name+' — select it to apply.');}});
 $('preset-wizard').onclick=()=>{if(!running&&!scanning)wizard.open();};
 refreshRecipes();
 setWorkspace('compress');updatePreviewSplit();buttonState();
