@@ -4,6 +4,7 @@ import {blendModes} from './studio-raster.js';
 import {ranges} from './studio-adjustments.js';
 import {validGradient} from './studio-gradient.js';
 import {fonts,MAX_TEXT} from './studio-text.js';
+import {validTrack} from './studio-text-track.js';
 import {validWarp} from './studio-warp.js';
 import {validCurves,validSelective,validEffects} from './studio-color-tools.js';
 const MAX_BYTES=128*1024*1024;
@@ -33,7 +34,7 @@ export function validateProject(p){
     }else{
       if(!hex(l.color)||!optional(l.stroke,hex)||!optional(l.strokeWidth,v=>bounded(v,0,100))||!optional(l.radius,v=>bounded(v,0,2000)))fail();
       if(l.type==='shape'&&(!shapeKinds.includes(l.shapeKind)||!optional(l.sides,v=>integer(v,3,12))||!optional(l.pointsCount,v=>integer(v,3,12))||!optional(l.inner,v=>bounded(v,.15,.9))||!optional(l.arrow,v=>['filled','open','double'].includes(v))))fail();
-      if(l.type==='text'&&(!str(l.text,MAX_TEXT)||!bounded(l.size,1,200)||!fonts.includes(l.font)||!bool(l.textBox)||!optional(l.wrappedLines,a=>Array.isArray(a)&&a.length<=MAX_TEXT+1&&a.every(v=>str(v,MAX_TEXT))&&a.join('').length<=MAX_TEXT)||l.textBox&&!Array.isArray(l.wrappedLines)||!bool(l.bold)||!bool(l.italic)||!optional(l.textAlign,v=>['left','center','right'].includes(v))||!optional(l.lineSpacing,v=>bounded(v,.8,3))))fail();
+      if(l.type==='text'&&(!str(l.text,MAX_TEXT)||!bounded(l.size,1,200)||!fonts.includes(l.font)||!optional(l.textTrack,validTrack)||!bool(l.textBox)||!optional(l.wrappedLines,a=>Array.isArray(a)&&a.length<=MAX_TEXT+1&&a.every(v=>str(v,MAX_TEXT))&&a.join('').length<=MAX_TEXT)||l.textBox&&!Array.isArray(l.wrappedLines)||!bool(l.bold)||!bool(l.italic)||!optional(l.textAlign,v=>['left','center','right'].includes(v))||!optional(l.lineSpacing,v=>bounded(v,.8,3))))fail();
       if(l.type==='brush'){if(!optional(l.hardness,v=>bounded(v,0,100))||!optional(l.smoothing,v=>bounded(v,0,90))||!optional(l.tip,v=>['round','square'].includes(v))||!Array.isArray(l.points)||!l.points.length||l.points.length>10000||!l.points.every(point)||!bounded(l.size,1,200)||!bounded(l.originalW,.001,32768)||!bounded(l.originalH,.001,32768))fail();totalPoints+=l.points.length;}
       if(l.type==='path'){if(!optional(l.lineCap,v=>['round','butt','square'].includes(v))||!optional(l.lineDash,v=>['solid','dash','dot','dashdot'].includes(v))||!str(l.d,500000)||!bounded(l.originalW,.001,32768)||!bounded(l.originalH,.001,32768)||!['evenodd','nonzero'].includes(l.fillRule||'nonzero'))fail();parseVectorPath(l.d);totalPoints+=l.d.length/8;}
     }

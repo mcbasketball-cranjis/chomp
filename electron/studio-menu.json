@@ -239,6 +239,36 @@
         "photo"
       ],
       [
+        "text-track-circle",
+        "Text on a Circle…",
+        "text"
+      ],
+      [
+        "text-track-arc",
+        "Text on an Arch…",
+        "text"
+      ],
+      [
+        "text-track-wave",
+        "Text on a Wave…",
+        "text"
+      ],
+      [
+        "text-track-custom",
+        "Text on a Custom Path…",
+        "text"
+      ],
+      [
+        "text-straight",
+        "Return to Straight Text",
+        "text"
+      ],
+      [
+        "text-outline",
+        "Text Outline…",
+        "text"
+      ],
+      [
         "edit-text",
         "Edit Text on Canvas",
         "text"
