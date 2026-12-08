@@ -15,7 +15,8 @@
     "shape": "Shapes",
     "curve": "Line / Curve",
     "pen": "Pen",
-    "nodes": "Edit points"
+    "nodes": "Edit points",
+    "eraser": "Eraser"
   },
   "defaultToolbar": [
     "tool:move",
@@ -26,6 +27,7 @@
     "tool:select",
     "tool:wand",
     "tool:brush",
+    "tool:eraser",
     "tool:heal",
     "tool:clone",
     "tool:fill",

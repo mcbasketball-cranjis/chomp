@@ -37,3 +37,12 @@ export function healPixels(data,w,h,points,radius,strength=1,selection=null){
 
 export function dragTolerance(start,dx,dy){return Math.max(0,Math.min(255,Math.round(start+(dx-dy)*1.25)));}
 export function selectionPreview(mask,w,h,outlineOnly=false){const out=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!mask[i])continue;const border=x===0||x===w-1||y===0||y===h-1||!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w];const p=i*4;if(border){const light=((x+y)>>2)%2===0;out[p]=out[p+1]=out[p+2]=light?255:10;out[p+3]=255;}else if(!outlineOnly){out[p]=0;out[p+1]=195;out[p+2]=255;out[p+3]=60;}}return out;}
+
+// A swept circular eraser. Maximum coverage within each stroke makes opacity
+// independent of pointer event frequency; separate strokes accumulate.
+export function eraseSegment(data,original,coverage,w,h,a,b,radius,opacity=1,hardness=1,selection=null){
+ const x0=Math.max(0,Math.floor(Math.min(a[0],b[0])-radius-1)),x1=Math.min(w-1,Math.ceil(Math.max(a[0],b[0])+radius+1)),y0=Math.max(0,Math.floor(Math.min(a[1],b[1])-radius-1)),y1=Math.min(h-1,Math.ceil(Math.max(a[1],b[1])+radius+1));
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy,inner=Math.max(0,radius*Math.min(1,Math.max(0,hardness))-.5),outer=radius+.5;let changed=0;
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*w+x,k=i*4;if(selection&&!selection[i]||!original[k+3])continue;const px=x+.5-a[0],py=y+.5-a[1],t=len?Math.max(0,Math.min(1,(px*dx+py*dy)/len)):0,d=Math.hypot(px-t*dx,py-t*dy),v=Math.max(0,Math.min(1,(outer-d)/(outer-inner))),amount=Math.round(v*Math.max(0,Math.min(1,opacity))*255);if(amount<=coverage[i])continue;coverage[i]=amount;const alpha=Math.round(original[k+3]*(1-amount/255));if(alpha===data[k+3])continue;data[k+3]=alpha;if(!alpha)data.fill(0,k,k+3);changed++;}
+ return {changed,x:x0,y:y0,width:Math.max(0,x1-x0+1),height:Math.max(0,y1-y0+1)};
+}
