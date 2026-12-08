@@ -1,0 +1,5 @@
+# New Document chooser
+
+The dialog replaces the six-button New Canvas sheet with a searchable collection browser and a live document inspector. 25 built-in sizes include general, screen, social, print and icon canvases. Recent sizes and custom presets are stored locally in the renderer. The create action uses the same tab and undo system as existing projects. A solid background is an ordinary locked vector rectangle (unlock it to edit or delete). Transparent backgrounds create no layer.
+
+Physical dimensions are converted to integer pixels using the selected PPI. The document stores resolution and units as optional metadata in existing version-1 .chomp files; the ruler uses document PPI when set. PNG pHYs and JPEG JFIF density are written on export. Other formats do not receive resolution metadata. Current engine limitations are explicitly shown: RGB / 8-bit, 4096 pixels per side. No CMYK, HDR, 16-bit rendering, ICC profile selector, or pre-designed artwork templates are claimed. Presets are blank sizes, not finished designs.
