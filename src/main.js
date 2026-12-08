@@ -34,10 +34,10 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 
 document.querySelector('#app').innerHTML = `
-<div class="titlebar"><button id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><img draggable="false" data-brand-image alt=""><span>Chomp</span></div>
+<div class="titlebar"><button id="sidebar-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><img hidden draggable="false" data-brand-image alt=""><span>Chomp</span></div>
 <div class="app-shell">
   <aside class="sidebar" id="app-sidebar">
-    <div class="sidebar-brand brand"><img draggable="false" data-brand-image class="brand-mark" alt=""><strong>Chomp</strong></div>
+    <div class="sidebar-brand brand"><img hidden draggable="false" data-brand-image class="brand-mark" alt=""><strong>Chomp</strong></div>
     <div class="sidebar-caption">TOOLS</div>
     <nav class="tool-nav" aria-label="Image tools">
       <button type="button" data-workspace="compress">${icon('layers')}<span>Compress</span></button>
