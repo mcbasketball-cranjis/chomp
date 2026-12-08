@@ -45,7 +45,7 @@ function createDocumentImporter({execute=invoke}={}){
   try{
    const ext=path.extname(source).toLowerCase(),stat=await fs.lstat(source);
    if(!stat.isFile()||stat.isSymbolicLink()||stat.size>128*1024*1024||!['.eps','.pdf'].includes(ext))throw Error('Unsupported document or document exceeds 128 MB.');
-   dir=await fs.mkdtemp(path.join(os.tmpdir(),'chomp-import-'));dirs.add(dir);
+   const tempRoot=await fs.realpath(os.tmpdir());dir=await fs.mkdtemp(path.join(tempRoot,'chomp-import-'));dirs.add(dir);
    const stem=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80)||'document';
    const input=path.join(dir,'source'+ext);await fs.copyFile(source,input);
    await execute(ext.slice(1),input,dir);
@@ -57,7 +57,7 @@ function createDocumentImporter({execute=invoke}={}){
     const file=path.join(dir,name),info=await fs.lstat(file).catch(()=>null);
     if(!info?.isFile()||info.isSymbolicLink()||!info.size)throw Error('Document converter did not produce the expected '+(ext==='.eps'?'SVG':'PNG')+' output.');
     total+=info.size;if(total>MAX_OUTPUT)throw Error('Document output exceeds 256 MB.');
-    const target=path.join(dir,ext==='.eps'?stem+'.svg':stem+'-'+name);await fs.rename(file,target);outputs.push(target);
+    const target=path.join(dir,ext==='.eps'?stem+'.svg':stem+'-'+name);await fs.rename(file,target);outputs.push(await fs.realpath(target));
    }
    await fs.unlink(input);await fs.unlink(path.join(dir,'result.json'));
    if(!outputs.length){await fs.rm(dir,{recursive:true,force:true});dirs.delete(dir);}

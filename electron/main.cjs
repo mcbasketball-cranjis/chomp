@@ -87,8 +87,8 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
         const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
         for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
-          const info=await fs.lstat(generated);
-          addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generated)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
+          const generatedPath=await fs.realpath(generated),info=await fs.lstat(generatedPath);
+          addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
         }
         if(!outputs.length)warnings.push(path.basename(file)+': no embedded raster pictures found. Vector-only artwork and text are not embedded images.');
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
