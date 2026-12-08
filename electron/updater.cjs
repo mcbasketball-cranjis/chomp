@@ -8,8 +8,8 @@ const { REPO, API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChan
 const { macInstallMode, stageMacUpdate, installMacUpdate } = require('./mac-update.cjs');
 const { isStorePackage } = require('./store-package.cjs');
 
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
-const START_DELAY_MS = 15 * 1000;
+const CHECK_EVERY_MS = 30 * 60 * 1000;
+const START_DELAY_MS = 1500;
 
 function installedWindowsBuild() {
   if (process.platform !== 'win32' || !app.isPackaged || isStorePackage() || process.env.PORTABLE_EXECUTABLE_FILE || process.env.PORTABLE_EXECUTABLE_DIR) return false;
@@ -243,17 +243,18 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if(updater&&pinnedWindows){updater.setFeedURL({provider:'github',owner:REPO.split('/')[0],repo:REPO.split('/')[1]});updater.channel='latest';updater.allowPrerelease=false;updater.allowDowngrade=false;pinnedWindows=null;}
     channel=next;return change({channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
   }
+  let lastCheck=0;const onFocus=()=>{if(Date.now()-lastCheck>=5*60*1000){lastCheck=Date.now();check().catch(error=>console.error(error));}};
   function start() {
-    if (process.env.CI || mode === 'unavailable' || mode === 'store') return;
-    startup = setTimeout(() => { check().catch(error => console.error(error)); }, START_DELAY_MS);
+    dispose();if (process.env.CI || mode === 'unavailable' || mode === 'store') return;
+    app.on('browser-window-focus',onFocus);startup = setTimeout(() => {lastCheck=Date.now();check().catch(error => console.error(error)); }, START_DELAY_MS);
     startup.unref?.();
-    interval = setInterval(() => { check().catch(error => console.error(error)); }, CHECK_EVERY_MS);
+    interval = setInterval(() => {lastCheck=Date.now();check().catch(error => console.error(error)); }, CHECK_EVERY_MS);
     interval.unref?.();
   }
 
   function dispose() {
     if (startup) clearTimeout(startup);
-    if (interval) clearInterval(interval);
+    if (interval) clearInterval(interval);startup=null;interval=null;app.removeListener('browser-window-focus',onFocus);
   }
 
   return { getState: snapshot, setChannel, check, download, install, start, dispose };

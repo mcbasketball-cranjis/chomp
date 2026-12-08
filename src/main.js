@@ -1,3 +1,4 @@
+import {recipeFields,workspaces as presetWorkspaces,cleanRecipe,parseRecipes,presetSummary} from './processing-presets.js';
 import { decodeSvgBitmap } from './svg-input.js';
 import { decodeIco } from './ico.js';
 import { inspectMetadata } from './metadata-inspect.js';
@@ -53,7 +54,7 @@ document.querySelector('#app').innerHTML = `
       <button type="button" id="add-folder" class="add-folder">${icon('folder')} Add folder</button>
     </div>
     <div class="queue-footer"><span id="total">No images added yet</span><button id="clear" class="text-button" disabled>Clear all</button></div>
-    <div class="sidebar-updates"><button id="updates-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9.5 3-.6 2.4-2 .9-2.1-1.2-2.5 4.3 2.1 1.4v2.4l-2.1 1.4 2.5 4.3 2.1-1.2 2 .9.6 2.4h5l.6-2.4 2-.9 2.1 1.2 2.5-4.3-2.1-1.4v-2.4l2.1-1.4-2.5-4.3-2.1 1.2-2-.9-.6-2.4z"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span><span id="update-indicator" hidden></span></button><span id="app-version">v2.5.2</span></div>
+    <div class="sidebar-updates"><button id="updates-open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9.5 3-.6 2.4-2 .9-2.1-1.2-2.5 4.3 2.1 1.4v2.4l-2.1 1.4 2.5 4.3 2.1-1.2 2 .9.6 2.4h5l.6-2.4 2-.9 2.1 1.2 2.5-4.3-2.1-1.4v-2.4l2.1-1.4-2.5-4.3-2.1 1.2-2-.9-.6-2.4z"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span><span id="update-indicator" role="status" hidden>Update</span></button><span id="app-version">v2.5.2</span></div>
   </aside>
   <main class="main-content" id="processing-workspace">
     <header class="intro"><h1 id="workspace-title">Compress</h1><div class="header-actions"><button type="button" class="button secondary" id="new-batch" hidden>Clear all</button><button type="button" class="button secondary" id="add">${icon('upload')} Add images</button></div></header>
@@ -128,7 +129,7 @@ document.querySelector('#app').innerHTML = `
       </div>
       <aside class="settings-panel">
         <div class="settings-scroll"><h2 id="settings-title">Vector settings</h2>
-          <fieldset id="settings">
+          <fieldset id="settings"><section id="processing-presets" class="processing-presets"><div class="preset-heading"><strong>Presets</strong><button id="preset-manage" type="button" title="Manage personal presets">Manage</button></div><div class="preset-quick"><select id="preset-select" aria-label="Personal processing preset"><option value="">Choose a preset…</option></select><button id="preset-save" type="button" title="Save current procedure">＋</button></div><p id="preset-summary" class="hint">Save your current settings to reuse them in one click.</p></section>
             <div id="image-format-controls"><label class="field-label" for="format">Image output format</label>
             <div class="format-control"><span class="format-icon">${icon('spark')}</span><select id="format"><option value="original">Keep original format</option><option value="webp">WebP</option><option value="jpg">JPEG</option><option value="png">PNG (lossless)</option><option value="avif">AVIF</option><option value="ico">ICO — Windows icon</option><option value="svg" selected>SVG — editable paths</option></select></div>
             <p id="format-hint" class="hint" hidden></p></div>
@@ -233,8 +234,8 @@ document.querySelector('#app').innerHTML = `
             <section class="settings-section" id="advanced-settings"><h3>Options</h3><div id="document-options"><label class="toggle-row"><span><strong>Extract PDF pictures</strong><small>Extract embedded pictures; if none exist, import visible page artwork (SVG when possible). PDF-only selections work automatically.</small></span><input id="pdf-import-toggle" type="checkbox" role="switch"><span class="switch"></span></label><p class="hint" id="pdf-pending-note" hidden></p></div>
               <div id="limit-section"><label class="toggle-row"><span><strong>Maximum file size</strong></span><input id="limit-size" type="checkbox" role="switch"><span class="switch"></span></label>
               <div id="limit-options" hidden><label class="field-label" for="max-bytes">Maximum per image</label><div class="size-input"><input id="max-bytes" type="number" min="0.001" step="any" value="500"><select id="size-unit" aria-label="File size unit"><option value="1024">KB</option><option value="1048576">MB</option></select></div></div></div>
-              <div id="resize-section"><div class="mini-divider"></div><label class="toggle-row"><span><strong>Resize large images</strong></span><input id="resize" type="checkbox" role="switch"><span class="switch"></span></label>
-              <div id="resize-options" hidden><label class="field-label" for="max-size">Maximum long edge</label><div class="number-wrap"><input id="max-size" type="number" min="64" max="32768" value="2400" step="1"><span>px</span></div></div></div>
+              <div id="resize-section"><div class="mini-divider"></div><label class="toggle-row"><span><strong>Resize images</strong></span><input id="resize" type="checkbox" role="switch"><span class="switch"></span></label>
+              <div id="resize-options" hidden><label class="field-label" for="resize-mode">Resize method</label><select id="resize-mode"><option value="edge">Limit long edge</option><option value="fit">Fit inside dimensions</option><option value="pad">Exact size · transparent padding</option><option value="crop">Exact size · center crop</option><option value="stretch">Exact size · stretch</option></select><div id="resize-edge"><label class="field-label" for="max-size">Maximum long edge</label><div class="number-wrap"><input id="max-size" type="number" min="64" max="32768" value="2400" step="1"><span>px</span></div></div><div id="resize-dimensions" hidden><label>Width (px)<input id="target-width" type="number" min="1" max="32768" value="1080"></label><label>Height (px)<input id="target-height" type="number" min="1" max="32768" value="1080"></label><small>Fit keeps proportions; exact-size modes may upscale.</small></div></div></div>
             </section>
             <section id="quick-panel" class="settings-section quick-panel" hidden><div class="quick-heading"><h3>Folder processing</h3><span id="folder-count"></span></div><p id="source-folders"></p><fieldset id="folder-modes"><label class="mode-option"><input type="radio" name="folder-mode" value="copy" checked><span><strong>Duplicate folder</strong><small>Keep other files untouched</small></span></label><label class="mode-option"><input type="radio" name="folder-mode" value="images"><span><strong>Media only</strong><small>Keep subfolders</small></span></label><label class="mode-option"><input type="radio" name="folder-mode" value="replace"><span><strong>Replace images</strong><small>Videos cannot be replaced</small></span></label></fieldset></section>
           </fieldset>
@@ -446,7 +447,7 @@ function vectorSignature(){
     removeBackground:$('remove-bg').checked, tolerance:$('bg-tolerance').value,
     area:document.querySelector('[name="bg-mode"]:checked').value,
     background:$('bg-color-source').value==='manual' ? $('bg-color').value : null,
-    resize:$('resize').checked ? $('max-size').value : null
+    resize:$('resize').checked ? [$('max-size').value,currentResizeRecipe()] : null
   });
 }
 function currentVectorEditor(item=selectedItem()){
@@ -1164,7 +1165,7 @@ async function renderPreview(){
     };
     const payload={
       bytes:data,bitmap,format:target,sourceFormat:item.format,
-      quality:Number($('quality').value),maxSize:$('resize').checked?Number($('max-size').value):null,
+      quality:Number($('quality').value),maxSize:$('resize').checked?Number($('max-size').value):null,resizeRecipe:currentResizeRecipe(),
       maxBytes:$('limit-size').checked?Math.floor(Number($('max-bytes').value)*Number($('size-unit').value)):null,
       traceDetail:$('trace-detail').value,traceOptions:traceControls(),traceEditable:tracingForEditor,removeBackground:$('remove-bg').checked,
       bgTolerance:Number($('bg-tolerance').value),bgMode:document.querySelector('[name="bg-mode"]:checked').value,
@@ -1197,7 +1198,7 @@ function setWorkspace(next){
     el.classList.toggle('active',el.dataset.workspace===next);
     el.setAttribute('aria-current',el.dataset.workspace===next?'page':'false');
   });
-  syncOutputFormats();updateVideoControls();buttonState();
+  syncOutputFormats();updateVideoControls();buttonState();$('processing-presets').hidden=!presetWorkspaces.includes(next);
   if(next==='video' || next==='compress')refreshVideoEngine();
 }
 function updatePreviewSplit(){
@@ -1606,7 +1607,9 @@ $('metadata-import').onclick=async()=>{
 };
 $('metadata-clear-corrections').onclick=()=>{const item=selectedItem();if(running||workspaceMode!=='metadata'||!item?.metadataDraft)return;for(const key of correctionFields)delete item.metadataDraft[key];renderMetadataEditor(item);};
 document.querySelectorAll('[data-quality]').forEach(el => el.onclick = () => { $('quality').value = el.dataset.quality; quality(); });
-$('resize').onchange=()=>{$('resize-options').hidden=!$('resize').checked;queuePreview();};
+function currentResizeRecipe(){return $('resize').checked&&$('resize-mode').value!=='edge'?{mode:$('resize-mode').value,width:Number($('target-width').value),height:Number($('target-height').value)}:null;}
+function resizeFields(){$('resize-options').hidden=!$('resize').checked;$('resize-edge').hidden=$('resize-mode').value!=='edge';$('resize-dimensions').hidden=$('resize-mode').value==='edge';queuePreview();}
+$('resize').onchange=resizeFields;$('resize-mode').onchange=resizeFields;for(const id of ['target-width','target-height'])$(id).onchange=queuePreview;
 $('limit-size').onchange=()=>{$('limit-options').hidden=!$('limit-size').checked;queuePreview();};
 $('remove-bg').onchange=()=>{$('background-controls').hidden=!$('remove-bg').checked;queuePreview();};
 document.querySelectorAll('[name="bg-mode"]').forEach(el => el.onchange = () => {
@@ -1693,10 +1696,11 @@ $('cancel').onclick = () => { stopped = true; api.stopPreparation(); api.stopVid
 $('compress').onclick = async () => {
  if(workspaceMode==='metadata'){const item=selectedItem();if(!metadataEligible(item)||!item.metadataRead||!api?.saveMetadataSidecar||running)return;running=true;buttonState();renderMetadataEditor(item);try{const saved=await api.saveMetadataSidecar({id:item.id,fields:{...item.metadataDraft}});if(saved)notice('Saved '+saved.filename+' · Original unchanged.');}catch(error){notice(error.message||'Could not save metadata.');}finally{running=false;buttonState();renderMetadataEditor();}return;}
  const maxSize = Number($('max-size').value);
-  if (workspaceMode!=='video' && $('resize').checked && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
+  if (workspaceMode!=='video' && $('resize').checked && $('resize-mode').value==='edge' && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
   const maxBytes = workspaceMode!=='video' && $('format').value !== 'svg' && $('limit-size').checked ? Math.floor(Number($('max-bytes').value) * Number($('size-unit').value)) : null;
   if (workspaceMode!=='video' && maxBytes !== null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) { notice('Set a file size between 1 KB and 512 MB.'); $('max-bytes').focus(); return; }
-  const settings = { format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
+  const recipe=currentResizeRecipe();if(recipe&&(!Number.isInteger(recipe.width)||!Number.isInteger(recipe.height)||recipe.width<1||recipe.height<1||recipe.width>32768||recipe.height>32768||recipe.width*recipe.height>160000000)){notice('Enter valid target dimensions (maximum 160 megapixels).');return;}
+  const settings = { resizeRecipe:recipe, format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
   if (workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
   const outputMode = mode();
   const eligible=eligibleItems();
@@ -1812,7 +1816,7 @@ function renderUpdateState(state) {
   $('app-version').textContent = 'v' + state.version;
   $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
   const available = ['available', 'downloading', 'ready'].includes(state.status);
-  $('update-indicator').hidden = !available;
+  $('update-indicator').hidden = !available;$('update-indicator').textContent=state.status==='ready'?'Ready':state.status==='downloading'?'Updating':'Update';$('update-indicator').title=available?'Chomp '+state.availableVersion+' available':'';$('updates-open').setAttribute('aria-label',available?'Settings — update '+state.availableVersion+' available':'Settings');
   const messages = {
     idle: 'Check for updates.',
     checking: 'Checking…',
@@ -1856,7 +1860,7 @@ function renderUpdateState(state) {
 
 function openUpdateDialog(section='updates') { updateDialogOpen=true;$('updates-toast').hidden=true;auxiliaryWorkspace?.openSettings(section); }
 function closeUpdateDialog() {updateDialogOpen=false;setWorkspace(workspaceMode);}
-$('updates-open').onclick = ()=>openUpdateDialog('general');
+$('updates-open').onclick = ()=>openUpdateDialog(['available','downloading','ready'].includes(updateState.status)?'updates':'general');
 $('updates-toast-open').onclick = ()=>openUpdateDialog('updates');
 $('updates-toast-dismiss').onclick = () => { $('updates-toast').hidden = true; };
 
@@ -1891,6 +1895,32 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
   renderUpdateState(updateState);
 }
 
+// Personal preset library is local to the Chomp application profile.
+const presetKey='chomp.processing-presets.v1';let recipes=[];try{const raw=localStorage.getItem(presetKey);if(raw)recipes=parseRecipes(raw);}catch(error){console.warn('Preset library:',error.message);}
+function persistRecipes(next){localStorage.setItem(presetKey,JSON.stringify({version:1,presets:next}));recipes=next;refreshRecipes();}
+function captureRecipe(name,description='',favorite=false,id=crypto.randomUUID()){const values={};for(const k of recipeFields){const el=$(k);values[k]=el.type==='checkbox'?el.checked:el.value;}return cleanRecipe({id,name,description,favorite,workspace:workspaceMode,values,bgMode:document.querySelector('[name="bg-mode"]:checked').value});}
+function refreshRecipes(selected=''){const select=$('preset-select');select.replaceChildren(new Option('Choose a preset…',''),...[...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name)).map(p=>new Option((p.favorite?'★ ':'')+p.name,p.id)));select.value=selected;$('preset-summary').textContent=recipes.find(p=>p.id===selected)?presetSummary(recipes.find(p=>p.id===selected)):'Save your current settings to reuse them in one click.';}
+function applyRecipe(p){
+ if(running||scanning)return;const v=p.values;const folder=document.querySelector('[name="folder-mode"][value="copy"]');if(mode()==='replace')folder.checked=true;
+ setWorkspace(p.workspace);
+ for(const k of recipeFields){if(k==='pdf-import-toggle'||k==='format'||!Object.hasOwn(v,k))continue;const el=$(k),value=v[k];if(el.type==='checkbox'){if(typeof value==='boolean')el.checked=value;}else if(el.tagName==='SELECT'){if([...el.options].some(o=>o.value===value))el.value=value;}else if(el.type==='color'){if(/^#[a-f0-9]{6}$/i.test(value))el.value=value;}else if(typeof value==='string'&&Number.isFinite(Number(value))&&value.trim()&&(!el.min||Number(value)>=Number(el.min))&&(!el.max||Number(value)<=Number(el.max)))el.value=value;}
+ if([...$('format').options].some(o=>o.value===v.format))$('format').value=v.format;
+ document.querySelector('[name="bg-mode"][value="'+p.bgMode+'"]').checked=true;
+ for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
+ $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
+ if($('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
+ refreshRecipes(p.id);notice('Preset applied: '+p.name+'. Review the settings and choose your output folder.');queuePreview();buttonState();
+}
+const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);
+const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('status').textContent=msg;
+function manageRecipes(){pq('library').replaceChildren();for(const p of [...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name))){const row=document.createElement('div');row.className='preset-library-row';const title=document.createElement('strong');title.textContent=(p.favorite?'★ ':'')+p.name;const desc=document.createElement('small');desc.textContent=presetSummary(p)+(p.description?' · '+p.description:'');const actions=document.createElement('div');for(const [label,fn] of [['Apply',()=>{applyRecipe(p);presetDialog.close();}],['Rename / edit',()=>{pq('name').value=p.name;pq('description').value=p.description;pq('favorite').checked=p.favorite;const existing=pq('create');existing.textContent='Save changes to '+p.name;existing.dataset.edit=p.id;}],['Replace settings',()=>{if(window.confirm('Replace the saved procedure with the current settings?')){persistRecipes(recipes.map(a=>a.id===p.id?captureRecipe(p.name,p.description,p.favorite,p.id):a));manageRecipes();}}],['Duplicate',()=>{if(recipes.length>=100)throw Error('Preset library is full.');persistRecipes([...recipes,{...p,id:crypto.randomUUID(),name:(p.name+' copy').slice(0,80)}]);manageRecipes();}],['Delete',()=>{if(window.confirm('Delete preset '+p.name+'?')){persistRecipes(recipes.filter(a=>a.id!==p.id));manageRecipes();}}]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{fn();}catch(error){presetStatus(error.message);}};actions.append(b);}row.append(title,desc,actions);pq('library').append(row);}}
+function openPresets(save=false){if(running||scanning)return;pq('name').value='';pq('description').value='';pq('favorite').checked=false;delete pq('create').dataset.edit;pq('create').textContent='Save current settings as new preset';presetStatus('');manageRecipes();presetDialog.showModal();if(save)pq('name').focus();}
+presetDialog.querySelector('[data-close]').onclick=()=>presetDialog.close();
+$('preset-manage').onclick=()=>openPresets();$('preset-save').onclick=()=>openPresets(true);$('preset-select').onchange=()=>{const p=recipes.find(p=>p.id===$('preset-select').value);if(p)applyRecipe(p);};
+pq('create').onclick=()=>{try{const existing=recipes.find(p=>p.id===pq('create').dataset.edit),name=pq('name').value.trim();if(!name)throw Error('Enter a preset name.');if(!existing&&recipes.length>=100)throw Error('Preset library is full.');const p=existing?cleanRecipe({...existing,name,description:pq('description').value,favorite:pq('favorite').checked}):captureRecipe(name,pq('description').value,pq('favorite').checked);persistRecipes(existing?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(p.id);manageRecipes();delete pq('create').dataset.edit;pq('create').textContent='Save current settings as new preset';pq('name').value='';pq('description').value='';pq('favorite').checked=false;presetStatus('Saved '+p.name+'.');}catch(error){presetStatus(error.message);}};
+pq('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,presets:recipes},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Chomp-presets.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);};
+pq('import').onclick=()=>pq('file').click();pq('file').onchange=async()=>{const file=pq('file').files[0];pq('file').value='';if(!file)return;try{if(file.size>1024*1024)throw Error('Preset library exceeds 1 MB.');const incoming=parseRecipes(await file.text());if(recipes.length+incoming.length>100)throw Error('Import exceeds the 100-preset limit.');persistRecipes([...recipes,...incoming.map(p=>({...p,id:crypto.randomUUID()}))]);manageRecipes();presetStatus('Imported '+incoming.length+' presets.');}catch(error){presetStatus(error.message);}};
+refreshRecipes();
 setWorkspace('compress');updatePreviewSplit();buttonState();
 auxiliaryWorkspace=mountExtras({api,selectedItem,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='studio')updateDialogOpen=false;else updateDialogOpen=true;$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{if(!running){$('quality').value=p.defaultQuality;quality();}}});
 if(api){api.getPreferences().then(p=>{$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio')auxiliaryWorkspace.openStudio();else if(workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);return result;});};}else $('pdf-import-toggle').disabled=true;

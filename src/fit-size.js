@@ -1,4 +1,4 @@
-export async function fitImage({ width, height, quality, maxBytes, lossless }, encodeAt) {
+export async function fitImage({ width, height, quality, maxBytes, preserveDimensions=false, lossless }, encodeAt) {
   const attempt = async (w, h, q) => ({ buffer: await encodeAt(w, h, q), width: w, height: h, quality: q });
   for (let step = 0; step < 16; step++) {
     const high = await attempt(width, height, quality);
@@ -15,6 +15,7 @@ export async function fitImage({ width, height, quality, maxBytes, lossless }, e
         return best;
       }
     }
+    if(preserveDimensions)throw Error('The selected file size cannot be reached at these exact dimensions. Increase the size limit.');
     if (width === 1 && height === 1) throw new Error('This image cannot fit the selected file size. Increase the limit.');
     const scale = Math.min(.8, Math.sqrt(maxBytes / smallest.buffer.byteLength) * .85);
     width = Math.max(1, Math.floor(width * scale)); height = Math.max(1, Math.floor(height * scale));
