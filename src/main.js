@@ -360,15 +360,16 @@ const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',metadata:'
 // The input formats are intentionally shared, including SVG. These lists only
 // restrict OUTPUT choices, so SVG -> PNG/JPEG/WebP/AVIF remains possible in Convert.
 const outputFormats={
-  compress:['original','webp','jpg','png','avif','ico','svg'],
+  compress:['original','webp','jpg','png','avif','ico'],
   video:['original','webp','jpg','png','avif'],
   convert:['webp','jpg','png','avif','ico'],
   metadata:['png'],
   vectorize:['svg']
 };
 const optionLabels=new Map([...$('format').options].map(option=>[option.value,option.textContent]));
+function availableFormats(){return activeRecipe&&workspaceMode==='compress'?[...outputFormats.compress,'svg']:outputFormats[workspaceMode];}
 function syncOutputFormats(){
-  const values=mode()==='replace'?['original']:outputFormats[workspaceMode];
+  const values=mode()==='replace'?['original']:availableFormats();
   const requested=mode()==='replace'?'original':preferredFormats[workspaceMode];
   $('format').replaceChildren(...values.map(value=>new Option(optionLabels.get(value),value)));
   $('format').value=values.includes(requested)?requested:values[0];
@@ -1185,7 +1186,7 @@ async function renderPreview(){
 let auxiliaryWorkspace=null;
 function setWorkspace(next,keepRecipe=false){
   if(running||!workspaceCopy[next])return;
-  if(!keepRecipe&&activeRecipe){activeRecipe=null;refreshRecipes();}
+  if(!keepRecipe&&activeRecipe){activeRecipe=null;if(preferredFormats.compress==='svg')preferredFormats.compress='webp';refreshRecipes();}
   auxiliaryWorkspace?.hide();$('processing-workspace').hidden=false;
   $('studio-open').classList.remove('active');$('studio-open').removeAttribute('aria-current');$('updates-open').classList.remove('active');$('updates-open').removeAttribute('aria-current');
   $('document-options').hidden=!['compress','convert','vectorize'].includes(next);
@@ -1662,7 +1663,7 @@ $('format').onchange = () => {
     (format === 'original' && items.length > 0 && items.every(item => ['png','svg','ico'].includes(item.format)));
   const opaque = format === 'jpg' || (format === 'original' && items.some(item => item.format === 'jpg'));
   // Preserve each workspace's last valid non-destructive output format.
-  if(mode()!=='replace'&&outputFormats[workspaceMode].includes(format))
+  if(mode()!=='replace'&&availableFormats().includes(format))
     preferredFormats[workspaceMode]=format;
   $('quality').disabled = lossless;
   document.querySelectorAll('[data-quality]').forEach(el => el.disabled = lossless);
@@ -1917,11 +1918,11 @@ const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('sta
 function manageRecipes(){pq('library').replaceChildren();for(const p of [...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name))){const row=document.createElement('div');row.className='preset-library-row';const title=document.createElement('strong');title.textContent=(p.favorite?'★ ':'')+p.name;const desc=document.createElement('small');desc.textContent=presetSummary(p)+(p.description?' · '+p.description:'');const actions=document.createElement('div');for(const [label,fn] of [['Apply',()=>{applyRecipe(p);presetDialog.close();}],['Edit workflow',()=>{presetDialog.close();wizard.open(p,'edit');}],['Replace settings',()=>{if(window.confirm('Replace the saved procedure with the current settings?')){persistRecipes(recipes.map(a=>a.id===p.id?captureRecipe(p.name,p.description,p.favorite,p.id):a));manageRecipes();}}],['Duplicate',()=>{if(recipes.length>=100)throw Error('Preset library is full.');persistRecipes([...recipes,{...p,id:crypto.randomUUID(),name:(p.name+' copy').slice(0,80)}]);manageRecipes();}],['Delete',()=>{if(window.confirm('Delete preset '+p.name+'?')){persistRecipes(recipes.filter(a=>a.id!==p.id));manageRecipes();}}]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{fn();}catch(error){presetStatus(error.message);}};actions.append(b);}row.append(title,desc,actions);pq('library').append(row);}}
 function openPresets(save=false){if(running||scanning)return;pq('name').value='';pq('description').value='';pq('favorite').checked=false;delete pq('create').dataset.edit;pq('create').textContent='Save current settings as new preset';presetStatus('');manageRecipes();presetDialog.showModal();if(save)pq('name').focus();}
 presetDialog.querySelector('[data-close]').onclick=()=>presetDialog.close();
-$('preset-manage').onclick=()=>openPresets();$('preset-save').onclick=()=>openPresets(true);$('preset-select').onchange=()=>{const p=recipes.find(p=>p.id===$('preset-select').value);if(p)applyRecipe(p);else{activeRecipe=null;refreshRecipes();buttonState();queuePreview();}};
+$('preset-manage').onclick=()=>openPresets();$('preset-save').onclick=()=>openPresets(true);$('preset-select').onchange=()=>{const p=recipes.find(p=>p.id===$('preset-select').value);if(p)applyRecipe(p);else{activeRecipe=null;if(preferredFormats.compress==='svg')preferredFormats.compress='webp';refreshRecipes();syncOutputFormats();buttonState();queuePreview();}};
 pq('create').onclick=()=>{try{const existing=recipes.find(p=>p.id===pq('create').dataset.edit),name=pq('name').value.trim();if(!name)throw Error('Enter a preset name.');if(!existing&&recipes.length>=100)throw Error('Preset library is full.');const p=existing?cleanRecipe({...existing,name,description:pq('description').value,favorite:pq('favorite').checked}):captureRecipe(name,pq('description').value,pq('favorite').checked);persistRecipes(existing?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(p.id);manageRecipes();delete pq('create').dataset.edit;pq('create').textContent='Save current settings as new preset';pq('name').value='';pq('description').value='';pq('favorite').checked=false;presetStatus('Saved '+p.name+'.');}catch(error){presetStatus(error.message);}};
 pq('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,presets:recipes},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='Chomp-presets.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);};
 pq('import').onclick=()=>pq('file').click();pq('file').onchange=async()=>{const file=pq('file').files[0];pq('file').value='';if(!file)return;try{if(file.size>1024*1024)throw Error('Preset library exceeds 1 MB.');const incoming=parseRecipes(await file.text());if(recipes.length+incoming.length>100)throw Error('Import exceeds the 100-preset limit.');persistRecipes([...recipes,...incoming.map(p=>({...p,id:crypto.randomUUID()}))]);manageRecipes();presetStatus('Imported '+incoming.length+' presets.');}catch(error){presetStatus(error.message);}};
-const wizard=mountPresetWizard({optionsFor:(key,workspace)=>{if(key==='format')return (outputFormats[workspace]||['png']).map(k=>[k,optionLabels.get(k)||k]);return [...$(key).options].map(o=>[o.value,o.textContent]);},onSave:(p,mode)=>{if(mode!=='edit'&&recipes.length>=100)throw Error('Preset library is full.');persistRecipes(mode==='edit'?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(activeRecipe?.id||'');notice('Saved personal workflow: '+p.name+' — select it to apply.');}});
+const wizard=mountPresetWizard({optionsFor:(key,workspace)=>{if(key==='format')return (workspace==='compress'?[...outputFormats.compress,'svg']:(outputFormats[workspace]||['png'])).map(k=>[k,optionLabels.get(k)||k]);return [...$(key).options].map(o=>[o.value,o.textContent]);},onSave:(p,mode)=>{if(mode!=='edit'&&recipes.length>=100)throw Error('Preset library is full.');persistRecipes(mode==='edit'?recipes.map(a=>a.id===p.id?p:a):[...recipes,p]);refreshRecipes(activeRecipe?.id||'');notice('Saved personal workflow: '+p.name+' — select it to apply.');}});
 $('preset-wizard').onclick=()=>{if(!running&&!scanning)wizard.open();};
 refreshRecipes();
 setWorkspace('compress');updatePreviewSplit();buttonState();

@@ -47,16 +47,16 @@ function lineMatch(rgb, seed, matte) {
 }
 function backgroundStats(image, matte) {
   const {data}=image, n=data.length/4, stride=Math.max(1,Math.ceil(n/24000));
-  let near=0,opaque=0,transparent=0,sampled=0;
+  let near=0,opaque=0,transparent=0,sampled=0,peak=0,strong=0;for(let p=3;p<data.length;p+=4)peak=Math.max(peak,data[p]);
   for(let i=0;i<n;i+=stride){
     const p=i*4,alpha=data[p+3];sampled++;
-    if(alpha<=8)transparent++;
+    if(alpha<=8)transparent++;if(alpha>=Math.max(9,peak*.8))strong++;
     if(alpha>=240){
       opaque++;
       if(colorDistance2(colorAt(data,i),matte)<29*29*3)near++;
     }
   }
-  return {nearFraction:near/sampled,opaqueFraction:opaque/sampled,transparentFraction:transparent/sampled};
+  return {nearFraction:near/sampled,opaqueFraction:opaque/sampled,strongFraction:strong/sampled,transparentFraction:transparent/sampled};
 }
 function binColors(image, matte, matteAware, detail, colorLimit = 0) {
   const {data}=image,n=data.length/4,stride=Math.max(1,Math.ceil(n/40000));
@@ -137,7 +137,7 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   const opaqueBackground=corners.opaque&&corners.consistent&&stats.nearFraction>=(overrides.force?.08:.45)&&stats.opaqueFraction>.96;
   // Explicit Logo & text mode accepts lower background coverage, but still
   // requires a coherent matte and a few stable ink colors.
-  const transparentLogo=stats.transparentFraction>(overrides.force?.01:.12)&&stats.opaqueFraction>.015;
+  const transparentLogo=stats.transparentFraction>(overrides.force?.01:.12)&&stats.strongFraction>.015;
   if(!opaqueBackground&&!transparentLogo)return null;
   // The background remover keeps RGB while clearing alpha. On a JPEG the
   // resulting transparent corner may still be white: reuse that matte so
@@ -166,7 +166,7 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   let retainedMattePixels=0;
   for(let i=0;i<indices.length;i++){
     const p=i*4,alpha=data[p+3];
-    if(alpha<Math.max(1,maximumAlpha*(coverage?.length?.08:.34)))continue;
+    if(alpha<Math.max(1,maximumAlpha*(coverage ? .08 : .34)))continue;
     const rgb=colorAt(data,i);
     if(matteAware&&colorDistance2(rgb,matte)<32*32) {
       // Edge-only removal intentionally retains enclosed background islands
