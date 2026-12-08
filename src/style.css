@@ -844,3 +844,15 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-workspace.studio-mac-layout .studio-tools .studio-tool-grid{display:flex;flex-direction:column;align-items:stretch;min-height:0;max-height:100%;flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;overscroll-behavior:contain}
 .studio-workspace.studio-mac-layout .studio-tool-grid button{flex:0 0 auto;min-width:0;app-region:no-drag;-webkit-app-region:no-drag}
 .studio-toolbar-tooltip{max-width:calc(100vw - 8px);white-space:normal;overflow-wrap:anywhere}
+
+/* RC1: native material hierarchy follows macOS. The grid still reserves space
+   for every docked pane, and a transparent renderer is enabled only after IPC
+   confirms the corresponding AppKit surface. No glass-on-glass CSS blur. */
+:root[data-platform=darwin] .studio-mac-layout .studio-layers-panel{border-radius:12px;margin:4px 3px;}
+:root[data-platform=darwin] .studio-mac-layout .studio-tools{border-radius:12px;margin:4px 3px;}
+:root[data-platform=darwin] .studio-mac-layout .studio-inspector{border-radius:0;}
+:root[data-platform=darwin][data-glass=native]:has(.studio-workspace[data-native-panels=true]:not([hidden])) .main-content{background:transparent;}
+:root[data-platform=darwin][data-glass=native]:has(.studio-workspace[data-native-panels=true]:not([hidden])) .titlebar{background:var(--glass-wash);color:var(--ink);}
+:root[data-platform=darwin][data-glass=native] #app-sidebar[data-native-glass-panel]{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink);}
+:root[data-platform=darwin][data-glass=native] .studio-workspace[data-native-panels=true] :is(.studio-layers-panel,.studio-inspector,.studio-tools)[data-native-glass-panel]{color:var(--ink);}
+@media(prefers-reduced-transparency:reduce){:root[data-platform=darwin][data-glass=native] #app-sidebar[data-native-glass-panel]{background:var(--surface)}:root[data-platform=darwin][data-glass=native]:has(.studio-workspace[data-native-panels=true]:not([hidden])) .titlebar{background:var(--surface)}}
