@@ -219,6 +219,26 @@
     "label": "Format",
     "items": [
       [
+        "transform-layer",
+        "Transform Layer…",
+        "unlocked"
+      ],
+      [
+        "perspective-warp",
+        "Perspective Transform…",
+        "photo"
+      ],
+      [
+        "mesh-warp",
+        "Mesh Warp…",
+        "photo"
+      ],
+      [
+        "reset-warp",
+        "Reset Warp",
+        "photo"
+      ],
+      [
         "edit-text",
         "Edit Text on Canvas",
         "text"
