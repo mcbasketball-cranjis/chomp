@@ -45,6 +45,8 @@ let activeVideoJob = null;
 let themePreference = 'system';
 let preferences = { ...defaults,updateChannel:'stable' };
 let studioDirty=false;
+const studioMenuCatalog=require('./studio-menu.json');let studioMenuState={active:false};
+function refreshStudioMenu(){if(process.platform!=='darwin')return;const items=Menu.getApplicationMenu();if(!items)return;for(const group of studioMenuCatalog)for(const [id,,requires] of group.items){const item=items.getMenuItemById('studio-'+id);if(item)item.enabled=!!studioMenuState.active&&(!requires||!!studioMenuState[requires])&&(id!=='undo'||studioMenuState.undo)&&(id!=='redo'||studioMenuState.redo)&&(id!=='paste-layer'||studioMenuState.paste);}}
 const preferencePath=()=>path.join(app.getPath('userData'),'preferences.json');
 let preferenceWrites=Promise.resolve();
 function persistPreferences(){
@@ -152,6 +154,7 @@ app.whenReady().then(async () => {
   handle('send-feedback',submitFeedback);
   handle('set-preference',async (key,value)=>{preferences[key]=validateOption(key,value);await persistPreferences();if(key==='autoUpdateChecks'){updates.dispose();if(value)updates.start();}return {...preferences,theme:themePreference,version:app.getVersion()};});
   handle('studio-dirty',value=>{studioDirty=value===true;});
+  handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','raster','selection','artwork','undo','redo','paste'].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
   handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
   handle('studio-save-project',async bytes=>{
     if(activeBatch||preparing||activeWrites)throw Error('Finish the current operation first.');
@@ -334,8 +337,12 @@ app.whenReady().then(async () => {
     win.webContents.once('did-finish-load', () => {if(macGlass.supported){win.setWindowButtonVisibility(true);updateTheme();}win.webContents.send('update-status', updates.getState());});
     win.on('focus',()=>{if(macGlass.supported)updateTheme();});win.on('blur',()=>macGlass?.setLoupe(win,null));win.on('resize',()=>macGlass?.setLoupe(win,null));
   }
-  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: app.name, submenu: [{label:'About Chomp',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}] }, { role: 'editMenu' }, { label: 'Appearance', submenu: ['system','light','dark'].map(theme => ({ label: theme[0].toUpperCase()+theme.slice(1), type: 'radio', checked: themePreference === theme, click: async () => { themePreference=theme; nativeTheme.themeSource=theme; await persistPreferences(); updateTheme(); } })) }, { role: 'windowMenu' }]));
-  else Menu.setApplicationMenu(null);
+  if(process.platform==='darwin'){
+    const application={label:app.name,submenu:[{label:'About Chomp',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings','general')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]};
+    const studioMenus=studioMenuCatalog.map(group=>({label:group.label,submenu:[...(group.label==='Edit'?[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'},{type:'separator'}]:[]),...group.items.map(([id,label])=>({id:'studio-'+id,label,enabled:false,click:()=>{if(win&&!win.isDestroyed())win.webContents.send('studio-command',id);}}))]}));
+    const appearance={label:'Appearance',submenu:['system','light','dark'].map(theme=>({label:theme[0].toUpperCase()+theme.slice(1),type:'radio',checked:themePreference===theme,click:async()=>{themePreference=theme;nativeTheme.themeSource=theme;await persistPreferences();updateTheme();}}))};
+    Menu.setApplicationMenu(Menu.buildFromTemplate([application,...studioMenus,appearance,{role:'windowMenu'}]));refreshStudioMenu();
+  }else Menu.setApplicationMenu(null);
   createWindow();
   if(preferences.autoUpdateChecks)updates.start();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

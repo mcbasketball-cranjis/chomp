@@ -1,0 +1,318 @@
+[
+  {
+    "label": "File",
+    "items": [
+      [
+        "new",
+        "New Project…"
+      ],
+      [
+        "open",
+        "Open Image…"
+      ],
+      [
+        "project-open",
+        "Open Project…"
+      ],
+      [
+        "add",
+        "Place Image…"
+      ],
+      [
+        "project-save",
+        "Save Project…"
+      ],
+      [
+        "export",
+        "Export…"
+      ],
+      [
+        "close-tab",
+        "Close Project"
+      ],
+      [
+        "next-tab",
+        "Next Project"
+      ],
+      [
+        "previous-tab",
+        "Previous Project"
+      ]
+    ]
+  },
+  {
+    "label": "Edit",
+    "items": [
+      [
+        "undo",
+        "Undo"
+      ],
+      [
+        "redo",
+        "Redo"
+      ],
+      [
+        "copy-layer",
+        "Copy Layer",
+        "layer"
+      ],
+      [
+        "cut-layer",
+        "Cut Layer",
+        "unlocked"
+      ],
+      [
+        "paste-layer",
+        "Paste Layer"
+      ],
+      [
+        "duplicate",
+        "Duplicate Layer",
+        "unlocked"
+      ],
+      [
+        "delete",
+        "Delete Layer",
+        "unlocked"
+      ]
+    ]
+  },
+  {
+    "label": "Image",
+    "items": [
+      [
+        "image-size",
+        "Resize Image…"
+      ],
+      [
+        "canvas-size",
+        "Canvas Size…"
+      ],
+      [
+        "rotate-cw",
+        "Rotate Image Right"
+      ],
+      [
+        "rotate-ccw",
+        "Rotate Image Left"
+      ],
+      [
+        "flip-image-x",
+        "Flip Image Horizontally"
+      ],
+      [
+        "flip-image-y",
+        "Flip Image Vertically"
+      ],
+      [
+        "trim-image",
+        "Trim Transparent Edges",
+        "artwork"
+      ]
+    ]
+  },
+  {
+    "label": "Layer",
+    "items": [
+      [
+        "layer-top",
+        "Bring to Front",
+        "unlocked"
+      ],
+      [
+        "layer-bottom",
+        "Send to Back",
+        "unlocked"
+      ],
+      [
+        "up",
+        "Bring Forward",
+        "unlocked"
+      ],
+      [
+        "down",
+        "Send Backward",
+        "unlocked"
+      ],
+      [
+        "hide",
+        "Toggle Visibility",
+        "layer"
+      ],
+      [
+        "lock",
+        "Toggle Lock",
+        "layer"
+      ],
+      [
+        "center-layer",
+        "Center on Canvas",
+        "unlocked"
+      ],
+      [
+        "fit-layer",
+        "Fit to Canvas",
+        "unlocked"
+      ],
+      [
+        "fill-layer",
+        "Fill Canvas",
+        "unlocked"
+      ],
+      [
+        "rasterize-layer",
+        "Rasterize Layer",
+        "unlocked"
+      ],
+      [
+        "stamp-visible",
+        "New Layer from Visible",
+        "artwork"
+      ],
+      [
+        "flatten-image",
+        "Flatten Image…",
+        "artwork"
+      ]
+    ]
+  },
+  {
+    "label": "Adjustments",
+    "items": [
+      [
+        "adjustments",
+        "Color Adjustments…",
+        "photo"
+      ],
+      [
+        "auto-levels",
+        "Auto Levels",
+        "photo"
+      ],
+      [
+        "reset-adjustments",
+        "Reset Adjustments",
+        "photo"
+      ],
+      [
+        "copy-adjustments",
+        "Copy Adjustments",
+        "photo"
+      ],
+      [
+        "paste-adjustments",
+        "Paste Adjustments",
+        "photo"
+      ],
+      [
+        "preset-neutral",
+        "Natural",
+        "photo"
+      ],
+      [
+        "preset-warm",
+        "Warm Film",
+        "photo"
+      ],
+      [
+        "preset-cool",
+        "Cool Cinema",
+        "photo"
+      ],
+      [
+        "preset-mono",
+        "Black & White",
+        "photo"
+      ],
+      [
+        "preset-fade",
+        "Matte Fade",
+        "photo"
+      ],
+      [
+        "preset-vivid",
+        "Vivid",
+        "photo"
+      ]
+    ]
+  },
+  {
+    "label": "Select",
+    "items": [
+      [
+        "select-all",
+        "Select All Pixels",
+        "raster"
+      ],
+      [
+        "select-clear",
+        "Deselect",
+        "selection"
+      ],
+      [
+        "select-invert",
+        "Invert Selection",
+        "selection"
+      ],
+      [
+        "selection-grow",
+        "Grow Selection…",
+        "selection"
+      ],
+      [
+        "selection-shrink",
+        "Shrink Selection…",
+        "selection"
+      ],
+      [
+        "selection-border",
+        "Selection Border…",
+        "selection"
+      ],
+      [
+        "select-copy",
+        "Copy Selection to Layer",
+        "selection"
+      ],
+      [
+        "select-delete",
+        "Clear Selected Pixels",
+        "selection"
+      ]
+    ]
+  },
+  {
+    "label": "View",
+    "items": [
+      [
+        "fit",
+        "Fit Canvas"
+      ],
+      [
+        "actual",
+        "Actual Pixels"
+      ],
+      [
+        "zoom-in",
+        "Zoom In"
+      ],
+      [
+        "zoom-out",
+        "Zoom Out"
+      ],
+      [
+        "focus",
+        "Toggle Inspector"
+      ],
+      [
+        "toggle-sidebar",
+        "Toggle Sidebar"
+      ],
+      [
+        "selection-outline",
+        "Toggle Selection Overlay",
+        "selection"
+      ]
+    ]
+  }
+]
