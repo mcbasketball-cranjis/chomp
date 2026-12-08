@@ -46,6 +46,7 @@ const missing = required.filter(name => !assets.has(name) || (typeof assets.get(
 if (missing.length) throw new Error('Refusing to publish incomplete release. Missing or empty assets: ' + missing.join(', '));
 
 console.log(`Validated ${required.length} required Windows/macOS files (${assets.size} uploaded assets total).`);
+if (process.argv.includes('--verify-only')) { console.log('All required assets verified; release remains a draft for visual approval.'); process.exit(0); }
 gh('release', 'edit', tag, '--draft=false', ...(beta?['--prerelease','--latest=false']:['--prerelease=false','--latest=true']), '--title', `Chomp ${version}`, '--notes-file', 'RELEASE_NOTES.md');
 const confirmed = JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,isPrerelease,url'));
 if (confirmed.isPrerelease!==beta) throw new Error('Published channel mismatch.');

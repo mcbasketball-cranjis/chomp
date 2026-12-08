@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'release/2.6.0-rc.1']
     tags: ['v*']
 permissions:
   contents: read
@@ -49,12 +49,16 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]*$ ]]; then
             channel=beta
-            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
-              echo "Beta publishing requires an explicit version tag." >&2
+            if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "release/$version" ]]; then
+              echo "Beta publishing requires a matching version tag or release branch." >&2
               exit 1
             fi
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             channel=stable
+            if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "main" ]]; then
+              echo 'Stable publication is forbidden from a beta branch.' >&2
+              exit 1
+            fi
           else
             echo "Unsupported release version." >&2
             exit 1
@@ -89,6 +93,85 @@ jobs:
             gh release create "$tag" "${args[@]}"
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
+  rc1-source:
+    needs: prepare-release
+    if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.1' && needs.prepare-release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged upstream source and assemble exact RC1 corresponding source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          old=28f602e739577a5af80143aece5a20e6980a1815
+          # Do not reuse upstream materials if the engine staging or dependencies changed.
+          git diff --exit-code "$old" "$GITHUB_SHA" -- scripts/prepare-document-runtime.mjs document-runtime document-tools.lock.json pnpm-lock.yaml
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          gh release download v2.6.0-beta.10 --pattern 'Chomp-document-runtime-source.tar.gz' --dir "$work"
+          printf '%s  %s\n' 289b1061a5e63a9318b4263b7e59e72556f66bf21fccd2bd83ac6b6c9a1b3191 Chomp-document-runtime-source.tar.gz | sha256sum --check -
+          tar -xzf Chomp-document-runtime-source.tar.gz
+          cd chomp-corresponding-source
+          sha256sum --check SHA256SUMS
+          test -s wghostscript-0.2.0-source.tar.gz
+          test -s ghostpdl-10.08.0-source.tar.gz
+          test -s ghostpdl-pinned-source.tar.gz
+          test -s mupdf-1.28.6-source.tar.gz
+          # Replace the old application/wrapper source; upstream archives are unchanged.
+          rm chomp-beta10-source.tar.gz chomp-files.txt
+          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-rc1/ -o "$PWD/chomp-rc1-source.tar.gz" "$GITHUB_SHA"
+          tar -tzf chomp-rc1-source.tar.gz > chomp-files.txt
+          grep -q 'document-runtime/convert.mjs' chomp-files.txt
+          grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
+          sed -i -e 's/2\.6\.0-beta\.10/2.6.0-rc.1/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
+          grep -F "$GITHUB_SHA" README.txt
+          sha256sum *.tar.gz *.json *.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cd "$work"
+          rm Chomp-document-runtime-source.tar.gz
+          tar -czf Chomp-document-runtime-source.tar.gz chomp-corresponding-source
+          sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
+          sha256sum --check Chomp-document-runtime-source.sha256
+          test "$(gh release view v2.6.0-rc.1 --json isDraft --jq .isDraft)" = true
+          gh release upload v2.6.0-rc.1 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
+          echo 'Verified source attached to RC1 draft before packaging.'
+  beta-validate:
+    needs: prepare-release
+    if: needs.prepare-release.outputs.channel == 'beta' && needs.prepare-release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pnpm prepare:documents
+      - run: pnpm test:documents:real
+      - run: pnpm build
+      - run: node node_modules/electron/install.js
+      - run: xvfb-run --auto-servernum pnpm test:vector
+      - run: xvfb-run --auto-servernum pnpm test:desktop
+      - run: xvfb-run --auto-servernum node tests/document-desktop.cjs
+      - run: xvfb-run --auto-servernum node tests/mixed-media-desktop.cjs
+      - run: xvfb-run --auto-servernum pnpm test:folders
+      - run: xvfb-run --auto-servernum pnpm test:appearance
   native-desktop-preflight:
     needs: prepare-release
     if: needs.prepare-release.outputs.skip != 'true'
@@ -145,8 +228,8 @@ jobs:
           path: test-results/*regression-failure.png
           if-no-files-found: ignore
   build:
-    needs: [prepare-release, native-desktop-preflight]
-    if: needs.prepare-release.outputs.skip != 'true'
+    needs: [prepare-release, native-desktop-preflight, beta-validate, rc1-source]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-rc.1' || needs.rc1-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -298,8 +381,8 @@ jobs:
             echo "::endgroup::"
           done
   release:
-    needs: [prepare-release, build, video-smoke]
-    if: needs.prepare-release.outputs.skip != 'true'
+    needs: [prepare-release, build, video-smoke, beta-validate, rc1-source]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-rc.1' || needs.rc1-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -310,6 +393,7 @@ jobs:
           node-version: 24
       # Do not distribute the AGPL document helper without its reviewed corresponding source.
       - name: Attach verified document runtime corresponding source
+        if: needs.prepare-release.outputs.tag != 'v2.6.0-rc.1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -327,9 +411,20 @@ jobs:
           printf '%s  %s\n' "$DOCUMENT_SOURCE_SHA256" "$archive" | sha256sum --check -
           tar -tzf "$archive" >/dev/null
           gh release upload "$RELEASE_TAG" "$archive" --clobber
+      - name: Confirm RC1 source attachments
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view v2.6.0-rc.1 --json assets --jq '.assets[].name' > /tmp/rc1-assets.txt
+          grep -Fx Chomp-document-runtime-source.tar.gz /tmp/rc1-assets.txt
+          grep -Fx Chomp-document-runtime-source.sha256 /tmp/rc1-assets.txt
       # The release stays a draft until every expected Mac/Windows asset exists.
       - name: Verify all package uploads and publish Chomp
-        run: node scripts/release.mjs
+        run: node scripts/release.mjs --verify-only
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
