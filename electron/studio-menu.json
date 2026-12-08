@@ -219,6 +219,21 @@
     "label": "Format",
     "items": [
       [
+        "edit-text",
+        "Edit Text on Canvas",
+        "text"
+      ],
+      [
+        "text-auto-width",
+        "Text: Automatic Width",
+        "text"
+      ],
+      [
+        "text-fixed-width",
+        "Text: Fixed Width",
+        "text"
+      ],
+      [
         "convert-path",
         "Convert Shape to Editable Path",
         "shape"
