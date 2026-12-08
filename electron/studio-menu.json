@@ -666,6 +666,18 @@
         "selection-outline",
         "Toggle Selection Overlay",
         "selection"
+      ],
+      [
+        "layers-toggle",
+        "Toggle Layers"
+      ],
+      [
+        "tools-toggle",
+        "Toggle Tools"
+      ],
+      [
+        "canvas-only",
+        "Canvas Only"
       ]
     ]
   }
