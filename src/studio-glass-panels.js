@@ -1,14 +1,15 @@
 // Actual AppKit glass is acknowledged by the main process before making
 // the Chromium material transparent. Controls stay real DOM elements.
-// Docked panes own their backgrounds. Only compact toolbar groups use native glass.
-const selectors=['.studio-file-group','.studio-header-actions'];
+// Material changes do not change layout: docked sidebars and the edge-to-edge
+// inspector keep their reserved grid tracks; each gets exactly one native surface.
+const selectors=['.studio-file-group','.studio-header-actions','.studio-layers-panel','.studio-inspector','.studio-tools'];
 const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
 const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
 const round=n=>Math.round(n*100)/100;
 export function cutoutPath(bounds,panels){const w=round(bounds.width),h=round(bounds.height);let p='M0 0H'+w+'V'+h+'H0Z';for(const r of panels){if(r.x>=bounds.x+bounds.width||r.y>=bounds.y+bounds.height||r.x+r.width<=bounds.x||r.y+r.height<=bounds.y)continue;const x=round(r.x-bounds.x),y=round(r.y-bounds.y),right=round(x+r.width),bottom=round(y+r.height),a=round(Math.min(r.radius,r.width/2,r.height/2));p+=' M'+(x+a)+' '+y+'H'+(right-a)+'Q'+right+' '+y+' '+right+' '+(y+a)+'V'+(bottom-a)+'Q'+right+' '+bottom+' '+(right-a)+' '+bottom+'H'+(x+a)+'Q'+x+' '+bottom+' '+x+' '+(bottom-a)+'V'+(y+a)+'Q'+x+' '+y+' '+(x+a)+' '+y+'Z';}return 'path(evenodd,"'+p+'")';}
 export function mountGlassPanels({api,workspace,canvas,board,header}) {
  if(!api?.setGlassPanels||!/Mac/.test(navigator.platform))return {layout(){},artwork(){}};
- const root=document.documentElement,preview=document.createElement('canvas'),elements=selectors.map(s=>workspace.querySelector(s)).filter(Boolean);
+ const root=document.documentElement,preview=document.createElement('canvas'),elements=[...selectors.map(s=>workspace.querySelector(s)),document.getElementById('app-sidebar')].filter(Boolean);
  let scheduled=0,inflight=false,again=false,revision=0,sentRevision=-1,lastImage=0,imageTimer=0,lastGeometry='',native=false;
  const enabled=()=>root.dataset.platform==='darwin'&&root.dataset.glass==='native'&&!workspace.hidden&&!workspace.classList.contains('studio-canvas-only')&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-transparency: reduce)').matches;
  function clearVisual(){workspace.removeAttribute('data-native-panels');for(const el of elements)el.removeAttribute('data-native-glass-panel');board.style.removeProperty('--native-board-clip');header.style.removeProperty('--native-header-clip');}
