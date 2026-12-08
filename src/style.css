@@ -838,3 +838,9 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-workspace.studio-mac-layout .studio-inspector #s-properties:not([hidden]){flex:none;min-width:0;max-width:100%}.studio-workspace.studio-mac-layout .studio-inspector #s-properties label{min-width:0}.studio-workspace.studio-mac-layout .studio-inspector #s-properties :is(input,select,button){max-width:100%;min-width:0}
 
 .studio-workspace.studio-mac-layout .studio-layers-panel .studio-layer-header{padding:2px 0 0}.studio-workspace.studio-mac-layout .studio-layer-header h3{font-size:15px;font-weight:650}.studio-workspace.studio-mac-layout .studio-layer-row{min-height:44px}.studio-workspace.studio-mac-layout .studio-tools{scrollbar-width:thin}.studio-workspace.studio-mac-layout .studio-board{isolation:isolate}.studio-workspace.studio-mac-layout .studio-ruler{font-variant-numeric:tabular-nums}
+
+/* RC1 interaction: one scroll owner for the right tool rail, stable hit targets. */
+.studio-workspace.studio-mac-layout .studio-tools{overflow:hidden;align-items:stretch;app-region:no-drag;-webkit-app-region:no-drag}
+.studio-workspace.studio-mac-layout .studio-tools .studio-tool-grid{display:flex;flex-direction:column;align-items:stretch;min-height:0;max-height:100%;flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;overscroll-behavior:contain}
+.studio-workspace.studio-mac-layout .studio-tool-grid button{flex:0 0 auto;min-width:0;app-region:no-drag;-webkit-app-region:no-drag}
+.studio-toolbar-tooltip{max-width:calc(100vw - 8px);white-space:normal;overflow-wrap:anywhere}
