@@ -46,23 +46,16 @@ jobs:
           test -f native/Dockerfile
           test -f native/scripts/build-ghostscript.sh
           test -f native/scripts/build-wasm.sh
-          # Resolve the pinned source configuration in an isolated, read-only job.
-          # This is the upstream release's exact settings file, not an arbitrary version guess.
-          readarray -t gs_config < <(bash -c 'source native/settings/common.sh >/dev/null; printf "%s\n%s\n" "$GHOSTPDL_SOURCE_REPO" "$GHOSTPDL_SOURCE_TAG"')
-          gs_repo="${gs_config[0]:-}"
-          gs_tag="${gs_config[1]:-}"
-          printf 'GhostPDL repository: %s\nGhostPDL tag: %s\n' "$gs_repo" "$gs_tag"
-          # If the wrapper uses the canonical upstream source tag, the full
-          # upstream release archive below supplies the source and delegates.
-          # Otherwise preserve the actual fork/revision too, including submodules.
-          if [[ "$gs_tag" != ghostpdl-10.08.0 || ( "$gs_repo" != https://github.com/ArtifexSoftware/ghostpdl.git && "$gs_repo" != https://github.com/ArtifexSoftware/ghostpdl ) ]]; then
-            [[ "$gs_repo" =~ ^https://(github\.com|gitlab\.com)/[A-Za-z0-9._/-]+$ && "$gs_tag" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Unrecognized pinned GhostPDL source; cannot establish complete source"; exit 1; }
-            git clone --depth=1 --branch "$gs_tag" --recurse-submodules --shallow-submodules "$gs_repo" "$RUNNER_TEMP/ghostpdl-pinned"
-            git -C "$RUNNER_TEMP/ghostpdl-pinned" rev-parse HEAD > "$out/ghostpdl-pinned-revision.txt"
-            tar --exclude=.git -czf "$out/ghostpdl-pinned-source.tar.gz" -C "$RUNNER_TEMP" ghostpdl-pinned
-          else
-            printf '%s\n' 05631c2cba4e578fdd6bd25cae6f0939436de848 > "$out/ghostpdl-pinned-revision.txt"
-          fi
+          # Exact upstream build script hardcodes the URL; common.sh only exports the tag.
+          grep -F 'https://github.com/ArtifexSoftware/ghostpdl.git' native/scripts/fetch-sources.sh
+          grep -F 'GHOSTPDL_SOURCE_TAG="ghostpdl-10.08.0"' native/settings/common.sh
+          gs_repo=https://github.com/ArtifexSoftware/ghostpdl.git
+          gs_tag=ghostpdl-10.08.0
+          git clone --depth=1 --branch "$gs_tag" --recurse-submodules --shallow-submodules "$gs_repo" "$RUNNER_TEMP/ghostpdl-pinned"
+          test "$(git -C "$RUNNER_TEMP/ghostpdl-pinned" rev-parse HEAD)" = 05631c2cba4e578fdd6bd25cae6f0939436de848
+          git -C "$RUNNER_TEMP/ghostpdl-pinned" rev-parse HEAD > "$out/ghostpdl-pinned-revision.txt"
+          git -C "$RUNNER_TEMP/ghostpdl-pinned" submodule status --recursive > "$out/ghostpdl-pinned-submodules.txt"
+          tar --exclude=.git -czf "$out/ghostpdl-pinned-source.tar.gz" -C "$RUNNER_TEMP" ghostpdl-pinned
           printf '%s\n%s\n' "$gs_repo" "$gs_tag" > "$out/ghostpdl-pinned-origin.txt"
           git submodule status --recursive > "$out/wghostscript-submodules.txt"
           tar --exclude=.git -czf "$out/wghostscript-0.2.0-source.tar.gz" -C "$RUNNER_TEMP" wghostscript
@@ -95,8 +88,8 @@ jobs:
           See docs/building.md and the upstream package's license notices.
           
           GhostPDL 10.08.0: full official Artifex source distribution, including
-          upstream delegate sources. If the wrapper pins a noncanonical source
-          reference, that exact checkout and its submodules are included separately.
+          upstream delegate sources. The exact pinned Git source checkout and
+          its submodules are included separately for autogen-based builds.
           
           MuPDF 1.28.6: official full source distribution, tag and npm gitHead
           da5f5eb890d7b3fb76903160b5f7f48ba1301492. See platform/wasm/BUILDING.md
@@ -127,6 +120,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
