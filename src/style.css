@@ -641,3 +641,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 :root[data-platform=darwin][data-glass=native] .sidebar .sidebar-divider,:root[data-platform=darwin][data-glass=native] .sidebar-updates{border-color:var(--glass-line)}
 :root[data-platform=darwin][data-glass=native] .main-content,:root[data-platform=darwin][data-glass=native] .studio-workspace,:root[data-platform=darwin][data-glass=native] #settings-workspace{background:var(--bg)}
 @media(prefers-reduced-transparency:reduce){:root[data-platform=darwin][data-glass=native] .sidebar,:root[data-platform=darwin][data-glass=native] .titlebar{background:var(--surface);color:var(--ink)}}
+
+.studio-color-loupe{position:fixed;width:188px;height:188px;z-index:2000;pointer-events:none;border-radius:28px;filter:drop-shadow(0 6px 11px #0006)}.studio-color-loupe canvas{display:block;width:188px;height:188px;background:none;image-rendering:auto}.studio-color-loupe.native-loupe{visibility:hidden}
