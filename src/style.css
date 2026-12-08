@@ -665,3 +665,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 #s-warp-preview{display:block;width:100%;height:auto;max-height:340px;object-fit:contain;touch-action:none;cursor:crosshair;background:var(--checker);border:1px solid var(--line);border-radius:8px}
 
 #s-track-preview{display:block;width:100%;height:auto;max-height:340px;object-fit:contain;touch-action:none;background:var(--checker);border:1px solid var(--line);border-radius:8px}#s-track-text{resize:vertical;width:100%;font:inherit;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:6px}
+
+#s-style-preview{display:block;width:100%;height:180px;object-fit:contain;background:var(--checker);border-radius:8px}

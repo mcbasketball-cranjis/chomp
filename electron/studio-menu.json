@@ -362,6 +362,16 @@
         "boolean-xor",
         "Exclude Overlap with Shape Below",
         "vector"
+      ],
+      [
+        "layer-style",
+        "Layer Styles…",
+        "unlocked"
+      ],
+      [
+        "reset-style",
+        "Remove Layer Styles",
+        "unlocked"
       ]
     ]
   },
