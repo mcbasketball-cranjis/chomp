@@ -48,6 +48,7 @@ static napi_value Apply(napi_env env, napi_callback_info info) {
       NSRect bounds=container.bounds;const CGFloat height=48;NSRect frame=NSMakeRect(NSMinX(bounds),container.isFlipped?NSMinY(bounds):NSMaxY(bounds)-height,NSWidth(bounds),height);
       NSGlassEffectView *glass=[[NSClassFromString(@"NSGlassEffectView") alloc] initWithFrame:frame];
       glass.cornerRadius=0;
+      glass.contentView=[[NSView alloc] initWithFrame:glass.bounds];glass.contentView.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
       glass.autoresizingMask=NSViewWidthSizable|(container.isFlipped?NSViewMaxYMargin:NSViewMinYMargin);
       // Insert below Chromium's web contents; pointer events stay in Chromium.
       [container addSubview:glass positioned:NSWindowBelow relativeTo:nil];

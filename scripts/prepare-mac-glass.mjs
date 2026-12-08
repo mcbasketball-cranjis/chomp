@@ -10,7 +10,7 @@ const sdk=execFileSync('xcrun',['--sdk','macosx','--show-sdk-path'],{encoding:'u
 const version=execFileSync('xcrun',['--sdk','macosx','--show-sdk-version'],{encoding:'utf8'}).trim();
 if(Number(version.split('.')[0])<26)throw Error('Xcode 26 SDK required for native Liquid Glass.');
 await fs.mkdir('build',{recursive:true});const output='build/chomp-glass.node';
-execFileSync('xcrun',['--sdk','macosx','clang++','-std=c++17','-fobjc-arc','-fobjc-exceptions','-arch','x86_64','-arch','arm64','-isysroot',sdk,'-mmacosx-version-min=12.0','-I',include,'-bundle','-undefined','dynamic_lookup','-framework','AppKit','native/mac-glass.mm','-o',output],{stdio:'inherit'});
+execFileSync('xcrun',['--sdk','macosx','clang++','-std=c++17','-fobjc-arc','-fobjc-exceptions','-arch','x86_64','-arch','arm64','-isysroot',sdk,'-mmacosx-version-min=12.0','-I',include,'-bundle','-undefined','dynamic_lookup','-framework','AppKit','-framework','QuartzCore','native/mac-glass.mm','-o',output],{stdio:'inherit'});
 const arches=execFileSync('/usr/bin/lipo',['-archs',output],{encoding:'utf8'}).trim().split(/\s+/);
 if(!arches.includes('x86_64')||!arches.includes('arm64'))throw Error('Liquid Glass bridge must contain both Mac architectures.');
 console.log('Built native AppKit Liquid Glass bridge:',arches.join(', '));

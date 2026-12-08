@@ -21,14 +21,14 @@ export function mountGlassPanels({api,workspace,canvas,board,header}) {
    const bounds=rect(board),art=rect(canvas),geometry={panels,board:bounds,artwork:art,dark:root.dataset.theme==='dark'},key=JSON.stringify(geometry),now=performance.now();
    const needImage=sentRevision!==revision,sendImage=needImage&&(sentRevision<0||now-lastImage>=120),sending=revision;
    if(needImage&&!sendImage&&!imageTimer)imageTimer=setTimeout(()=>{imageTimer=0;schedule();},Math.max(1,120-(now-lastImage)));
-   if(key===lastGeometry&&!sendImage&&native)return;
+   if(key===lastGeometry&&!sendImage&&native&&workspace.dataset.nativePanels==='true')return;
    if(key!==lastGeometry)clearVisual();
    const payload=sendImage?{...geometry,png:makeImage()}:geometry,ok=await api.setGlassPanels(payload);
    if(!ok){clearVisual();await api.setGlassPanels(null);native=false;lastGeometry='';sentRevision=-1;return;}
    native=true;lastGeometry=key;if(sendImage){sentRevision=sending;lastImage=now;}
    if(!enabled()){clearVisual();await api.setGlassPanels(null);native=false;lastGeometry='';sentRevision=-1;return;}
    // Recheck geometry after asynchronous IPC, avoiding stale holes on resize.
-   if(active.some((el,i)=>JSON.stringify(rect(el))!==JSON.stringify({x:panels[i].x,y:panels[i].y,width:panels[i].width,height:panels[i].height}))||JSON.stringify(rect(board))!==JSON.stringify(bounds)){again=true;return;}
+   if(elements.filter(visible).length!==active.length||active.some((el,i)=>JSON.stringify(rect(el))!==JSON.stringify({x:panels[i].x,y:panels[i].y,width:panels[i].width,height:panels[i].height}))||JSON.stringify(rect(board))!==JSON.stringify(bounds)||JSON.stringify(rect(canvas))!==JSON.stringify(art)){clearVisual();again=true;return;}
    board.style.setProperty('--native-board-clip',cutoutPath(bounds,panels));header.style.setProperty('--native-header-clip',cutoutPath(rect(header),panels));for(const el of elements)el.toggleAttribute('data-native-glass-panel',active.includes(el));workspace.dataset.nativePanels='true';
  }catch{clearVisual();try{await api.setGlassPanels(null);}catch{}native=false;lastGeometry='';sentRevision=-1;}finally{inflight=false;if(again){again=false;schedule();}}}
  const observer=new ResizeObserver(schedule);for(const el of [workspace,board,header,canvas,...elements])observer.observe(el);
