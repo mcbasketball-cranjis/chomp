@@ -20,6 +20,9 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('#about-version')).toContainText(require('../package.json').version);
     await expect(page.locator('[data-settings-page="about"]')).toContainText('AGPL-3.0-or-later');
     await page.locator('[data-about-document="application"]').first().click();await expect(page.locator('#about-reader-text')).toContainText('Apache License');await page.click('#about-reader-close');
+    await page.click('[data-settings-section="feedback"]');
+    await page.locator('#feedback-status').evaluate(el=>{el.hidden=false;el.textContent='Feedback received. Thank you! Reference: inq-example1234567890123456789';});
+    const receipt=await page.locator('#feedback-status').boundingBox(),send=await page.locator('#feedback-send').boundingBox();assert.ok(receipt.width>180&&receipt.height<150&&send.y>=receipt.y+receipt.height,'Feedback receipt must have a readable full-width row');
     await page.click('[data-settings-section="updates"]');
     await expect(page.locator('#updates-modal')).toBeVisible();
     await expect(page.locator('#updates-version')).toContainText(require('../package.json').version);
@@ -32,6 +35,7 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('#processing-workspace')).toBeHidden();
     await expect(page.locator('#studio-open')).toHaveAttribute('aria-current','page');
     await expect(page.locator('.studio-tool-grid button svg')).toHaveCount(9);
+    await expect(page.locator('#s-undo svg')).toHaveCount(1);await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeHidden();await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeVisible();
     await page.locator('[data-tool="rect"]').click();
     const canvas=page.locator('.studio-workspace canvas');
     // Contextual options wrap differently on native platforms. Recompute and

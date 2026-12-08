@@ -90,7 +90,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
           const info=await fs.lstat(generated);
           addEntry({path:generated,relative:path.basename(generated),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generated)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
         }
-        if(!outputs.length)warnings.push(path.basename(file)+': no embedded pictures found.');
+        if(!outputs.length)warnings.push(path.basename(file)+': no embedded raster pictures found. Vector-only artwork and text are not embedded images.');
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
         addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
@@ -181,7 +181,7 @@ app.whenReady().then(async () => {
     if (!Array.isArray(paths) || paths.length > 10000 || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list.');
     return register(paths,metadataOnly===true,extractPdf===true);
   });
-  handle('extract-pending-pdfs',async ids=>{if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)))throw Error('Invalid PDF selection.');const paths=ids.map(id=>pendingDocuments.get(id));const result=await register(paths,false,true);ids.forEach(id=>pendingDocuments.delete(id));return result;});
+  handle('extract-pending-pdfs',async ids=>{if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)))throw Error('Invalid PDF selection.');const paths=ids.map(id=>pendingDocuments.get(id));const result=await register(paths,false,true);return result;});
   handle('read-image', async id => {
     if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
     const entry = inputs.get(id);
