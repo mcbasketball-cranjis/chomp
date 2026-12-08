@@ -264,6 +264,21 @@
         "photo"
       ],
       [
+        "curves",
+        "RGB Curves…",
+        "photo"
+      ],
+      [
+        "selective",
+        "Selective Color…",
+        "photo"
+      ],
+      [
+        "effects",
+        "Effects Stack…",
+        "photo"
+      ],
+      [
         "auto-levels",
         "Auto Levels",
         "photo"
