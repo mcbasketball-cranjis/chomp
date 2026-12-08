@@ -256,10 +256,10 @@ export function mountStudio({api,selectedItem,isBusy,notify,onBack}){
   function imagePixels(l){const im=images.get(l.image);if(!im)throw Error('Missing image layer.');const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0);return {c,cx,data:cx.getImageData(0,0,c.width,c.height),w:c.width,h:c.height};}
   function rasterPoint(l,x,y,allowOutside=false){const im=images.get(l.image),[u,v]=toLocal(x,y,l);return [clamp(u*im.width,allowOutside?0:-1,allowOutside?im.width:im.width+1),clamp(v*im.height,allowOutside?0:-1,allowOutside?im.height:im.height+1)];}
   function drawPixelOverlay(){
-   const s=pixelSelection,l=active(),g=gesture;pixelOverlay.hidden=!(s?.layer===l||g?.type==='pixel-select');if(pixelOverlay.hidden)return;
+   const s=pixelSelection,l=active(),g=gesture;pixelOverlay.hidden=!(s&&s.layer===l||g?.type==='pixel-select');if(pixelOverlay.hidden)return;
    if(pixelOverlay.width!==canvas.width||pixelOverlay.height!==canvas.height){pixelOverlay.width=canvas.width;pixelOverlay.height=canvas.height;}
    const c=pixelOverlay.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);
-   if(s?.layer===l){c.save();transform(l,c);c.drawImage(selectionTexture,0,0,l.w,l.h);c.restore();}
+   if(s&&s.layer===l){c.save();transform(l,c);c.drawImage(selectionTexture,0,0,l.w,l.h);c.restore();}
    if(g?.type==='pixel-select'){const im=images.get(g.layer.image);c.save();transform(g.layer,c);c.scale(g.layer.w/im.width,g.layer.h/im.height);c.strokeStyle='#fff';c.lineWidth=Math.max(im.width/g.layer.w,im.height/g.layer.h)*canvas.width/Math.max(1,wrap.clientWidth);c.setLineDash([4*c.lineWidth,3*c.lineWidth]);c.beginPath();const a=g.points[0],b=g.points.at(-1);if(g.kind==='lasso'){c.moveTo(...a);for(const p of g.points.slice(1))c.lineTo(...p);c.closePath();}else if(g.kind==='ellipse')c.ellipse((a[0]+b[0])/2,(a[1]+b[1])/2,Math.abs(b[0]-a[0])/2,Math.abs(b[1]-a[1])/2,0,0,Math.PI*2);else c.rect(a[0],a[1],b[0]-a[0],b[1]-a[1]);c.stroke();c.restore();}
   }
   function setPixelSelection(l,mask,mode='replace'){
@@ -286,7 +286,7 @@ export function mountStudio({api,selectedItem,isBusy,notify,onBack}){
   q('select-kind').onchange=syncPixelControls;
   for(const b of rasterControls.querySelectorAll('[data-select-mode]'))b.onclick=()=>{selectionMode=b.dataset.selectMode;syncPixelControls();d.focus({preventScroll:true});};
   q('select-all').onclick=()=>{const l=rasterLayer();if(l){const im=images.get(l.image);setPixelSelection(l,new Uint8Array(im.width*im.height).fill(1));}};
-  q('select-invert').onclick=()=>{const s=pixelSelection;if(s?.layer===active())setPixelSelection(s.layer,Uint8Array.from(s.mask,v=>v?0:1));};
+  q('select-invert').onclick=()=>{const s=pixelSelection;if(s&&s.layer===active())setPixelSelection(s.layer,Uint8Array.from(s.mask,v=>v?0:1));};
   q('select-clear').onclick=clearPixelSelection;
   q('select-delete').onclick=()=>{const l=rasterLayer();if(l&&pixelSelection?.layer===l)editRaster(l,(p,m)=>{let n=0;for(let i=0;i<m.length;i++)if(m[i]&&p.data.data[i*4+3]){p.data.data.fill(0,i*4,i*4+4);n++;}return n;});};
   q('select-copy').onclick=()=>{const l=rasterLayer();if(l&&pixelSelection?.layer===l)editRaster(l,(p,m)=>{let n=0;for(let i=0;i<m.length;i++)if(!m[i])p.data.data.fill(0,i*4,i*4+4);else if(p.data.data[i*4+3])n++;return n;},true);};

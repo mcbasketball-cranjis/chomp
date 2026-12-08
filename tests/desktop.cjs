@@ -37,7 +37,7 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('.studio-tool-grid button[data-tool]')).toHaveCount(13);await expect(page.locator('.studio-welcome')).toBeVisible();await page.click('#s-new');await expect(page.locator('.studio-new-dialog')).toBeVisible();await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await expect(page.locator('#s-canvas-info')).toHaveText('1080 × 1080 px');await page.click('#s-undo');await expect(page.locator('#s-canvas-info')).toHaveText('1200 × 800 px');await page.click('#s-zoom-in');await page.click('#s-fit');await expect(page.locator('#s-snap')).toBeChecked();
     await expect(page.locator('#s-undo svg')).toHaveCount(1);await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeHidden();await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeVisible();
     await page.locator('[data-tool="shape"]').click();await page.click('#s-shape-flyout');await expect(page.locator('#s-shape-menu button')).toHaveCount(10);await page.click('[data-shape-kind="rect"]');
-    const canvas=page.locator('.studio-workspace canvas');
+    const canvas=page.locator('canvas[aria-label="Artwork canvas"]');
     // Contextual options wrap differently on native platforms. Recompute and
     // verify hit targets after every tool switch, not just after opening Studio.
     async function canvasPoint(x,y){
@@ -93,7 +93,12 @@ const work = path.join(root, 'test-results');
     await page.click('#s-project-save');await expect(page.locator('#s-status')).toContainText('Editable project saved.');
     const edited=JSON.parse(await fs.readFile(editedProject,'utf8'));assert.equal(edited.layers[1].type,'path');assert.equal(edited.layers[2].type,'brush');assert.equal(edited.layers[2].hardness,15);assert.equal(edited.layers[2].opacity,.65);
     await page.click('button[data-workspace="compress"]');
-    await expect(page.locator('.studio-workspace')).toBeHidden();await page.click('#studio-open');await expect(page.locator('#s-layers button')).toHaveCount(3);await page.click('button[data-workspace="compress"]');
+    await expect(page.locator('.studio-workspace')).toBeHidden();await page.click('#studio-open');await expect(page.locator('#s-layers button')).toHaveCount(3);
+    const rasterFixture=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,16,32);x.fillStyle='#0000ff';x.fillRect(16,0,16,32);return c.toDataURL('image/png').split(',')[1];});
+    await page.locator('#s-file').setInputFiles({name:'selection-test.png',mimeType:'image/png',buffer:Buffer.from(rasterFixture,'base64')});await expect(page.locator('#s-status')).toContainText('Image loaded');
+    await page.locator('[data-tool="select"]').click();await page.selectOption('#s-select-kind','wand');await page.fill('#s-raster-tolerance','0');await canvasClick(.25,.5);await expect(page.locator('#s-selection-count')).toContainText('512');await page.click('[data-select-mode="add"]');await canvasClick(.75,.5);await expect(page.locator('#s-selection-count')).toContainText('1,024');await page.click('[data-select-mode="subtract"]');await canvasClick(.75,.5);await expect(page.locator('#s-selection-count')).toContainText('512');
+    await page.locator('[data-tool="fill"]').click();await page.locator('#s-color').evaluate(el=>{el.value='#00ff00';el.dispatchEvent(new Event('input',{bubbles:true}));});await canvasClick(.25,.5);await expect(page.locator('#s-status')).toContainText('Pixels updated');assert.deepEqual(await canvas.evaluate(c=>[...c.getContext('2d').getImageData(4,4,1,1).data]),[0,255,0,255]);assert.deepEqual(await canvas.evaluate(c=>[...c.getContext('2d').getImageData(24,4,1,1).data]),[0,0,255,255]);await page.selectOption('#s-blend','soft-light');await expect(page.locator('#s-blend')).toHaveValue('soft-light');
+    await page.click('button[data-workspace="compress"]');
     const fixture = await page.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 600; c.height = 400; const ctx = c.getContext('2d');
       const gradient = ctx.createLinearGradient(0, 0, 600, 400); gradient.addColorStop(0, '#f2cb78'); gradient.addColorStop(1, '#176953'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 600, 400);

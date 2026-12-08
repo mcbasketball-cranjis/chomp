@@ -21,10 +21,10 @@ export function wandMask(data,w,h,x,y,tolerance=32,contiguous=true,allowed=null)
 export function fillPixels(data,mask,rgba){let changed=0;for(let i=0;i<data.length/4;i++)if(mask[i]){const o=i*4;if(data[o]!==rgba[0]||data[o+1]!==rgba[1]||data[o+2]!==rgba[2]||data[o+3]!==rgba[3]){data.set(rgba,o);changed++;}}return changed;}
 export function healPixels(data,w,h,points,radius,strength=1,selection=null){
  // Local, texture-aware blemish repair: estimate surrounding color on a ring,
- // retain a small amount of original high-frequency detail, and feather edges.
- const original=new Uint8ClampedArray(data);let changed=0;radius=clamp(radius,2,128);
- for(const [px,py] of points){const x0=Math.floor(px),y0=Math.floor(py),sum=[0,0,0],samples=[];let n=0;
-  for(let a=0;a<32;a++){const t=a*Math.PI/16,x=Math.round(px+radius*1.35*Math.cos(t)),y=Math.round(py+radius*1.35*Math.sin(t));if(x<0||x>=w||y<0||y>=h)continue;const o=(y*w+x)*4;if(original[o+3]<32)continue;const c=[original[o],original[o+1],original[o+2]];samples.push(c);for(let k=0;k<3;k++)sum[k]+=c[k];n++;}
+ // feather the repair into surrounding pixels.
+ const original=new Uint8ClampedArray(data);let changed=0;radius=Math.round(clamp(radius,2,128));
+ for(const [px,py] of points){const x0=Math.floor(px),y0=Math.floor(py),sum=[0,0,0];let n=0;
+  for(let a=0;a<32;a++){const t=a*Math.PI/16,x=Math.round(px+radius*1.35*Math.cos(t)),y=Math.round(py+radius*1.35*Math.sin(t));if(x<0||x>=w||y<0||y>=h)continue;const o=(y*w+x)*4;if(original[o+3]<32)continue;const c=[original[o],original[o+1],original[o+2]];for(let k=0;k<3;k++)sum[k]+=c[k];n++;}
   if(!n)continue;const avg=sum.map(v=>v/n);
   for(let y=Math.max(0,y0-radius);y<=Math.min(h-1,y0+radius);y++)for(let x=Math.max(0,x0-radius);x<=Math.min(w-1,x0+radius);x++){const i=y*w+x,o=i*4;if((selection&&!selection[i])||!original[o+3])continue;const d=Math.hypot(x-px,y-py)/radius;if(d>=1)continue;const a=strength*(1-d*d)**2;if(a<=0)continue;for(let k=0;k<3;k++){const value=Math.round(original[o+k]*(1-a)+avg[k]*a);if(data[o+k]!==value){data[o+k]=value;changed++;}}}
  }return changed;
