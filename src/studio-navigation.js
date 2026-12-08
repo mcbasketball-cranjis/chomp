@@ -5,7 +5,7 @@ const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 export function layerHandles(l,scale=1){
  const a=radians(l),cx=l.x+l.w/2,cy=l.y+l.h/2;
  const handles=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>{const [x,y]=rotate(sx*l.w/2,sy*l.h/2,a);return {kind:'resize',sx,sy,x:cx+x,y:cy+y};});
- if(l.type==='text')for(const sx of [-1,1]){const [x,y]=rotate(sx*l.w/2,0,a);handles.push({kind:'text-width',sx,sy:0,x:cx+x,y:cy+y});}
+ if(l.type==='text'&&!l.textTrack)for(const sx of [-1,1]){const [x,y]=rotate(sx*l.w/2,0,a);handles.push({kind:'text-width',sx,sy:0,x:cx+x,y:cy+y});}
  const [x,y]=rotate(0,-l.h/2-24/scale,a);handles.push({kind:'rotate',x:cx+x,y:cy+y});
  return handles;
 }
