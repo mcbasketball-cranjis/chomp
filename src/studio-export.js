@@ -1,3 +1,4 @@
+import {strokeDash} from './studio-curve.js';
 import {brushBlur,brushSvgPaths} from './studio-brush.js';
 import {shapeGeometry,isOpenShape} from './studio-shapes.js';
 import {textLines,lineHeight,textPosition} from './studio-text.js';
@@ -27,7 +28,7 @@ export function vectorSvg(layers,w,h){
     if(l.type==='rect')node='<rect width="'+l.w+'" height="'+l.h+'" rx="'+Math.min(l.radius||0,l.w/2,l.h/2)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='ellipse')node='<ellipse cx="'+l.w/2+'" cy="'+l.h/2+'" rx="'+l.w/2+'" ry="'+l.h/2+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
     else if(l.type==='shape'){const open=isOpenShape(l);node='<path d="'+xml(shapeGeometry(l.shapeKind,l.w,l.h,{...l,points:l.pointsCount}))+'" fill="'+(open?'none':fill)+'" stroke="'+(open&&!sw?xml(l.color):stroke)+'" stroke-width="'+(open?sw||3:sw)+'" stroke-linecap="round" stroke-linejoin="round"/>';}
-    else if(l.type==='path')node='<path transform="scale('+(l.w/l.originalW)+' '+(l.h/l.originalH)+')" d="'+xml(l.d)+'" fill="'+fill+'" fill-rule="'+xml(l.fillRule||'nonzero')+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+    else if(l.type==='path')node='<path transform="scale('+(l.w/l.originalW)+' '+(l.h/l.originalH)+')" d="'+xml(l.d)+'" fill="'+fill+'" fill-rule="'+xml(l.fillRule||'nonzero')+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linecap="'+xml(l.lineCap||'butt')+'" stroke-linejoin="round" stroke-dasharray="'+(strokeDash[l.lineDash]||[]).map(n=>n*sw).join(' ')+'"/>';
     else if(l.type==='text'){const pos=textPosition(l);node='<text x="'+pos.x+'" y="0" dominant-baseline="text-before-edge" text-anchor="'+pos.anchor+'" font-family="'+xml(l.font||'sans-serif')+'" font-size="'+l.size+'" font-weight="'+(l.bold?'bold':'normal')+'" font-style="'+(l.italic?'italic':'normal')+'" fill="'+fill+'">'+textLines(l).map((line,i)=>'<tspan x="'+pos.x+'" y="'+i*lineHeight(l)+'">'+xml(line)+'</tspan>').join('')+'</text>';}
     else if(l.type==='brush'||l.type==='line'){const tip=l.tip==='square'?'square':'round';node='<polyline transform="scale('+(l.w/(l.originalW||l.w))+' '+(l.h/(l.originalH||l.h))+')" points="'+(l.type==='line'?'0,0 '+l.w+','+l.h:brushSvgPaths(l.points))+'" fill="none" stroke="'+fill+'" stroke-width="'+l.size+'" stroke-linecap="'+tip+'" stroke-linejoin="'+(tip==='square'?'bevel':'round')+'"'+blurAttr(l.size,l.hardness,l.type==='line'?[[0,0],[l.w,l.h]]:l.points)+'/>';}
     else continue;
