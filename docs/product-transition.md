@@ -1,0 +1,7 @@
+# Future product transition (v1 installer handoff)
+
+This is preparation only. Do not publish transition installers before the product split is explicitly approved. Ordinary stable and beta releases continue using the existing updater and Store installs remain Store-managed.
+
+A published, newer GitHub release in the selected channel triggers the transition offer only when both matching platform/architecture assets are available with GitHub SHA-256 digests, exact URLs and valid sizes. Use `Chomp-Split-v1-Converter-VERSION-mac-ARCH.pkg`, `Chomp-Split-v1-Editor-VERSION-mac-ARCH.pkg`, or the equivalent `-win-x64-Setup.exe` suffix. These are internal protocol identifiers, not final product names. There is no automatic migration or uninstall. The renderer receives only product IDs, sizes and labels; the main process verifies release metadata, downloads from allowed GitHub hosts, checks size and SHA-256 again before launching a native installer. The user explicitly selects and opens one or both installers. A skipped release version is remembered locally.
+
+Future release work: finalize product naming, unique macOS bundle identifiers and Windows app IDs/install locations, sign/notarize installers as appropriate, define data migration and rollback, verify installation completion and failure recovery on real platforms, and run end-to-end tests with real packages. Do not reuse the monolithic app's install path for both products. The OS installer handles user consent and installation; opening it is not evidence of installation success.

@@ -131,6 +131,9 @@ app.whenReady().then(async () => {
   handle('check-for-updates', () => updates.check());
   handle('download-update', () => updates.download());
   handle('install-update', () => updates.install());
+  handle('download-split-products',ids=>updates.downloadSplit(ids));
+  handle('open-split-product',id=>updates.openSplitProduct(id));
+  handle('skip-split-update',()=>updates.skipSplit());
   handle('get-appearance', () => themeState());
   handle('get-brand-icon',async()=>{if(process.platform!=='darwin'||!app.isPackaged)return null;const bundle=path.resolve(process.execPath,'../../..');if(path.basename(bundle)!=='Chomp.app')return null;try{const image=await app.getFileIcon(bundle,{size:'normal'});return image.isEmpty()?null:image.toDataURL();}catch{return null;}});
   handle('set-appearance', async theme => {

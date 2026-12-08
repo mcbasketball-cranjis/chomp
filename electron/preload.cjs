@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('desktop', {
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
+  downloadSplitProducts:ids=>ipcRenderer.invoke('download-split-products',ids),
+  openSplitProduct:id=>ipcRenderer.invoke('open-split-product',id),
+  skipSplitUpdate:()=>ipcRenderer.invoke('skip-split-update'),
   onUpdateStatus: callback => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on('update-status', listener);

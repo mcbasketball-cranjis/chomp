@@ -616,3 +616,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 :root[data-sidebar=collapsed] .sidebar-updates #update-indicator:not([hidden]){display:block!important;position:absolute;right:5px;top:4px;width:7px;height:7px;border-radius:50%;padding:0;font-size:0;background:var(--accent)}
 :root[data-platform=darwin] [data-brand-image]:not([src]){display:none!important}
 .studio-board canvas[data-quick-pick=true]{cursor:crosshair!important}
+
+.update-product-choice{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}.update-product-choice h3,.update-product-choice p{margin:0}.update-product-choice p{font-size:12px;color:var(--muted)}.update-product-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.update-product-row label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.update-product-row small{color:var(--muted)}.update-product-actions{display:flex;flex-wrap:wrap;gap:8px}

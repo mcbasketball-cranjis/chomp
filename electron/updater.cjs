@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
 const { REPO, API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChannelRelease, selectMacChannelRelease, selectWindowsChannelRelease, matchesWindowsUpdate } = require('./update-utils.cjs');
-const { macInstallMode, stageMacUpdate, installMacUpdate } = require('./mac-update.cjs');
+const { macInstallMode, stageMacUpdate, installMacUpdate, openVerifiedUrl } = require('./mac-update.cjs');
+const {selectSplitRelease,chooseProducts,stageProduct,verifyProductFile}=require('./product-transition.cjs');
+const os=require('node:os');
 const { isStorePackage } = require('./store-package.cjs');
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
@@ -71,6 +73,8 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   let pinnedWindows=null;
   let macInfo = null;
   let stagedMac = null;
+  let splitOffer=null,splitRoot=null,splitFiles=new Map(),splitOpening=false;
+  const skipFile=()=>path.join(app.getPath('userData'),'skipped-product-transition.json');
   let installing = false;
   let interval = null;
   let startup = null;
@@ -109,14 +113,17 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   async function check() {
     if (mode === 'unavailable' || mode === 'store') return change({ status: mode });
     if (mode === 'mac-move') return change({ status: 'move-required', error: null });
-    if (state.status === 'downloading' || state.status === 'ready') return snapshot();
+    if (['downloading','ready','split-downloading','split-ready'].includes(state.status)||splitOpening) return snapshot();
     if (checking) return checking;
     checking = (async () => {
       change({ status: 'checking', error: null });
       try {
+        const payload=await latestRelease(channel==='beta'?LIST_URL:API_URL);
+        const releases=Array.isArray(payload)?payload:[payload];
+        splitOffer=selectSplitRelease(releases,process.platform,process.arch,app.getVersion(),channel);
+        if(splitOffer){let skipped=null;try{skipped=JSON.parse(await fs.promises.readFile(skipFile(),'utf8')).version;}catch{}if(skipped===splitOffer.version){change({status:'split-skipped',availableVersion:splitOffer.version,products:[],error:null});return snapshot();}change({status:'split-offer',availableVersion:splitOffer.version,products:splitOffer.products.map(({id,label,size})=>({id,label,size})),progress:0,error:null});return snapshot();}
+        change({products:[]});
         if(channel==='beta'||previewBuild){
-          const payload=await latestRelease(channel==='beta'?LIST_URL:API_URL);
-          const releases=Array.isArray(payload)?payload:[payload];
           const current={status:'current',availableVersion:null,downloadUrl:null,manualChannelDownload:false,error:null};
           if(mode==='automatic'){
             if(!updater)throw Error('Windows updater not available');
@@ -143,7 +150,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
           updater.allowPrerelease=false;updater.allowDowngrade=false;
           await updater.checkForUpdates();
         } else {
-          const release = await latestRelease();
+          const release = releases[0];
           const available = process.platform === 'darwin'
             ? verifiedMacRelease(release, process.arch, app.getVersion())
             : verifiedRelease(release, process.platform, process.arch, app.getVersion());
@@ -239,10 +246,13 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if(!['stable','beta'].includes(next))throw Error('Invalid update channel.');
     if(mode==='store')throw Error('Microsoft Store controls updates for this installation.');
     if(next===channel)return snapshot();
-    if(checking||installing||['checking','downloading','ready','installing'].includes(state.status))throw Error('Finish the current update before switching channels.');
+    if(checking||installing||splitOpening||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status))throw Error('Finish the current update before switching channels.');
     if(updater&&pinnedWindows){updater.setFeedURL({provider:'github',owner:REPO.split('/')[0],repo:REPO.split('/')[1]});updater.channel='latest';updater.allowPrerelease=false;updater.allowDowngrade=false;pinnedWindows=null;}
-    channel=next;return change({channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
+    splitOffer=null;channel=next;return change({products:[],channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
   }
+  async function downloadSplit(ids){if(state.status!=='split-offer'||checking||splitOpening)throw Error('No product transition is available.');const choices=chooseProducts(splitOffer,ids);change({status:'split-downloading',progress:0,error:null});try{splitRoot=await fs.promises.mkdtemp(path.join(os.tmpdir(),'chomp-product-transition-'));splitFiles=new Map();const total=choices.reduce((n,a)=>n+a.size,0);let done=0;for(const asset of choices){const file=await stageProduct(splitRoot,asset,openVerifiedUrl,n=>change({progress:Math.min(100,Math.round((done+n)/total*100))}));splitFiles.set(asset.id,{asset,file});done+=asset.size;}return change({status:'split-ready',progress:100,products:choices.map(({id,label,size})=>({id,label,size,opened:false})),error:null});}catch(error){if(splitRoot)await fs.promises.rm(splitRoot,{recursive:true,force:true}).catch(()=>{});splitRoot=null;splitFiles.clear();return change({status:'split-offer',progress:0,error:error.message});}}
+  async function openSplitProduct(id){if(state.status!=='split-ready'||splitOpening||!splitFiles.has(id))throw Error('This installer is not ready.');if(!canRestart())throw Error('Save your Studio projects and finish active processing before starting an installer.');const entry=splitFiles.get(id);splitOpening=true;try{await verifyProductFile(entry.file,entry.asset);const error=await shell.openPath(entry.file);if(error)throw Error(error);return change({products:state.products.map(p=>p.id===id?{...p,opened:true}:p),error:null});}finally{splitOpening=false;}}
+  async function skipSplit(){if(!splitOffer||checking||splitOpening||!['split-offer','split-ready'].includes(state.status))throw Error('No product transition can be skipped now.');await fs.promises.writeFile(skipFile(),JSON.stringify({version:splitOffer.version}));if(splitRoot&&!state.products?.some(p=>p.opened))await fs.promises.rm(splitRoot,{recursive:true,force:true}).catch(()=>{});splitRoot=null;splitFiles.clear();return change({status:'split-skipped',products:[],progress:0,error:null});}
   let lastCheck=0;const onFocus=()=>{if(Date.now()-lastCheck>=5*60*1000){lastCheck=Date.now();check().catch(error=>console.error(error));}};
   function start() {
     dispose();if (process.env.CI || mode === 'unavailable' || mode === 'store') return;
@@ -257,7 +267,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if (interval) clearInterval(interval);startup=null;interval=null;app.removeListener('browser-window-focus',onFocus);
   }
 
-  return { getState: snapshot, setChannel, check, download, install, start, dispose };
+  return { getState: snapshot, setChannel, check, download, install, downloadSplit, openSplitProduct, skipSplit, start, dispose };
 }
 
 module.exports = { createUpdateService, installedWindowsBuild };

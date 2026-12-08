@@ -259,7 +259,7 @@ document.querySelector('#app').innerHTML = `
         <div class="updates-version" id="updates-version">Chomp 2.5.2</div>
         <p id="updates-message">Check for updates.</p>
         <div class="updates-progress" id="updates-progress-wrap" hidden><progress max="100" value="0" id="updates-progress"></progress><span id="updates-percent"></span></div>
-        <p id="updates-warning" class="updates-warning" hidden></p>
+        <p id="updates-warning" class="updates-warning" hidden></p><section id="updates-products" class="update-product-choice" hidden><h3>Choose your applications</h3><p>Install one or both separate products, or skip this release. Your current Chomp installation and files are retained.</p><div id="updates-product-list"></div><div class="update-product-actions"><button type="button" id="updates-product-download" class="button primary">Download selected</button><button type="button" id="updates-product-skip" class="button secondary">Skip this release</button></div><p id="updates-product-error" role="status"></p></section>
         <div id="updates-channel-panel" class="updates-channel-panel"><label for="updates-channel">Update channel</label><select id="updates-channel"><option value="stable">Stable (recommended)</option><option value="beta">Beta program</option></select><p id="updates-channel-hint">Get early access to preview releases. Beta builds may contain bugs. Leaving beta does not downgrade your installed version.</p></div>
       </div>
       <footer class="updates-actions"><button type="button" id="updates-check" class="button secondary">Check now</button><button type="button" id="updates-action" class="button primary" hidden>Download update</button></footer>
@@ -1808,16 +1808,18 @@ let updateState = { version: '2.5.2', mode: 'unavailable', status: 'idle', avail
 let lastUpdateNotice = '';
 let updateDialogOpen = false;
 let updateReturnFocus = null;
+let productSelection=new Set(),productVersion=null;function renderProductChoice(state){const split=['split-offer','split-downloading','split-ready'].includes(state.status),panel=$('updates-products');panel.hidden=!split;if(!split)return;const list=$('updates-product-list');if(productVersion!==state.availableVersion){productVersion=state.availableVersion;productSelection=new Set();}list.replaceChildren();for(const product of state.products||[]){const row=document.createElement('div');row.className='update-product-row';const title=document.createElement('strong');title.textContent=product.label;const detail=document.createElement('small');detail.textContent=Math.ceil(product.size/1048576)+' MB';const label=document.createElement('label');if(state.status==='split-ready'){const b=document.createElement('button');b.type='button';b.className='button secondary';b.textContent=product.opened?'Open installer again':'Open installer';b.onclick=async()=>{b.disabled=true;try{renderUpdateState(await api.openSplitProduct(product.id));}catch(e){$('updates-product-error').textContent=e.message;b.disabled=false;}};label.append(title,detail);row.append(label,b);}else{const check=document.createElement('input');check.type='checkbox';check.checked=productSelection.has(product.id);check.disabled=state.status!=='split-offer';check.onchange=()=>{if(check.checked)productSelection.add(product.id);else productSelection.delete(product.id);$('updates-product-download').disabled=!productSelection.size;};label.append(check,title,detail);row.append(label);}list.append(row);}$('updates-product-download').hidden=state.status!=='split-offer';$('updates-product-download').disabled=!productSelection.size;$('updates-product-skip').disabled=state.status==='split-downloading';$('updates-product-skip').textContent=state.status==='split-ready'?'Finish / skip remaining installers':'Skip this release';$('updates-product-error').textContent=state.error||'';}
 
 function renderUpdateState(state) {
   if (!state || typeof state !== 'object') return;
   updateState = state;
+  renderProductChoice(state);
   $('updates-channel').value=state.channel==='beta'?'beta':'stable';
-  $('updates-channel').disabled=!api?.setUpdateChannel||state.mode==='store'||['checking','downloading','ready','installing'].includes(state.status);
+  $('updates-channel').disabled=!api?.setUpdateChannel||state.mode==='store'||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
   $('updates-channel-panel').hidden=state.mode==='store';
   $('app-version').textContent = 'v' + state.version;
   $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
-  const available = ['available', 'downloading', 'ready'].includes(state.status);
+  const available = ['available', 'downloading', 'ready','split-offer','split-downloading','split-ready'].includes(state.status);
   $('update-indicator').hidden = !available;$('update-indicator').textContent=state.status==='ready'?'Ready':state.status==='downloading'?'Updating':'Update';$('update-indicator').title=available?'Chomp '+state.availableVersion+' available':'';$('updates-open').setAttribute('aria-label',available?'Settings — update '+state.availableVersion+' available':'Settings');
   const messages = {
     idle: 'Check for updates.',
@@ -1830,13 +1832,14 @@ function renderUpdateState(state) {
     error: state.error || 'Update check failed.',
     unavailable: 'Update checks are available in the installed app.',
     store: 'Updates are managed by Microsoft Store.',
-    'move-required': 'Move Chomp to Applications to enable in-app updates.'
+    'move-required': 'Move Chomp to Applications to enable in-app updates.',
+    'split-offer':'New standalone products are available. Choose which to install.', 'split-downloading':'Downloading and verifying selected installers…','split-ready':'Downloads verified. Open each chosen installer to complete installation.','split-skipped':'This product transition release was skipped.'
   };
   $('updates-message').textContent = messages[state.status] || 'Check for updates.';
-  $('updates-progress-wrap').hidden = state.status !== 'downloading';
+  $('updates-progress-wrap').hidden = !['downloading','split-downloading'].includes(state.status);
   $('updates-progress').value = state.progress || 0;
   $('updates-percent').textContent = (state.progress || 0) + '%';
-  $('updates-check').disabled = ['checking', 'downloading', 'ready', 'installing'].includes(state.status) || ['unavailable', 'store'].includes(state.mode);
+  $('updates-check').disabled = ['checking', 'downloading', 'ready', 'installing','split-downloading','split-ready'].includes(state.status) || ['unavailable', 'store'].includes(state.mode);
   $('updates-action').hidden = !['available', 'ready', 'move-required'].includes(state.status);
   $('updates-action').disabled = state.status === 'downloading' || running;
   $('updates-action').textContent = state.status === 'ready' ? 'Restart & install' :
@@ -1846,10 +1849,10 @@ function renderUpdateState(state) {
   $('updates-warning').textContent = state.manualChannelDownload ? 'Portable builds require manual installation. Save your work before installing.' : state.mode === 'mac-move'
     ? 'Move Chomp to Applications once to enable in-app updates.'
     : state.mode === 'manual' ? 'Portable builds require manual installation.' : '';
-  if ((state.status === 'available' || state.status === 'ready') &&
+  if (['available','ready','split-offer','split-ready'].includes(state.status) &&
       !updateDialogOpen && state.availableVersion && lastUpdateNotice !== state.availableVersion + ':' + state.status) {
     lastUpdateNotice = state.availableVersion + ':' + state.status;
-    $('updates-toast-message').textContent = state.status === 'ready' ? 'Update ready to install' : 'Chomp ' + state.availableVersion + ' available';
+    $('updates-toast-message').textContent = state.status.startsWith('split-')?'New Chomp product choices available':state.status === 'ready' ? 'Update ready to install' : 'Chomp ' + state.availableVersion + ' available';
     $('updates-toast').hidden = false;
   }
   if (state.status === 'move-required' && lastUpdateNotice !== 'move-required') {
@@ -1857,12 +1860,12 @@ function renderUpdateState(state) {
     $('updates-toast-message').textContent = 'Move Chomp to Applications';
     $('updates-toast').hidden = false;
   }
-  if (['current','idle','unavailable','store'].includes(state.status)) $('updates-toast').hidden = true;
+  if (['current','idle','unavailable','store','split-skipped'].includes(state.status)) $('updates-toast').hidden = true;
 }
 
 function openUpdateDialog(section='updates') { updateDialogOpen=true;$('updates-toast').hidden=true;auxiliaryWorkspace?.openSettings(section); }
 function closeUpdateDialog() {updateDialogOpen=false;setWorkspace(workspaceMode);}
-$('updates-open').onclick = ()=>openUpdateDialog(['available','downloading','ready'].includes(updateState.status)?'updates':'general');
+$('updates-open').onclick = ()=>openUpdateDialog(['available','downloading','ready','split-offer','split-downloading','split-ready'].includes(updateState.status)?'updates':'general');
 $('updates-toast-open').onclick = ()=>openUpdateDialog('updates');
 $('updates-toast-dismiss').onclick = () => { $('updates-toast').hidden = true; };
 
@@ -1881,6 +1884,8 @@ $('updates-check').onclick = async () => {
   try { renderUpdateState(await api.checkForUpdates()); }
   catch (error) { $('updates-message').textContent = error.message; }
 };
+$('updates-product-download').onclick=async()=>{try{renderUpdateState(await api.downloadSplitProducts([...productSelection]));}catch(e){$('updates-product-error').textContent=e.message;}};
+$('updates-product-skip').onclick=async()=>{try{renderUpdateState(await api.skipSplitUpdate());}catch(e){$('updates-product-error').textContent=e.message;}};
 $('updates-action').onclick = async () => {
   if (!api) return;
   try {
