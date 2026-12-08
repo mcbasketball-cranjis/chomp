@@ -17,7 +17,7 @@ export function validateProject(p){
   }
   let totalPoints=0;
   for(const l of p.layers){
-    if(!l||!['image','rect','ellipse','text','brush','path'].includes(l.type)||!str(l.name,300)||!bounded(l.x,-32768,32768)||!bounded(l.y,-32768,32768)||!bounded(l.w,.001,32768)||!bounded(l.h,.001,32768)||!bounded(l.opacity,0,1)||!optional(l.rotation,v=>bounded(v,-36000,36000))||!bool(l.hidden)||!bool(l.flipX)||!bool(l.flipY)||!bool(l.noFill)||!optional(l.blend,v=>['source-over','multiply','screen','overlay','darken','lighten'].includes(v)))fail();
+    if(!l||!['image','rect','ellipse','text','brush','path'].includes(l.type)||!str(l.name,300)||!bounded(l.x,-32768,32768)||!bounded(l.y,-32768,32768)||!bounded(l.w,.001,32768)||!bounded(l.h,.001,32768)||!bounded(l.opacity,0,1)||!optional(l.rotation,v=>bounded(v,-36000,36000))||!bool(l.hidden)||!bool(l.locked)||!bool(l.flipX)||!bool(l.flipY)||!bool(l.noFill)||!optional(l.blend,v=>['source-over','multiply','screen','overlay','darken','lighten'].includes(v)))fail();
     if(l.type==='image'){
       if(!assetIds.has(l.image))fail();
       if(l.adjust!==undefined){if(!l.adjust||typeof l.adjust!=='object'||Array.isArray(l.adjust))fail();for(const [k,v] of Object.entries(l.adjust))if(!Object.hasOwn({brightness:1,contrast:1,saturation:1,blur:1,sepia:1},k)||!bounded(v,0,k==='blur'?20:k==='sepia'?100:200))fail();}

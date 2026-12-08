@@ -1,0 +1,33 @@
+// Pure geometry shared by the viewport and direct manipulation.
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const radians=l=>(l.rotation||0)*Math.PI/180;
+const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
+export function layerHandles(l,scale=1){
+ const a=radians(l),cx=l.x+l.w/2,cy=l.y+l.h/2;
+ const handles=l.type==='text'?[]:[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>{const [x,y]=rotate(sx*l.w/2,sy*l.h/2,a);return {kind:'resize',sx,sy,x:cx+x,y:cy+y};});
+ const [x,y]=rotate(0,-l.h/2-24/scale,a);handles.push({kind:'rotate',x:cx+x,y:cy+y});
+ return handles;
+}
+export function resizeLayer(l,sx,sy,x,y,keepAspect=false){
+ const a=radians(l),cx=l.x+l.w/2,cy=l.y+l.h/2;
+ const [ax,ay]=rotate(-sx*l.w/2,-sy*l.h/2,a),anchor=[cx+ax,cy+ay];
+ const [dx,dy]=rotate(x-anchor[0],y-anchor[1],-a);
+ let w=clamp(dx*sx,1,8192),h=clamp(dy*sy,1,8192);
+ if(keepAspect){const scale=clamp(Math.max(w/l.w,h/l.h),Math.max(1/l.w,1/l.h),Math.min(8192/l.w,8192/l.h));w=l.w*scale;h=l.h*scale;}
+ const [mx,my]=rotate(sx*w/2,sy*h/2,a);
+ return {x:clamp(anchor[0]+mx-w/2,-32768,32768),y:clamp(anchor[1]+my-h/2,-32768,32768),w,h};
+}
+export function rotateLayer(l,x,y,startX,startY,snap=false){
+ const cx=l.x+l.w/2,cy=l.y+l.h/2;
+ const delta=(Math.atan2(y-cy,x-cx)-Math.atan2(startY-cy,startX-cx))*180/Math.PI;
+ const angle=((l.rotation||0)+delta+540)%360-180;
+ return snap?Math.round(angle/15)*15:Math.round(angle*10)/10;
+}
+export function moveLayer(l,dx,dy,canvasWidth,canvasHeight,tolerance=0){
+ let x=l.x+dx,y=l.y+dy;const guides=[];
+ if(tolerance>0&&!l.rotation){
+  const snap=(v,size,total,axis)=>{const targets=[0,total/2,total],offsets=[0,size/2,size];let best=null;for(const target of targets)for(const offset of offsets){const distance=target-(v+offset);if(Math.abs(distance)<=tolerance&&(!best||Math.abs(distance)<Math.abs(best.distance)))best={distance,target};}if(best){guides.push({axis,value:best.target});return v+best.distance;}return v;};
+  x=snap(x,l.w,canvasWidth,'x');y=snap(y,l.h,canvasHeight,'y');
+ }
+ return {x:clamp(x,-32768,32768),y:clamp(y,-32768,32768),guides};
+}
