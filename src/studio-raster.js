@@ -29,3 +29,6 @@ export function healPixels(data,w,h,points,radius,strength=1,selection=null){
   for(let y=Math.max(0,y0-radius);y<=Math.min(h-1,y0+radius);y++)for(let x=Math.max(0,x0-radius);x<=Math.min(w-1,x0+radius);x++){const i=y*w+x,o=i*4;if((selection&&!selection[i])||!original[o+3])continue;const d=Math.hypot(x-px,y-py)/radius;if(d>=1)continue;const a=strength*(1-d*d)**2;if(a<=0)continue;for(let k=0;k<3;k++){const value=Math.round(original[o+k]*(1-a)+avg[k]*a);if(data[o+k]!==value){data[o+k]=value;changed++;}}}
  }return changed;
 }
+
+export function dragTolerance(start,dx,dy){return Math.max(0,Math.min(255,Math.round(start+(dx-dy)*1.25)));}
+export function selectionPreview(mask,w,h,outlineOnly=false){const out=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!mask[i])continue;const border=x===0||x===w-1||y===0||y===h-1||!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w];const p=i*4;if(border){const light=((x+y)>>2)%2===0;out[p]=out[p+1]=out[p+2]=light?255:10;out[p+3]=255;}else if(!outlineOnly){out[p]=0;out[p+1]=195;out[p+2]=255;out[p+3]=60;}}return out;}
