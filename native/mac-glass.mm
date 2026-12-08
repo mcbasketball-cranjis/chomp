@@ -44,9 +44,10 @@ static napi_value Apply(napi_env env, napi_callback_info info) {
         return NapiBool(env,false);
       }
       if (existing && existing.superview==container) return NapiBool(env,true);
-      NSGlassEffectView *glass=[[NSClassFromString(@"NSGlassEffectView") alloc] initWithFrame:container.bounds];
+      NSRect bounds=container.bounds;const CGFloat height=48;NSRect frame=NSMakeRect(NSMinX(bounds),container.isFlipped?NSMinY(bounds):NSMaxY(bounds)-height,NSWidth(bounds),height);
+      NSGlassEffectView *glass=[[NSClassFromString(@"NSGlassEffectView") alloc] initWithFrame:frame];
       glass.cornerRadius=0;
-      glass.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+      glass.autoresizingMask=NSViewWidthSizable|(container.isFlipped?NSViewMaxYMargin:NSViewMinYMargin);
       // Insert below Chromium's web contents; pointer events stay in Chromium.
       [container addSubview:glass positioned:NSWindowBelow relativeTo:nil];
       objc_setAssociatedObject(container,&GlassKey,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);

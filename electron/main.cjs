@@ -139,7 +139,7 @@ app.whenReady().then(async () => {
   handle('open-split-product',id=>updates.openSplitProduct(id));
   handle('skip-split-update',()=>updates.skipSplit());
   handle('get-appearance', () => themeState());
-  handle('get-brand-icon',async()=>{if(process.platform!=='darwin'||!app.isPackaged)return null;const bundle=path.resolve(process.execPath,'../../..');if(path.basename(bundle)!=='Chomp.app')return null;try{const image=await app.getFileIcon(bundle,{size:'normal'});return image.isEmpty()?null:image.toDataURL();}catch{return null;}});
+  handle('get-brand-icon',()=>{if(process.platform!=='darwin')return null;const folder=path.join(app.getAppPath(),'electron','mac-brand'),variant=nativeTheme.shouldUseDarkColors?'dark':'light';for(const filename of ['brand-'+variant+'.png','brand.png','app-icon.png']){try{const image=nativeImage.createFromPath(path.join(folder,filename));if(!image.isEmpty())return image.toDataURL();}catch{}}return null;});
   handle('set-appearance', async theme => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Invalid theme.');
     themePreference = theme; nativeTheme.themeSource = theme;
