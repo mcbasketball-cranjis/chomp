@@ -15,12 +15,14 @@ const release = (version, platform, arch) => {
   };
 };
 
-test('only newer stable semantic versions can update', () => {
+test('semantic version ordering supports prereleases; channel validation controls eligibility', () => {
   assert.equal(newer('v2.1.0', '2.0.0'), true);
   assert.equal(newer('2.1.0', '2.1.0'), false);
   assert.equal(newer('2.0.9', '2.1.0'), false);
   assert.equal(newer('v2.1.1', '2.1.0'), true);
-  assert.equal(newer('2.1.0-rc.1', '2.0.0'), false);
+  assert.equal(newer('2.1.0-rc.1', '2.0.0'), true);
+  assert.equal(newer('2.1.0-rc.1', '2.1.0'), false);
+  assert.equal(verifiedRelease(release('2.1.0-rc.1','darwin','arm64'),'darwin','arm64','2.0.0'),null);
   assert.equal(newer('not-a-version', '2.0.0'), false);
 });
 
