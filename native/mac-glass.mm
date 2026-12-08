@@ -76,13 +76,14 @@ static napi_value SetLoupe(napi_env env,napi_callback_info info){
       NSRect webRect=[handle convertRect:NSMakeRect(x,handle.isFlipped?y:handle.bounds.size.height-y-size,size,size) toView:container];
       if(!host){
         host=[[ChompLoupeHost alloc] initWithFrame:webRect];
-        NSGlassEffectView *glass=[[NSClassFromString(@"NSGlassEffectView") alloc] initWithFrame:host.bounds];
-        glass.cornerRadius=28;glass.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
-        NSImageView *content=[[NSImageView alloc] initWithFrame:glass.bounds];content.imageScaling=NSImageScaleAxesIndependently;content.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;glass.contentView=content;
-        [host addSubview:glass];[container addSubview:host positioned:NSWindowAbove relativeTo:nil];
+        // Circular native lens behind the exact-pixel grid.
+        NSGlassEffectView *glass=[[NSClassFromString(@"NSGlassEffectView") alloc] initWithFrame:NSMakeRect(26,52,136,136)];
+        glass.cornerRadius=68;
+        NSImageView *content=[[NSImageView alloc] initWithFrame:host.bounds];content.imageScaling=NSImageScaleAxesIndependently;content.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+        [host addSubview:glass];[host addSubview:content positioned:NSWindowAbove relativeTo:glass];[container addSubview:host positioned:NSWindowAbove relativeTo:nil];
         objc_setAssociatedObject(container,&LoupeKey,host,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       }
-      host.frame=webRect;NSGlassEffectView *glass=(NSGlassEffectView *)host.subviews.firstObject;NSImageView *content=(NSImageView *)glass.contentView;content.image=image;
+      host.frame=webRect;NSImageView *content=(NSImageView *)host.subviews.lastObject;content.image=image;
       return Boolean(env,true);
     }
   }
