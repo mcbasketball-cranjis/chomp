@@ -38,6 +38,8 @@ const work = path.join(root, 'test-results');
     await expect(page.locator('#s-undo svg')).toHaveCount(1);await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeHidden();await page.click('#s-focus');await expect(page.locator('.studio-inspector')).toBeVisible();
     await page.locator('[data-tool="shape"]').click();await page.click('#s-shape-flyout');await expect(page.locator('#s-shape-menu button')).toHaveCount(10);await page.click('[data-shape-kind="rect"]');
     const canvas=page.locator('canvas[aria-label="Artwork canvas"]');
+    // Drag a guide from the ruler, then undo without changing artwork.
+    const guideCanvas=await canvas.boundingBox(),guideRuler=await page.locator('.studio-ruler-top').boundingBox();const gx=guideCanvas.x+guideCanvas.width/2,gy=guideCanvas.y+guideCanvas.height/2;await page.mouse.move(gx,guideRuler.y+10);await page.mouse.down();await page.mouse.move(gx,gy,{steps:6});await page.mouse.up();await expect(page.locator('.studio-reference-guides .studio-guide-line.y')).toHaveCount(1);await page.click('#s-undo');await expect(page.locator('.studio-reference-guides .studio-guide-line')).toHaveCount(0);await page.locator('#s-zoom').evaluate(el=>{el.value=el.max;el.dispatchEvent(new Event('input',{bubbles:true}));});await expect(page.locator('.studio-pixel-grid')).toBeVisible();await page.click('#s-fit');await expect(page.locator('.studio-pixel-grid')).toBeHidden();
     // Contextual options wrap differently on native platforms. Recompute and
     // verify hit targets after every tool switch, not just after opening Studio.
     async function canvasPoint(x,y){
