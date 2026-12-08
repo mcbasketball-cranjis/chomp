@@ -1,10 +1,5 @@
 # macOS branding resources
 
-Place supplied Mac artwork here. Files are packaged by the existing electron/**/* inclusion rule.
+The canonical in-app Mac logo is `assets/chompicon.png`. Mac packaging copies it byte-for-byte into `Contents/Resources/mac-brand/chompicon.png`; unpackaged development reads the asset directly. The titlebar, sidebar, About page and favicon use the same image. No generic placeholder is used, and branding cannot be dragged.
 
-- brand-light.png: optional light appearance logo
-- brand-dark.png: optional dark appearance logo
-- brand.png: shared logo (fallback)
-- app-icon.png: optional explicitly supplied app-icon rendering
-
-Use transparent PNGs at 2x or higher. If no usable asset is supplied, the app displays its name without an icon. The existing Icon Composer bundle at build/chomp.icon remains the Dock/Finder icon. No generic system placeholder or Windows icon is used. Branding is not draggable.
+The Dock/Finder icon is compiled from `assets/chomp.icon.zip`. `assets/chompiconmono.png` and `assets/chomp.icon.maclegacy.zip` are retained for future use but are not selected or packaged as app branding. Windows continues generating its PNG and ICO from the unchanged `assets/icon-source.png`.

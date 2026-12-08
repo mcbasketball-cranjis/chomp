@@ -87,6 +87,10 @@
         {
           "from": "build/chomp-glass.node",
           "to": "chomp-glass.node"
+        },
+        {
+          "from": "assets/chompicon.png",
+          "to": "mac-brand/chompicon.png"
         }
       ]
     },

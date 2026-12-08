@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {createHash} from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 if (process.platform !== 'darwin') throw new Error('DMG checks require macOS.');
 const arch = process.argv[2] || process.arch;
@@ -38,6 +39,10 @@ try {
   // Icon Composer projects compile into an Assets.car instead of the legacy ICNS.
   // Check the asset catalog and Info.plist so packaging cannot silently ship the old icon.
   const assetCatalog = path.join(resources, 'Assets.car');
+  const brand = await fs.readFile(path.join(resources,'mac-brand','chompicon.png'));
+  const sourceBrand = await fs.readFile(path.resolve('assets/chompicon.png'));
+  const hash = bytes=>createHash('sha256').update(bytes).digest('hex');
+  if(!brand.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||hash(brand)!==hash(sourceBrand))throw Error('Packaged Mac branding PNG does not match the supplied color asset.');
   const glass=path.join(resources,'chomp-glass.node');
   const glassArches=run('/usr/bin/lipo',['-archs',glass]).trim().split(/\s+/);
   if(!glassArches.includes('x86_64')||!glassArches.includes('arm64'))throw Error('Packaged native glass module is missing an architecture.');
