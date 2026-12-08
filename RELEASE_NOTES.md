@@ -1,5 +1,13 @@
-# Chomp 2.5.2
+# Chomp 2.6.0 Beta 12
 
-Updater-only correction: installed macOS and Windows versions can download beta updates in-app and use Restart & install, just like stable releases. Stable remains the default, opted-in clients may receive newer previews, and downgrades remain disabled. Portable and Store installations retain their existing rules.
+A major Studio usability update following Beta 11.
 
-If you enrolled in beta on 2.5.1 and have not installed the preview yet, temporarily select Stable to receive this patch, then select Beta again.
+- Customize the Studio toolbar, with tool labels and quick access to editing tools.
+- Rulers, draggable reference guides, snapping and pixel-grid controls.
+- Redesigned New Document experience with more canvas options and presets.
+- Eraser tool with adjustable controls and transparency-aware layer editing.
+- Improved on-canvas text editing, dragging, installed-font selection and mixed formatting within a single text layer, including rich-text project persistence and SVG export.
+- Updated macOS branding and Studio panel appearance.
+- Regression coverage for the new Studio tools, document creation, guides, text and eraser behavior.
+
+All Beta 11 features remain included. This is an opt-in prerelease for macOS and Windows; the stable and Microsoft Store channels remain unchanged.
