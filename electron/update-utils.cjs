@@ -6,11 +6,11 @@ const RELEASE_BASE = 'https://github.com/' + REPO + '/releases/download/';
 
 const LIST_URL='https://api.github.com/repos/'+REPO+'/releases?per_page=100';
 function parts(value){
-  const m=/^(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.([1-9]\d*))?$/.exec(String(value));
-  if(!m)return null;const numbers=m.slice(1,4).map(Number),beta=m[4]===undefined?null:Number(m[4]);if(!numbers.every(Number.isSafeInteger)||beta!==null&&!Number.isSafeInteger(beta))return null;
-  return {numbers,beta,label:numbers.join('.')+(beta===null?'':'-beta.'+beta)};
+  const m=/^(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(beta|rc)\.([1-9]\d*))?$/.exec(String(value));
+  if(!m)return null;const numbers=m.slice(1,4).map(Number),stage=m[4]||null,beta=m[5]===undefined?null:Number(m[5]);if(!numbers.every(Number.isSafeInteger)||beta!==null&&!Number.isSafeInteger(beta))return null;
+  return {numbers,beta,stage,label:numbers.join('.')+(beta===null?'':'-'+stage+'.'+beta)};
 }
-function compare(a,b){for(let i=0;i<3;i++)if(a.numbers[i]!==b.numbers[i])return a.numbers[i]>b.numbers[i]?1:-1;if(a.beta===b.beta)return 0;if(a.beta===null)return 1;if(b.beta===null)return -1;return a.beta>b.beta?1:-1;}
+function compare(a,b){for(let i=0;i<3;i++)if(a.numbers[i]!==b.numbers[i])return a.numbers[i]>b.numbers[i]?1:-1;if(a.stage!==b.stage){const rank={beta:0,rc:1};return (a.stage===null?2:rank[a.stage])>(b.stage===null?2:rank[b.stage])?1:-1;}if(a.beta===b.beta)return 0;return a.beta>b.beta?1:-1;}
 function newer(remote,local){const a=parts(remote),b=parts(local);return !!(a&&b&&compare(a,b)>0);}
 function expectedAsset(platform,arch,version){const v=parts(version);if(!v||!['arm64','x64'].includes(arch))return null;if(platform==='darwin')return 'Chomp-'+v.label+'-mac-'+arch+'.dmg';if(platform==='win32'&&arch==='x64')return 'Chomp-'+v.label+'-win-x64-Setup.exe';return null;}
 function verifiedChannelRelease(release,platform,arch,currentVersion,channel='stable'){

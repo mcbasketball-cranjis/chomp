@@ -57,7 +57,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     process.platform === 'darwin' ? macInstallMode() :
     installedWindowsBuild() ? 'automatic' : 'manual';
   let channel=initialChannel==='beta'?'beta':'stable';
-  const previewBuild=/-beta\.\d+$/.test(app.getVersion());
+  const previewBuild=/-(?:beta|rc)\.\d+$/.test(app.getVersion());
   let state = {
     channel, manualChannelDownload:false,
     version: app.getVersion(),

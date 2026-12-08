@@ -11,7 +11,7 @@ if (process.platform === 'win32') {
     throw new Error('Windows package is missing its GitHub auto-update feed');
   }
   const current = JSON.parse(await fs.readFile('package.json', 'utf8')).version;
-  const latest = JSON.parse(await fs.readFile(path.join(release, /-beta\.\d+$/.test(current)?'beta.yml':'latest.yml'), 'utf8'));
+  const latest = JSON.parse(await fs.readFile(path.join(release, /-(?:beta|rc)\.\d+$/.test(current)?'beta.yml':'latest.yml'), 'utf8'));
   if (latest.version !== current || !latest.files?.[0]?.sha512 || !latest.files?.[0]?.url?.endsWith('-Setup.exe')) {
     throw new Error('Windows release auto-update metadata is invalid');
   }

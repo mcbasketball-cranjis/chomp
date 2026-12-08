@@ -91,6 +91,10 @@
         {
           "from": "assets/chompicon.png",
           "to": "mac-brand/chompicon.png"
+        },
+        {
+          "from": "build/mac-icon-source.sha256",
+          "to": "mac-brand/icon-source.sha256"
         }
       ]
     },

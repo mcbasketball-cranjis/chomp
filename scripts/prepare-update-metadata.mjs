@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
-const channelFile=/-beta\.\d+$/.test(version)?'beta.yml':'latest.yml';
+const channelFile=/-(?:beta|rc)\.\d+$/.test(version)?'beta.yml':'latest.yml';
 const releaseDir = path.resolve('release');
 const filename = `Chomp-${version}-win-x64-Setup.exe`;
 const exePath = path.join(releaseDir, filename);

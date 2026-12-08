@@ -46,10 +46,15 @@ try {
   const glass=path.join(resources,'chomp-glass.node');
   const glassArches=run('/usr/bin/lipo',['-archs',glass]).trim().split(/\s+/);
   if(!glassArches.includes('x86_64')||!glassArches.includes('arm64'))throw Error('Packaged native glass module is missing an architecture.');
+  const expectedIconSource=hash(await fs.readFile(path.resolve('assets/chomp.icon.zip')));
+  const packagedIconSource=(await fs.readFile(path.join(resources,'mac-brand','icon-source.sha256'),'utf8')).trim();
+  if(packagedIconSource!==expectedIconSource)throw Error('Packaged Icon Composer source identity does not match the current artwork archive.');
   const catalogStat = await fs.stat(assetCatalog);
   if (!catalogStat.isFile() || catalogStat.size < 1024) throw new Error(`Packaged ${arch} Icon Composer asset catalog missing or empty.`);
   const iconName = run('/usr/bin/plutil', ['-extract', 'CFBundleIconName', 'raw', '-o', '-', path.join(app, 'Contents', 'Info.plist')]);
   if (!iconName || !/^(Icon|chomp)$/i.test(iconName.trim())) throw new Error(`Native Icon Composer name missing from ${arch} Info.plist: ${iconName}`);
+  const catalogEntries=JSON.parse(run('/usr/bin/assetutil',['--info',assetCatalog]));
+  if(!Array.isArray(catalogEntries)||!catalogEntries.some(entry=>typeof entry.Name==='string'&&entry.Name.toLowerCase()===iconName.trim().toLowerCase()))throw Error('The compiled catalog does not contain the registered application icon.');
   console.log(`PASS: ${arch} DMG and ZIP present, ad-hoc code signature valid, architecture and Icon Composer asset catalog verified.`);
   if (process.arch !== arch) console.log(`NOTE: ${arch} build statically verified only; runtime testing requires ${arch} hardware.`);
 } finally {

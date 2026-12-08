@@ -47,7 +47,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]; then
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]*$ ]]; then
             channel=beta
             if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
               echo "Beta publishing requires an explicit version tag." >&2
@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15-intel]
+        os: [windows-2022, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -158,7 +158,7 @@ jobs:
             platform: win
             arch: x64
             command: dist:win
-          - os: macos-15-intel
+          - os: macos-26-intel
             platform: mac
             arch: x64
             command: dist:mac
@@ -261,7 +261,7 @@ jobs:
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             files=(release/*.dmg release/*.zip)
           else
-            if [[ "$RELEASE_TAG" == *-beta.* ]]; then
+            if [[ "$RELEASE_TAG" == *-beta.* || "$RELEASE_TAG" == *-rc.* ]]; then
               manifest=release/beta.yml
               if [[ -e release/latest.yml ]]; then
                 echo "Stable update metadata must not be included in a beta release." >&2

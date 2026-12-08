@@ -834,3 +834,5 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 #pref-toolbar-reset{margin:0 18px 16px}
 @container (max-width:660px){.studio-toolbar-config{grid-template-columns:minmax(0,1fr)}.studio-toolbar-config section>div{height:260px}.preferences-scroll .pref-row{flex-wrap:wrap}}
 @media(max-width:1100px){.preferences-layout{grid-template-columns:124px minmax(0,1fr);gap:12px}.preferences-scroll{padding-right:8px}}
+
+.studio-workspace.studio-mac-layout .studio-inspector #s-properties:not([hidden]){flex:none;min-width:0;max-width:100%}.studio-workspace.studio-mac-layout .studio-inspector #s-properties label{min-width:0}.studio-workspace.studio-mac-layout .studio-inspector #s-properties :is(input,select,button){max-width:100%;min-width:0}

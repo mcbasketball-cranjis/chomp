@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
-if (!/^\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?$/.test(version)) throw new Error('Invalid release version.');
-const beta=/-beta\.\d+$/.test(version);
+if (!/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.[1-9]\d*)?$/.test(version)) throw new Error('Invalid release version.');
+const beta=/-(?:beta|rc)\.\d+$/.test(version);
 const tag = `v${version}`;
 
 function gh(...args) {
