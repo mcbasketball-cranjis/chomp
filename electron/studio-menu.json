@@ -234,6 +234,16 @@
         "photo"
       ],
       [
+        "liquify",
+        "Liquify…",
+        "photo"
+      ],
+      [
+        "reset-liquify",
+        "Reset Liquify",
+        "photo"
+      ],
+      [
         "reset-warp",
         "Reset Warp",
         "photo"
