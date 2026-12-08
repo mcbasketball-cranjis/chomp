@@ -88,9 +88,9 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
         for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
           const generatedPath=await fs.realpath(generated),info=await fs.lstat(generatedPath);
-          addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);
+          addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);if(/\.pdf$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
         }
-        if(!outputs.length)warnings.push(path.basename(file)+': no embedded raster pictures found. Vector-only artwork and text are not embedded images.');
+        if(!outputs.length)warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
         addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||

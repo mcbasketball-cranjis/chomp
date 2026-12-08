@@ -86,6 +86,36 @@ function extractPictures(doc){
  if(!records.length&&errors.length)fail(errors[0]);
  return records;
 }
+// A PDF can be entirely vector artwork. Preserve the page as SVG when
+// there are no embedded images; fall back to transparent PNG for SVG constructs
+// that cannot be safely opened by Chomp's image decoder.
+function extractPageArtwork(doc){
+ const files=[];let bytes=0,pixels=0;
+ if(doc.countPages()>128)fail('Page artwork import supports up to 128 pages at once.');
+ for(let i=0;i<doc.countPages();i++){
+  const page=doc.loadPage(i);try{
+   const box=page.getBounds(),w=box[2]-box[0],h=box[3]-box[1];
+   if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)continue;
+   const scale=Math.min(4,4096/Math.max(w,h),Math.sqrt(16_000_000/(w*h)));
+   const preview=page.toPixmap([scale,0,0,scale,0,0],mupdf.ColorSpace.DeviceRGB,true,false);
+   try{
+    if(!visiblePixels(preview))continue;
+    const stem='page-'+String(i+1).padStart(3,'0');let name,data;
+    try{
+     const buf=new mupdf.Buffer(),writer=new mupdf.DocumentWriter(buf,'svg','');
+     try{const device=writer.beginPage(box);try{page.run(device,mupdf.Matrix.identity);device.close();writer.endPage();writer.close();}finally{device.destroy?.();}
+      const svg=buf.asString().replace(/<svg\b[^>]*>/,tag=>tag.replace(/\b(width|height)="([\d.]+)pt"/g,'$1="$2"'));
+      if(!/<svg[\s>]/.test(svg)||!/<(?:path|use|image|rect|polygon|text|circle|ellipse|line|polyline)\b/.test(svg)||/<!DOCTYPE|<!ENTITY|<script\b|<foreignObject\b|<iframe\b|\bon[a-z]+\s*=|\b(?:href|xlink:href)\s*=\s*["']\s*(?!#|data:image\/)|url\(\s*["']?\s*(?!#)/i.test(svg)||Buffer.byteLength(svg)>32*1024*1024)throw Error('SVG needs raster fallback.');
+      name=stem+'.svg';data=Buffer.from(svg);
+     }finally{writer.destroy();buf.destroy();}
+    }catch{pixels+=preview.getWidth()*preview.getHeight();if(pixels>64_000_000)fail('Page artwork exceeds the total pixel limit.');name=stem+'.png';data=Buffer.from(preview.asPNG());}
+    bytes+=data.length;if(bytes>MAX_OUTPUT)fail('Page artwork exceeds 256 MB.');
+    fs.writeFileSync(path.join(output,name),data,{flag:'wx'});files.push(name);
+   }finally{preview.destroy();}
+  }finally{page.destroy();}
+ }
+ return files;
+}
 async function convertEps(bytes){
  bytes=psData(bytes);if(!bytes.subarray(0,16).toString('ascii').startsWith('%!PS-Adobe-'))fail('Invalid EPS/PostScript header.');
  const bounds=epsBounds(bytes),w=bounds[2]-bounds[0],h=bounds[3]-bounds[1];
@@ -129,6 +159,6 @@ try{
  if(!fs.statSync(input).isFile()||fs.statSync(input).size>MAX_INPUT)fail('Document exceeds 128 MB.');
  const bytes=fs.readFileSync(input);let files;
  if(mode==='eps')files=await convertEps(bytes);
- else{const doc=openPdf(bytes);try{files=extractPictures(doc);}finally{doc.destroy?.();}}
+ else{const doc=openPdf(bytes);try{files=extractPictures(doc);if(!files.length)files=extractPageArtwork(doc);}finally{doc.destroy?.();}}
  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({files}),{flag:'wx'});
 }catch(error){console.error('Document conversion: '+String(error?.message||error).slice(0,500));process.exitCode=1;}

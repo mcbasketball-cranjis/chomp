@@ -76,7 +76,7 @@ function createDocumentImporter({execute=invoke,io=fs,wait=delay}={}){
    const outputs=[];let total=0;stage='output';
    if(result.files.length){output=await retry(()=>io.mkdtemp(path.join(tempRoot,'chomp-images-')));dirs.add(output);}
    for(const name of result.files){
-    if(typeof name!=='string'||!(ext==='.eps'?name==='artwork.svg':/^picture-\d{3}\.png$/.test(name)))throw Error('Invalid converter output filename.');
+    if(typeof name!=='string'||!(ext==='.eps'?name==='artwork.svg':/^(?:picture-\d{3}\.png|page-\d{3}\.(?:svg|png))$/.test(name)))throw Error('Invalid converter output filename.');
     const file=path.join(scratch,name),info=await retry(()=>io.lstat(file)).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
     if(!info?.isFile()||info.isSymbolicLink()||!info.size)throw Error('Document converter did not produce the expected '+(ext==='.eps'?'SVG':'PNG')+' output.');
     total+=info.size;if(total>MAX_OUTPUT)throw Error('Document output exceeds 256 MB.');

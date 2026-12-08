@@ -230,7 +230,7 @@ document.querySelector('#app').innerHTML = `
               <input id="quality" type="range" min="1" max="100" value="80"><div class="range-labels"><span>Smaller file</span><span>More detail</span></div>
               <div class="presets"><button type="button" data-quality="60">Smallest</button><button type="button" class="selected" data-quality="80">Balanced</button><button type="button" data-quality="92">Best quality</button></div>
             </section>
-            <section class="settings-section" id="advanced-settings"><h3>Options</h3><div id="document-options"><label class="toggle-row"><span><strong>Extract PDF pictures</strong><small>Extract embedded images, not full pages. PDF-only selections work automatically.</small></span><input id="pdf-import-toggle" type="checkbox" role="switch"><span class="switch"></span></label><p class="hint" id="pdf-pending-note" hidden></p></div>
+            <section class="settings-section" id="advanced-settings"><h3>Options</h3><div id="document-options"><label class="toggle-row"><span><strong>Extract PDF pictures</strong><small>Extract embedded pictures; if none exist, import visible page artwork (SVG when possible). PDF-only selections work automatically.</small></span><input id="pdf-import-toggle" type="checkbox" role="switch"><span class="switch"></span></label><p class="hint" id="pdf-pending-note" hidden></p></div>
               <div id="limit-section"><label class="toggle-row"><span><strong>Maximum file size</strong></span><input id="limit-size" type="checkbox" role="switch"><span class="switch"></span></label>
               <div id="limit-options" hidden><label class="field-label" for="max-bytes">Maximum per image</label><div class="size-input"><input id="max-bytes" type="number" min="0.001" step="any" value="500"><select id="size-unit" aria-label="File size unit"><option value="1024">KB</option><option value="1048576">MB</option></select></div></div></div>
               <div id="resize-section"><div class="mini-divider"></div><label class="toggle-row"><span><strong>Resize large images</strong></span><input id="resize" type="checkbox" role="switch"><span class="switch"></span></label>
@@ -1296,7 +1296,7 @@ async function add(result) {
   pendingPdfs=pendingPdfs.filter(p=>!(result.resolvedPending||[]).includes(p.id));
   for(const entry of result.pending||[])if(!pendingPdfs.some(p=>p.id===entry.id))pendingPdfs.push(entry);
   if(result.autoPdf){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
-  if(result.autoEps&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
+  if((result.autoEps||(result.autoPdf&&result.files.length&&result.files.every(f=>f.pageArtwork&&f.format==='svg')))&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
   const firstFolder = !folderRoots.length && result.roots?.length;
   folderRoots.push(...(result.roots || []));
   let duplicates = 0;
