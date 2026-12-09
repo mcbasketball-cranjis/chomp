@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'release/2.7.0-beta.1', 'release/2.7.0-beta.2', 'release/2.7.0-beta.3']
-    tags: ['v*']
+    tags: ['v*', '!v3.0.0-alpha.*']
 permissions:
   contents: read
 concurrency:
