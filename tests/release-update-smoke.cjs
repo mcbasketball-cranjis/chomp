@@ -1,5 +1,5 @@
-// Post-release smoke test: run the ACTUAL published Chomp 2.5.2 Windows
-// installer and ask its in-app updater for the new public 2.6.0 release.
+// Post-release smoke test: run the ACTUAL published Chomp 2.6.0 Windows
+// installer and ask its in-app updater for the new public 2.6.1 release.
 // This checks GitHub update discovery, SHA-512-verified download and UI state.
 // It intentionally does not launch the interactive NSIS installer.
 const { _electron: electron, expect } = require('@playwright/test');
@@ -11,7 +11,7 @@ const exe = process.env.CHOMP_PREVIOUS_EXE;
 if (!process.env.GITHUB_ACTIONS || process.platform !== 'win32' || !exe) {
   throw new Error('Run the updater smoke test only on the disposable Windows CI runner.');
 }
-const previousVersion = '2.5.2';
+const previousVersion = '2.6.0';
 const nextVersion = require('../package.json').version;
 if (nextVersion === previousVersion) throw new Error('Smoke test needs a newer release');
 const work = path.join(process.env.RUNNER_TEMP, 'chomp-updater-smoke');

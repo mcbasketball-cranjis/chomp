@@ -91,7 +91,7 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
   stable-source:
     needs: prepare-release
-    if: needs.prepare-release.outputs.tag == 'v2.6.0' && needs.prepare-release.outputs.skip != 'true'
+    if: needs.prepare-release.outputs.tag == 'v2.6.1' && needs.prepare-release.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -101,7 +101,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify unchanged upstream source and assemble exact 2.6 corresponding source
+      - name: Verify unchanged upstream source and assemble exact 2.6.1 corresponding source
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,6 +111,7 @@ jobs:
           old=28f602e739577a5af80143aece5a20e6980a1815
           # The exact new converter source is included in the archive; pinned upstream engines and staging must remain unchanged.
           git diff --exit-code "$old" "$GITHUB_SHA" -- scripts/prepare-document-runtime.mjs document-runtime document-tools.lock.json pnpm-lock.yaml ':(exclude)document-runtime/convert.mjs'
+          git diff --exit-code b8a5b4c7367b3b69e1c210596f7cbf8f511197d9 "$GITHUB_SHA" -- scripts/prepare-document-runtime.mjs document-runtime document-tools.lock.json pnpm-lock.yaml
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           cd "$work"
@@ -125,11 +126,11 @@ jobs:
           test -s mupdf-1.28.6-source.tar.gz
           # Replace the old application/wrapper source; upstream archives are unchanged.
           rm chomp-beta10-source.tar.gz chomp-files.txt
-          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-2.6/ -o "$PWD/chomp-stable-source.tar.gz" "$GITHUB_SHA"
+          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-2.6.1/ -o "$PWD/chomp-stable-source.tar.gz" "$GITHUB_SHA"
           tar -tzf chomp-stable-source.tar.gz > chomp-files.txt
           grep -q 'document-runtime/convert.mjs' chomp-files.txt
           grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
-          sed -i -e 's/2\.6\.0-beta\.10/2.6.0/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
+          sed -i -e 's/2\.6\.0-beta\.10/2.6.1/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
           grep -F "$GITHUB_SHA" README.txt
           sha256sum *.tar.gz *.json *.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
@@ -138,9 +139,9 @@ jobs:
           tar -czf Chomp-document-runtime-source.tar.gz chomp-corresponding-source
           sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
           sha256sum --check Chomp-document-runtime-source.sha256
-          test "$(gh release view v2.6.0 --json isDraft --jq .isDraft)" = true
-          gh release upload v2.6.0 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
-          echo 'Verified source attached to 2.6 draft before packaging.'
+          test "$(gh release view v2.6.1 --json isDraft --jq .isDraft)" = true
+          gh release upload v2.6.1 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
+          echo 'Verified source attached to 2.6.1 draft before packaging.'
   native-desktop-preflight:
     needs: prepare-release
     if: needs.prepare-release.outputs.skip != 'true'
@@ -198,7 +199,7 @@ jobs:
           if-no-files-found: ignore
   build:
     needs: [prepare-release, native-desktop-preflight, stable-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.tag != 'v2.6.0' || needs.stable-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.tag != 'v2.6.1' || needs.stable-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -351,7 +352,7 @@ jobs:
           done
   release:
     needs: [prepare-release, build, video-smoke, stable-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.tag != 'v2.6.0' || needs.stable-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.tag != 'v2.6.1' || needs.stable-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -362,7 +363,7 @@ jobs:
           node-version: 24
       # Do not distribute the AGPL document helper without its reviewed corresponding source.
       - name: Attach verified document runtime corresponding source
-        if: needs.prepare-release.outputs.tag != 'v2.6.0'
+        if: needs.prepare-release.outputs.tag != 'v2.6.1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -381,8 +382,8 @@ jobs:
           tar -tzf "$archive" >/dev/null
           gh release upload "$RELEASE_TAG" "$archive" --clobber
       # The release stays a draft until every expected Mac/Windows asset exists.
-      - name: Verify exact 2.6 source archive and draft update eligibility
-        if: needs.prepare-release.outputs.tag == 'v2.6.0'
+      - name: Verify exact 2.6.1 source archive and draft update eligibility
+        if: needs.prepare-release.outputs.tag == 'v2.6.1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -391,7 +392,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/stable-compat"
           mkdir -p "$work"
-          tag=v2.6.0
+          tag=v2.6.1
           id="$(gh release view "$tag" --json databaseId --jq .databaseId)"
           printf '%s' "$id" > "$work/release-id"
           target="$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
@@ -399,13 +400,14 @@ jobs:
           gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
           gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=049859cd2e651d1ac1a3140ae3edc6248e0e7b6a" --jq .content | base64 --decode > "$work/stable.cjs"
           gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=8009ac17d0a750354a5ad410a980ec0306f5a7db" --jq .content | base64 --decode > "$work/rc.cjs"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=b8a5b4c7367b3b69e1c210596f7cbf8f511197d9" --jq .content | base64 --decode > "$work/stable260.cjs"
           gh release download "$tag" --pattern latest.yml --dir "$work"
           gh release view "$tag" --json assets --jq '.assets[].name' > "$work/assets.txt"
           grep -Fx Chomp-document-runtime-source.tar.gz "$work/assets.txt"
           grep -Fx Chomp-document-runtime-source.sha256 "$work/assets.txt"
           cat > "$work/verify.cjs" <<'NODE'
           const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-          const dir=__dirname,old=require('./stable.cjs'),rc=require('./rc.cjs'),repo=old.REPO,version='2.6.0',tag='v'+version;
+          const dir=__dirname,old=require('./stable.cjs'),rc=require('./rc.cjs'),stable260=require('./stable260.cjs'),repo=old.REPO,version='2.6.1',tag='v'+version;
           const r=JSON.parse(fs.readFileSync(path.join(dir,'release.json'),'utf8')),projected=process.argv[2]==='draft',feed=JSON.parse(fs.readFileSync(path.join(dir,'feed.json'),'utf8'));
           assert.equal(r.tag_name,tag);assert.equal(r.draft,projected);assert.equal(r.prerelease,false);
           assert.ok(!r.assets.some(a=>a.name==='beta.yml'));
@@ -424,25 +426,25 @@ jobs:
           assert.ok(Array.isArray(feed));
           if(!projected){assert.ok(feed.some(x=>x.tag_name===tag&&!x.draft&&!x.prerelease));const latest=JSON.parse(fs.readFileSync(path.join(dir,'latest.json'),'utf8'));assert.equal(latest.tag_name,tag);assert.equal(latest.draft,false);assert.equal(latest.prerelease,false);}
           const releases=projected?[{...r,draft:false},...feed.filter(x=>x.tag_name!==tag)]:feed;
-          for(const [client,versions] of [[old,['2.5.2','2.6.0-beta.12']],[rc,['2.6.0-beta.13','2.6.0-beta.14','2.6.0-rc.1','2.6.0-rc.2']]])for(const installed of versions)for(const channel of ['stable','beta']){
+          for(const [client,versions] of [[old,['2.5.2','2.6.0-beta.12']],[rc,['2.6.0-beta.13','2.6.0-beta.14','2.6.0-rc.1','2.6.0-rc.2']],[stable260,['2.6.0']]])for(const installed of versions)for(const channel of ['stable','beta']){
             for(const arch of ['x64','arm64'])assert.equal(client.selectMacChannelRelease(releases,arch,installed,channel)?.version,version,'Mac '+arch+' '+installed+' '+channel);
             const win=client.selectWindowsChannelRelease(releases,'x64',installed,channel);assert.equal(win?.version,version,'Windows '+installed+' '+channel);assert.equal(win.channel,'latest');assert.ok(client.matchesWindowsUpdate(manifest,win));
           }
           assert.equal(rc.selectWindowsChannelRelease(releases,'x64',version,'beta'),null);
-          console.log('PASS: entire anonymous feed selects 2.6.0 from 2.5.2 and all RC migration versions; manifest and asset metadata verified.');
+          console.log('PASS: entire anonymous feed selects 2.6.1 from 2.6.0, 2.5.2 and all RC migration versions; manifest and asset metadata verified.');
           NODE
           curl --fail --silent --show-error --max-time 25 -H 'User-Agent: Chomp-Updater/2.5.2' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases?per_page=100" -o "$work/feed.json"
           node "$work/verify.cjs" draft
           node scripts/release.mjs --verify-only
       - name: Verify all package uploads and publish Chomp
-        if: needs.prepare-release.outputs.tag != 'v2.6.0'
+        if: needs.prepare-release.outputs.tag != 'v2.6.1'
         run: node scripts/release.mjs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-      - name: Publish stable 2.6 and verify live public discovery
-        if: needs.prepare-release.outputs.tag == 'v2.6.0'
+      - name: Publish stable 2.6.1 and verify live public discovery
+        if: needs.prepare-release.outputs.tag == 'v2.6.1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -454,13 +456,13 @@ jobs:
           id="$(cat "$work/release-id")"
           for attempt in 1 2 3 4 5 6 7; do
             if gh api "repos/$GH_REPO/releases/$id" > "$work/release.json" && curl --fail --silent --show-error --max-time 25 -H 'User-Agent: Chomp-Updater/2.5.2' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases?per_page=100" -o "$work/feed.json" && curl --fail --silent --show-error --max-time 25 -H 'User-Agent: Chomp-Updater/2.5.2' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases/latest" -o "$work/latest.json" && node "$work/verify.cjs" published; then
-              test "$(gh api "repos/$GH_REPO/commits/v2.6.0" --jq .sha)" = "$GITHUB_SHA"
-              gh release view v2.6.0 --json url,isDraft,isPrerelease
+              test "$(gh api "repos/$GH_REPO/commits/v2.6.1" --jq .sha)" = "$GITHUB_SHA"
+              gh release view v2.6.1 --json url,isDraft,isPrerelease
               exit 0
             fi
             sleep 15
           done
-          echo "::error::Stable 2.6 live discovery verification failed; restoring draft."
+          echo "::error::Stable 2.6.1 live discovery verification failed; restoring draft."
           gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=true -F prerelease=false > /dev/null
           exit 1
 
@@ -529,8 +531,8 @@ jobs:
           Write-Host "Submitted $env:RELEASE_TAG for Microsoft Store certification."
 
   update-smoke:
-    # Only after 2.6.0 is published: verify the ACTUAL 2.5.2 Windows
-    # installer detects and downloads 2.6.0 from GitHub Releases.
+    # Only after 2.6.1 is published: verify the ACTUAL 2.6.0 Windows
+    # installer detects and downloads 2.6.1 from GitHub Releases.
     needs: [prepare-release, release]
     if: needs.release.result == 'success' && needs.prepare-release.outputs.channel == 'stable'
     runs-on: windows-2022
@@ -548,24 +550,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
-      - name: Download the real published 2.5.2 NSIS installer
+      - name: Download the real published 2.6.0 NSIS installer
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           New-Item -ItemType Directory -Force -Path previous-release | Out-Null
-          gh release download v2.5.2 --pattern 'Chomp-2.5.2-win-x64-Setup.exe' --dir previous-release
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download Chomp 2.5.2' }
-      - name: Install 2.5.2 into runner temp
+          gh release download v2.6.0 --pattern 'Chomp-2.6.0-win-x64-Setup.exe' --dir previous-release
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download Chomp 2.6.0' }
+      - name: Install 2.6.0 into runner temp
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'previous-release/Chomp-2.5.2-win-x64-Setup.exe').Path
-          $destination = Join-Path $env:RUNNER_TEMP 'Chomp-update-from-2.5.2'
+          $installer = (Resolve-Path 'previous-release/Chomp-2.6.0-win-x64-Setup.exe').Path
+          $destination = Join-Path $env:RUNNER_TEMP 'Chomp-update-from-2.6.0'
           $process = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$destination") -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode -ne 0) { throw "2.5.2 install failed: $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) { throw "2.6.0 install failed: $($process.ExitCode)" }
           $executable = Join-Path $destination 'Chomp.exe'
-          if (-not (Test-Path -LiteralPath $executable)) { throw 'Installed 2.5.2 executable not found' }
+          if (-not (Test-Path -LiteralPath $executable)) { throw 'Installed 2.6.0 executable not found' }
           if (-not (Test-Path -LiteralPath (Join-Path $destination 'Uninstall Chomp.exe'))) { throw 'Not an NSIS installation' }
           "CHOMP_PREVIOUS_EXE=$executable" >> $env:GITHUB_ENV
       - name: Run real published update check and SHA-512 verified download

@@ -903,3 +903,40 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-heal-progress[hidden]{display:none!important}
 .studio-heal-progress progress{width:84px;min-width:35px;accent-color:var(--accent)}
 .studio-heal-progress button{background:var(--raised);border:1px solid var(--line);border-radius:5px;color:var(--ink);padding:4px 7px}
+
+/* 2.6.1: independent dock visibility and compact, consistent tools. */
+.studio-workspace .studio-panel-heading,.studio-workspace .studio-layer-header{display:flex;align-items:center;gap:6px;min-width:0}
+.studio-workspace .studio-panel-heading h3,.studio-workspace .studio-layer-header h3{flex:1;margin:0;font-size:13px}
+.studio-workspace .studio-panel-close{display:grid;place-items:center;flex:none;width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--muted);padding:3px}
+.studio-workspace .studio-panel-close:hover{background:var(--soft);color:var(--ink)}
+.studio-panel-close svg{width:14px;height:14px}
+.studio-workspace.studio-hide-layers .studio-layers-panel,.studio-workspace.studio-hide-tools .studio-tools,.studio-workspace.studio-focus .studio-inspector,.studio-workspace.studio-hide-tabs .studio-document-dock,.studio-workspace.studio-hide-zoom .studio-zoom-controls,.studio-workspace.studio-hide-shortcuts .studio-tool-shortcuts{display:none!important}
+.studio-workspace:not(.studio-mac-layout){--studio-side-width:clamp(180px,var(--studio-user-panel-width,248px),34vw);--studio-tool-track:58px}
+.studio-workspace:not(.studio-mac-layout):has(.studio-toolbar-expanded){--studio-tool-track:112px}
+.studio-workspace:not(.studio-mac-layout).studio-hide-tools{--studio-tool-track:0px}
+.studio-workspace:not(.studio-mac-layout).studio-hide-layers.studio-focus{--studio-side-width:0px}
+.studio-workspace:not(.studio-mac-layout):not(.studio-canvas-only) .studio-body{grid-template-columns:var(--studio-tool-track) minmax(0,1fr) var(--studio-side-width)}
+.studio-workspace:not(.studio-mac-layout) .studio-side-stack{grid-column:3;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;gap:7px;overflow:hidden}
+.studio-workspace:not(.studio-mac-layout) .studio-side-stack>.studio-layers-panel{display:flex;flex-direction:column;gap:7px;flex:1 1 38%;min-height:0;min-width:0;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:auto}
+.studio-workspace:not(.studio-mac-layout) .studio-side-stack>.studio-inspector{flex:1 1 62%;min-height:0;min-width:0;width:auto;max-width:none;overflow:auto}
+.studio-workspace:not(.studio-mac-layout) .studio-side-stack #s-layer-search{width:100%;min-width:0}
+.studio-workspace:not(.studio-mac-layout).studio-hide-layers.studio-focus .studio-side-stack,.studio-workspace.studio-canvas-only .studio-side-stack{display:none!important}
+.studio-workspace.studio-mac-layout{--studio-inspector-width:clamp(180px,var(--studio-user-panel-width,248px),29vw)}
+.studio-workspace.studio-mac-layout.studio-focus{--studio-inspector-width:0px}
+.studio-workspace.studio-mac-layout.studio-canvas-only{--studio-inspector-width:0px}
+.studio-workspace .studio-tool-grid:not(.studio-toolbar-labels) button[data-tool],.studio-workspace .studio-tool-grid:not(.studio-toolbar-labels) button[data-toolbar-command]{height:34px;min-height:34px;max-height:34px;flex:0 0 34px;box-sizing:border-box}
+.studio-workspace.studio-compact-tools .studio-tool-grid:not(.studio-toolbar-labels) button[data-tool],.studio-workspace.studio-compact-tools .studio-tool-grid:not(.studio-toolbar-labels) button[data-toolbar-command]{height:28px;min-height:28px;max-height:28px;flex-basis:28px}
+.studio-workspace.studio-compact-tools .studio-tool-grid{gap:2px}
+.studio-workspace.studio-canvas-only .studio-menu-bar{display:none!important}
+.studio-menu-popup [role=menuitemcheckbox]::before{content:'○';display:inline-block;width:18px;color:var(--muted)}
+.studio-menu-popup [aria-checked=true]::before{content:'✓';color:var(--accent)}
+.studio-layout-fields{display:flex;flex-direction:column;gap:10px}
+.studio-layout-fields label{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.studio-layout-fields input[type=number]{width:80px}
+
+/* Keep tool rows equal-sized in either platform's icon-only rail. */
+.studio-workspace.studio-mac-layout .studio-tools .studio-tool-grid:not(.studio-toolbar-labels) button:is([data-tool],[data-toolbar-command]){height:34px;min-height:34px;max-height:34px;flex:0 0 34px}
+.studio-workspace.studio-mac-layout.studio-compact-tools .studio-tools .studio-tool-grid:not(.studio-toolbar-labels) button:is([data-tool],[data-toolbar-command]){height:28px;min-height:28px;max-height:28px;flex:0 0 28px}
+.studio-workspace.studio-mac-layout.studio-focus>.studio-options{max-height:140px;overflow:auto;min-width:0;flex:none}
+.studio-workspace.studio-mac-layout.studio-focus>.studio-options:not(:has(> :is(#s-draw-controls,#s-mask-controls,#s-pen-controls):not([hidden]))){display:none}
+.studio-workspace:not(.studio-mac-layout) .studio-side-stack .studio-layers{flex:1;min-height:0;overflow:auto;align-content:start}
