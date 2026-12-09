@@ -40,6 +40,7 @@ const work = path.join(root, 'test-results');
     await page.screenshot({ path: path.join(root, 'test-results', 'Chomp-preview.png') });
     // Studio uses the real sandbox bridge and native save dialog for ICO/SVG exports.
     await page.click('#studio-open');
+    await page.click('#s-image-metadata');await expect(page.locator('.studio-metadata-dialog')).toBeVisible();await expect(page.locator('.studio-metadata-dialog [data-pick]')).toBeEnabled();await expect(page.locator('.studio-metadata-dialog [data-save]')).toBeDisabled();await page.locator('.studio-metadata-dialog [data-close]').click();
     await expect(page.locator('.studio-workspace')).toBeVisible();await expect(page.locator('.studio-new-tab')).toHaveCount(0);await expect(page.locator('.studio-canvas-size')).toHaveCount(0);if(process.platform!=='darwin'){await expect(page.locator('.studio-menu-bar')).toBeVisible();await page.locator('.studio-menu-bar').getByRole('menuitem',{name:'Image',exact:true}).click();await expect(page.locator('.studio-menu-popup [data-studio-command="canvas-size"]')).toBeVisible();await page.keyboard.press('Escape');}
     await expect(page.locator('#processing-workspace')).toBeHidden();
     await expect(page.locator('#studio-open')).toHaveAttribute('aria-current','page');
