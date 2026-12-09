@@ -294,3 +294,46 @@
 .studio-workspace.studio-mac-layout.studio-focus>.studio-options:not(:has(> :is(#s-draw-controls,#s-mask-controls,#s-pen-controls):not([hidden]))){display:none}
 .studio-workspace:not(.studio-mac-layout) .studio-side-stack .studio-layers{flex:1;min-height:0;overflow:auto;align-content:start}
 
+
+/* macOS floating material hierarchy: the artwork scrollport spans the entire
+   workspace, including the area behind the panels. Grid tracks position only
+   the floating controls, not the canvas. No duplicate document or scrollport. */
+.studio-workspace.studio-mac-layout:not(.studio-live-edit) .studio-body{isolation:isolate}
+.studio-workspace.studio-mac-layout:not(.studio-live-edit) .studio-body>.studio-viewport{grid-column:1/-1;grid-row:1;z-index:0;min-width:0;width:auto}
+.studio-workspace.studio-mac-layout .studio-body>.studio-layers-panel,
+.studio-workspace.studio-mac-layout .studio-body>.studio-inspector,
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools{
+  position:relative;z-index:4;align-self:stretch;min-width:0;min-height:0;
+  margin:9px 4px 9px 4px;border:1px solid color-mix(in srgb,var(--line) 65%,transparent);
+  border-radius:18px;overflow:hidden;
+  background:color-mix(in srgb,var(--surface) 66%,transparent);
+  backdrop-filter:blur(22px) saturate(155%);-webkit-backdrop-filter:blur(22px) saturate(155%);
+  box-shadow:0 5px 22px #0002,inset 0 1px 0 #ffffff30;
+}
+.studio-workspace.studio-mac-layout .studio-body>.studio-layers-panel{margin-left:9px;overflow-y:auto}
+.studio-workspace.studio-mac-layout .studio-body>.studio-inspector{overflow-y:auto;overscroll-behavior:contain}
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools{margin-right:9px;border-radius:18px;padding:4px}
+.studio-workspace.studio-mac-layout.studio-hide-tools .studio-body>.studio-inspector{margin-right:9px}
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid{min-width:0}
+.studio-workspace.studio-mac-layout .studio-viewport>.studio-zoom-controls{
+  margin:0 var(--studio-overlay-right,0px) 5px var(--studio-overlay-left,0px);
+  border:1px solid color-mix(in srgb,var(--line) 65%,transparent);
+  border-radius:12px;background:var(--surface);min-width:0
+}
+.studio-workspace.studio-mac-layout .studio-board>.studio-welcome{
+  left:calc(50% + (var(--studio-overlay-left,0px) - var(--studio-overlay-right,0px))/2);
+  max-width:max(0px,calc(100% - var(--studio-overlay-left,0px) - var(--studio-overlay-right,0px) - 16px))
+}
+.studio-workspace.studio-mac-layout .studio-viewport>.studio-status{
+  left:calc(50% + (var(--studio-overlay-left,0px) - var(--studio-overlay-right,0px))/2);
+  max-width:max(0px,calc(100% - var(--studio-overlay-left,0px) - var(--studio-overlay-right,0px) - 16px))
+}
+.studio-workspace.studio-mac-layout[data-native-panels=true] .studio-body>[data-native-glass-panel]{
+  background:transparent!important;border-color:transparent!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+}
+@media (prefers-reduced-transparency:reduce){
+ .studio-workspace.studio-mac-layout .studio-body>:is(.studio-layers-panel,.studio-inspector,.studio-tools){
+   background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none
+ }
+}
