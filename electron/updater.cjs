@@ -57,7 +57,6 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     process.platform === 'darwin' ? macInstallMode() :
     installedWindowsBuild() ? 'automatic' : 'manual';
   let channel=initialChannel==='beta'?'beta':'stable';
-  const previewBuild=/-(?:beta|rc)\.\d+$/.test(app.getVersion());
   let state = {
     channel, manualChannelDownload:false,
     version: app.getVersion(),
@@ -138,11 +137,13 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
         splitOffer=legacy?null:selectSplitRelease(releases,process.platform,process.arch,app.getVersion(),channel);
         if(splitOffer){let skipped=null;try{skipped=JSON.parse(await fs.promises.readFile(skipFile(),'utf8')).version;}catch{}if(skipped===splitOffer.version){change({status:'split-skipped',availableVersion:splitOffer.version,products:[],error:null});return snapshot();}change({status:'split-offer',availableVersion:splitOffer.version,products:splitOffer.products.map(({id,label,size})=>({id,label,size})),progress:0,error:null});return snapshot();}
         change({products:[]});
-        if(channel==='beta'||previewBuild||legacy||track!=='follow'){
+        // The unified application must never follow a standalone product feed implicitly.
+        const unifiedReleases=releases.filter(r=>/^v2\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$/.test(r?.tag_name||''));
+        {
           const current={status:'current',availableVersion:null,downloadUrl:null,manualChannelDownload:false,error:null};
           if(mode==='automatic'){
             if(!updater)throw Error('Windows updater not available');
-            pinnedWindows=selectWindowsChannelRelease(releases,process.arch,app.getVersion(),channel);
+            pinnedWindows=selectWindowsChannelRelease(unifiedReleases,process.arch,app.getVersion(),channel);
             if(!pinnedWindows){change(current);return snapshot();}
             updater.setFeedURL({provider:'generic',url:pinnedWindows.feed,channel:pinnedWindows.channel});
             updater.channel=pinnedWindows.channel;
@@ -151,33 +152,14 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
             if(!result?.isUpdateAvailable||!matchesWindowsUpdate(result.updateInfo,pinnedWindows))throw Error('Update manifest does not match the verified release.');
             change({status:'available',availableVersion:pinnedWindows.version,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
           }else if(mode==='mac'){
-            macInfo=selectMacChannelRelease(releases,process.arch,app.getVersion(),channel);
+            macInfo=selectMacChannelRelease(unifiedReleases,process.arch,app.getVersion(),channel);
             if(!macInfo){change(current);return snapshot();}
             change({status:'available',availableVersion:macInfo.version,downloadUrl:null,manualChannelDownload:false,error:null});
             download().catch(error=>change({status:'error',error:error.message||'Update download failed.'}));
           }else{
-            const found=selectChannelRelease(releases,process.platform,process.arch,app.getVersion(),channel);
+            const found=selectChannelRelease(unifiedReleases,process.platform,process.arch,app.getVersion(),channel);
             change(found?{status:'available',availableVersion:found.version,downloadUrl:found.url,manualChannelDownload:true,error:null}:current);
           }
-        } else if (mode === 'automatic') {
-          if (!updater) throw new Error('Windows updater not available');
-          if(pinnedWindows){updater.setFeedURL({provider:'github',owner:REPO.split('/')[0],repo:REPO.split('/')[1]});updater.channel='latest';pinnedWindows=null;}
-          updater.allowPrerelease=false;updater.allowDowngrade=false;
-          await updater.checkForUpdates();
-        } else {
-          const release = releases.find(r=>r?.draft===false&&r.prerelease===false);
-          const available = process.platform === 'darwin'
-            ? verifiedMacRelease(release, process.arch, app.getVersion())
-            : verifiedRelease(release, process.platform, process.arch, app.getVersion());
-          macInfo = process.platform === 'darwin' ? available : null;
-          change(available
-            ? { status: 'available', availableVersion: available.version, downloadUrl: available.url, error: null }
-            : { status: 'current', availableVersion: null, downloadUrl: null, error: null });
-          // Download Mac updates in the background; don't open a browser.
-          if (available && mode === 'mac') download().catch(error => {
-            console.error('Chomp Mac automatic download:', error);
-            change({ status: 'error', error: 'Update download failed. Check for updates to retry.' });
-          });
         }
       } catch (error) {
         console.error('Chomp update check:', error);
