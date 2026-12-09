@@ -176,6 +176,9 @@ jobs:
       - name: Run native desktop regression before packaging
         run: pnpm test:desktop
         timeout-minutes: 5
+      - name: Run appearance and compact layout regression before packaging
+        run: pnpm test:appearance
+        timeout-minutes: 5
       - name: Run native clipboard regression before packaging
         if: needs.prepare-release.outputs.channel == 'beta'
         run: pnpm test:clipboard
