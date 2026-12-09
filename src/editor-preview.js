@@ -1,0 +1,16 @@
+import './style.css';
+import {mountStudio} from './studio.js';
+import {scopeDesktop} from './product-composition.js';
+import {mountExtras} from './extras.js';
+import {updateMarkup} from './update-markup.js';
+document.documentElement.dataset.productPreview='editor';
+document.documentElement.dataset.sidebar='expanded';
+const desktop=window.desktop,api=scopeDesktop(desktop,['shared','editor']),settingsApi=scopeDesktop(desktop,['shared']);
+const appearance=state=>{document.documentElement.dataset.platform=state.platform||'browser';document.documentElement.dataset.theme=state.dark?'dark':'light';document.documentElement.dataset.glass='opaque';};
+if(api?.getAppearance){appearance(await api.getAppearance());api.onAppearance?.(appearance);}else appearance({platform:'browser',dark:matchMedia('(prefers-color-scheme: dark)').matches});
+document.querySelector('#app').innerHTML='<div class="titlebar"><span>Chomp · editor development preview</span><button id="updates-open" type="button">Settings</button></div><div class="app-shell">'+updateMarkup+'</div>';
+let extras;
+extras=mountExtras({api:settingsApi,createEditor:options=>mountStudio({...options,api}),product:'editor',isBusy:()=>false,notify:message=>console.warn(message),onShow:()=>{},onHide:()=>{},onOverlayClose:()=>{},onBack:()=>extras.openStudio()});
+document.querySelector('[data-settings-section="updates"]').hidden=true;
+document.getElementById('updates-open').onclick=()=>extras.openSettings();
+extras.openStudio();
