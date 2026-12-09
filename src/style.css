@@ -874,3 +874,19 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-workspace.studio-mac-layout{--studio-tool-width:56px}
 .studio-workspace.studio-mac-layout:has(.studio-toolbar-expanded){--studio-tool-width:112px}
 .studio-workspace.studio-mac-layout.studio-hide-tools,.studio-workspace.studio-mac-layout.studio-canvas-only{--studio-tool-width:0px}
+
+/* Studio 2.6: keep status messages without reserving a permanent canvas row. */
+.studio-workspace .studio-body,.studio-workspace.studio-mac-layout .studio-body{grid-template-rows:minmax(0,1fr)}
+.studio-workspace .studio-viewport .studio-status,.studio-workspace.studio-mac-layout .studio-viewport .studio-status{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);z-index:6;max-width:calc(100% - 24px);min-height:0;width:max-content;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;box-shadow:0 3px 12px #0002;white-space:normal}
+.studio-workspace .studio-status:empty{display:none}
+.studio-guide-menu,.studio-menu-popup{position:fixed;z-index:11000;min-width:190px;max-width:min(320px,95vw);max-height:min(70vh,460px);overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 28px #0003}
+.studio-guide-menu[hidden],.studio-menu-popup[hidden],.studio-menu-bar[hidden],.studio-guide-position[hidden]{display:none!important}
+.studio-guide-menu small{display:block;color:var(--muted);padding:6px 8px;font-size:11px}
+.studio-guide-menu button,.studio-menu-popup button{display:block;text-align:left;width:100%;padding:7px 10px;border:0;border-radius:4px;color:var(--ink);background:transparent;font:inherit;font-size:12px}
+.studio-guide-menu button:hover,.studio-menu-popup button:not(:disabled):hover,.studio-guide-menu button:focus-visible,.studio-menu-popup button:focus-visible{background:var(--soft);color:var(--accent-ink)}
+.studio-menu-popup button:disabled{opacity:.42}
+.studio-guide-position{position:fixed;z-index:11001;pointer-events:none;background:var(--ink);color:var(--surface);padding:5px 8px;border-radius:5px;font-size:11px}
+.studio-workspace:not(.studio-mac-layout) .studio-header-actions{flex-wrap:wrap;max-width:100%}
+.studio-workspace .studio-menu-bar{display:flex;flex-wrap:wrap;align-items:center;gap:1px;min-width:0;max-width:100%;app-region:no-drag;-webkit-app-region:no-drag}
+.studio-workspace .studio-menu-bar button{border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:500;padding:6px 7px;border-radius:4px;white-space:nowrap}
+.studio-workspace .studio-menu-bar button:hover,.studio-workspace .studio-menu-bar button[aria-expanded=true]{background:var(--soft);color:var(--accent-ink)}
