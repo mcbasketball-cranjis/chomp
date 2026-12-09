@@ -120,7 +120,7 @@ document.querySelector('#app').innerHTML = `
                 <summary>Advanced tracing</summary>
                 <div class="advanced-fields">
                   <label class="field-label" for="trace-mode">Artwork type</label>
-                  <select id="trace-mode"><option value="auto">Auto detect</option><option value="logo">Logo &amp; text</option><option value="artwork">Illustration</option></select>
+                  <select id="trace-mode"><option value="auto">Auto detect</option><option value="logo">Logo &amp; text</option><option value="artwork">Illustration &amp; icons</option><option value="lineart">Line art &amp; scans</option><option value="photo">Photo / posterized art</option></select>
                   <label class="field-label" for="trace-colors">Colors</label>
                   <select id="trace-colors"><option value="0">Auto</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="12">12</option><option value="16">16</option><option value="24">24</option><option value="32">32</option></select>
                   <div class="label-row"><label class="field-label" for="trace-smoothing">Curve smoothing</label><output id="trace-smoothing-value">50</output></div>

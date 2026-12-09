@@ -30,10 +30,11 @@ export function intentRecipe(intent,a){
  if(!Number.isInteger(a.quality)||a.quality<10||a.quality>100||!Number.isInteger(a.resize)||a.resize<0||a.resize>32768||(a.resize>0&&a.resize<64))throw Error('Check quality and dimensions.');
  if(!['mp4','mkv','mov','webm','gif'].includes(a.videoFormat)||!['h264','hevc','av1','vp9','gif'].includes(a.videoCodec)||!['balanced','small','quality'].includes(a.videoPreset))throw Error('Choose supported video settings.');
  const workspace=a.images&&a.videos?'compress':a.videos?'video':a.format==='svg'?'vectorize':a.format==='original'?'compress':'convert';
- return {id:crypto.randomUUID(),name:intent.title,description:'Guided workflow',workspace,media:{images:a.images,videos:a.videos},bgMode:'edges',values:{format:a.format,quality:String(a.quality),resize:a.resize>0,'resize-mode':'edge','max-size':String(a.resize||1920),'limit-size':false,'remove-bg':false,'video-format':a.videoFormat,'video-codec':a.videoCodec,'video-preset':a.videoPreset}};
+ return {id:crypto.randomUUID(),name:intent.title,description:'Guided workflow',workspace,media:{images:a.images,videos:a.videos},bgMode:'edges',values:{format:a.format,quality:String(a.quality),resize:a.resize>0,'resize-mode':'edge','max-size':String(a.resize||1920),'limit-size':false,'remove-bg':false,'trace-mode':a.traceMode||'auto','trace-detail':a.traceDetail||'balanced','video-format':a.videoFormat,'video-codec':a.videoCodec,'video-preset':a.videoPreset}};
 }
 export function reviewIntent(a,i){
- const parts=[];if(a.images)parts.push((i.raster+i.vectors)+' image/vector file(s) → '+(a.format==='original'?'original format':a.format.toUpperCase())+(a.resize?' · max '+a.resize+' px':' · original dimensions')+' · quality '+a.quality+'%');
+ const parts=[];if(a.images&&a.format==='svg')parts.push('Raster tracing: '+(a.traceMode||'auto')+' · '+(a.traceDetail||'balanced')+'; existing SVG geometry retained');
+ if(a.images)parts.push((i.raster+i.vectors)+' image/vector file(s) → '+(a.format==='original'?'original format':a.format.toUpperCase())+(a.resize?' · max '+a.resize+' px':' · original dimensions')+' · quality '+a.quality+'%');
  if(a.videos)parts.push(i.videos+' video(s) → '+a.videoFormat.toUpperCase()+' / '+a.videoCodec+' / '+a.videoPreset);
  const excluded=(!a.images?i.raster+i.vectors:0)+(!a.videos?i.videos:0)+i.metadata+i.pending;if(excluded)parts.push(excluded+' queued file(s) not processed by this workflow');
  return parts;

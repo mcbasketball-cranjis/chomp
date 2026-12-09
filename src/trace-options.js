@@ -22,7 +22,7 @@ export function normalizeTraceOptions(value = {}) {
   const raw = value && typeof value === 'object' ? value : {};
   const requestedColors = Number(raw.colors);
   return {
-    mode: ['auto', 'logo', 'artwork'].includes(raw.mode) ? raw.mode : TRACE_DEFAULTS.mode,
+    mode: ['auto', 'logo', 'artwork', 'lineart', 'photo'].includes(raw.mode) ? raw.mode : TRACE_DEFAULTS.mode,
     colors: raw.colors === '' || raw.colors === 'auto' || raw.colors == null ||
       !Number.isFinite(requestedColors) || requestedColors <= 0
       ? 0 : Math.max(2, Math.min(32, Math.round(requestedColors))),

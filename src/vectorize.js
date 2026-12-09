@@ -1,3 +1,4 @@
+import { analyzeTrace, lineArtLayer, quantizeArtwork } from './trace-segmentation.js';
 import { smoothColorContours, smoothCoverageContours } from './smooth-contours.js';
 import { flatLogoLayers } from './logo-trace.js';
 import { normalizeTraceOptions, contourSettings } from './trace-options.js';
@@ -142,26 +143,14 @@ export function traceImageData(image, options = {}) {
   const preset = tracePreset(options.detail);
   const advanced = normalizeTraceOptions(options.traceOptions);
   const geometry = contourSettings(options.detail, advanced);
-  const logo = advanced.mode === 'artwork' ? null : flatLogoLayers(image, options.detail, options.matteColor, {
+  const analysis=analyzeTrace(image);
+  const line=advanced.mode==='lineart'?lineArtLayer(image,options.threshold):null;
+  const logo = ['artwork','lineart','photo'].includes(advanced.mode) ? null : flatLogoLayers(image, options.detail, options.matteColor, {
     force: advanced.mode === 'logo', colors: advanced.colors
   });
-  const palette = logo ? logo.colors : medianCutPalette(data, advanced.colors || preset.colors);
-  const indices = logo ? logo.indices : new Int16Array(width * height).fill(-1);
-  let maxAlpha = 0;
-  for (let p = 3; p < data.length; p += 4) maxAlpha = Math.max(maxAlpha, data[p]);
-  const alphaThreshold = Math.max(8, Math.round(maxAlpha * 0.22));
-  if (!logo) for (let i = 0; i < indices.length; i++) {
-    const p = i * 4, alpha = data[p + 3];
-    if (alpha < alphaThreshold) continue;
-    let closest = 0, best = Infinity;
-    for (let c = 0; c < palette.length; c++) {
-      const color = palette[c];
-      const dr = data[p] - color[0], dg = data[p + 1] - color[1], db = data[p + 2] - color[2];
-      const error = dr * dr + dg * dg + db * db;
-      if (error < best) { best = error; closest = c; }
-    }
-    indices[i] = closest;
-  }
+  const segmented=!logo&&!line?quantizeArtwork(image,advanced.colors||preset.colors,{photo:advanced.mode==='photo'||advanced.mode==='auto'&&analysis.colors>75,cleanup:advanced.cleanup}):null;
+  const palette = line?[line.color]:logo ? logo.colors : segmented.palette;
+  const indices = line?null:logo ? logo.indices : segmented.indices;
   const docWidth = Math.max(1, Math.round(options.outputWidth || width));
   const docHeight = Math.max(1, Math.round(options.outputHeight || height));
   const editable = options.editable === true;
@@ -179,8 +168,9 @@ export function traceImageData(image, options = {}) {
     // When the flat-artwork detector can recover ink coverage, retain the
     // half-pixel geometry of small letters instead of tracing a binary mask.
     // Geometric, transparent and photographic artwork keep the existing tracer.
-    const path = logo?.coverage?.[c]
-      ? smoothCoverageContours(logo.coverage[c], width, height,
+    const coverage=line?.coverage||logo?.coverage?.[c];
+    const path = coverage
+      ? smoothCoverageContours(coverage, width, height,
           smallSource?Math.min(geometry.coverageTolerance,.52*geometry.toleranceFactor):geometry.coverageTolerance,
           smallSource?geometry.coverageMinArea*.45:geometry.coverageMinArea,
           options.detail === 'detailed' ? (smallSource?.36:.24) : Infinity, geometry.corners, editable)
