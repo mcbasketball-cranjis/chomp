@@ -140,6 +140,7 @@ app.whenReady().then(async () => {
   handle('download-split-products',ids=>updates.downloadSplit(ids));
   handle('open-split-product',id=>updates.openSplitProduct(id));
   handle('skip-split-update',()=>updates.skipSplit());
+  handle('set-product-track',value=>updates.setProductTrack(value));
   handle('get-appearance', () => themeState());
   handle('get-brand-icon',async()=>{if(process.platform!=='darwin')return null;const filename=app.isPackaged?path.join(process.resourcesPath,'mac-brand','chompicon.png'):path.join(app.getAppPath(),'assets','chompicon.png');try{const image=nativeImage.createFromBuffer(await fs.readFile(filename));return image.isEmpty()?null:image.toDataURL();}catch{return null;}});
   handle('set-appearance', async theme => {
