@@ -10,12 +10,12 @@ const {_electron:electron,expect}=require('@playwright/test'),assert=require('no
  const external=async data=>app.evaluate(async({clipboard,ClipboardItem},data)=>{const representations={};if(data.text)representations['text/plain']=data.text;if(data.svg)representations['image/svg+xml']=new Blob([data.svg],{type:'image/svg+xml'});if(data.png)representations['image/png']=new Blob([new Uint8Array(Buffer.from(data.png.split(',')[1],'base64'))],{type:'image/png'});await clipboard.write([new ClipboardItem(representations)]);},data);
  await external({png});await press('v');await expect(layers).toHaveCount(1);await expect(type).toHaveText('Image');
  await press('c');await press('v');await expect(layers).toHaveCount(2);await expect(type).toHaveText('Image');
- await page.click('[data-tool="wand"]');const canvas=page.locator('canvas[aria-label="Artwork canvas"]'),box=await canvas.boundingBox();await page.mouse.click(box.x+box.width*.65,box.y+box.height*.65);await expect(page.locator('#s-selection-count')).not.toHaveText('0 pixels');await press('c');await press('v');await expect(layers).toHaveCount(3);await expect(type).toHaveText('Image');
+ await page.click('[data-tool="wand"]');const canvas=page.locator('canvas[aria-label="Artwork canvas"]'),box=await canvas.boundingBox();await page.mouse.click(box.x+box.width*.65,box.y+box.height*.65);await expect(page.locator('#s-selection-count')).toContainText('px selected');await press('c');await press('v');await expect(layers).toHaveCount(3);await expect(type).toHaveText('Image');
  await external({text:svg});await press('v');await expect(layers).toHaveCount(4);await expect(type).toHaveText('Vector');
  await press('c');await press('v');await expect(layers).toHaveCount(5);await expect(type).toHaveText('Vector');
  await external({text:'Unrelated external text'});await press('v');await expect(page.locator('#s-status')).toContainText('Clipboard does not contain supported artwork');await expect(layers).toHaveCount(5);
- await press('c');const payload=await page.evaluate(()=>window.desktop.studioReadClipboard());assert.ok(payload.text||payload.svg);assert.ok(payload.png?.length);
+ await press('c');await expect(page.locator('#s-status')).toContainText('Layer copied');const payload=await page.evaluate(()=>window.desktop.studioReadClipboard());assert.ok(payload.text||payload.svg);assert.ok(payload.png?.length);
  // New project tabs preserve clipboard ownership and the editable source.
- await page.click('#s-new');await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.locator('.studio-new-dialog button[type="submit"]').click();await press('v');await expect(type).toHaveText('Vector');
+ await page.click('#s-new');await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await press('v');await expect(type).toHaveText('Vector');
  console.log('Native Electron clipboard: external raster/SVG, editable layers, pixel selection, cross-project paste passed.');
  }finally{await app?.close();await fs.rm(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});
