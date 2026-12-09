@@ -1,10 +1,10 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const fs=require('node:fs/promises'),path=require('node:path');
 const {validateRequest}=require('./agent-contract.cjs');
 const {BrowserWindow,ipcMain}=require('electron');
 const MAX_INPUT=64*1024*1024,MAX_RESULT=128*1024*1024;
 async function readRegular(filename,max){const stat=await fs.lstat(filename);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>max)throw Error('Input must be a regular file within the size limit.');const file=await fs.open(filename,'r');try{const info=await file.stat();if(!info.isFile()||info.size>max||info.dev!==stat.dev||info.ino!==stat.ino)throw Error('Input changed.');const data=Buffer.alloc(info.size+1);const {bytesRead}=await file.read(data,0,data.length,0);if(bytesRead!==info.size)throw Error('Input changed.');return new Uint8Array(data.subarray(0,bytesRead));}finally{await file.close();}}
-async function publish(filename,bytes){const target=path.resolve(filename),parent=path.dirname(target);if(await fs.realpath(parent)!==parent&&process.platform!=='win32')throw Error('Output parent must be a canonical directory.');await fs.writeFile(target,bytes,{flag:'wx',mode:0o600});}
+async function publish(filename,bytes){const target=path.resolve(filename),parent=path.dirname(target);if(!(await fs.stat(parent)).isDirectory())throw Error('Output parent must be an existing directory.');const file=await fs.open(target,'wx',0o600);try{await file.writeFile(bytes);await file.sync();}finally{await file.close();}}
 async function runAgent(requestFile,resultFile){
  if(!path.isAbsolute(requestFile||'')||!path.isAbsolute(resultFile||'')||path.resolve(requestFile)===path.resolve(resultFile))throw Error('Use distinct absolute request and result paths.');
  const jobs=validateRequest(JSON.parse(Buffer.from(await readRegular(requestFile,1024*1024)).toString('utf8')));
