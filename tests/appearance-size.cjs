@@ -26,6 +26,9 @@ const root = path.resolve(__dirname, '..');
       for(const [w,h] of [[1240,940],[960,720]]){
         await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(...size),[w,h]);
         await page.click('#studio-open');await expect(page.locator('.studio-workspace')).toBeVisible();
+        await expect(page.locator('#s-tool-hint')).toHaveCount(0);
+        if(process.platform!=='darwin')await expect(page.locator('.studio-options')).toBeHidden();
+        const rail=await page.locator('.studio-tool-grid').evaluate(el=>{const r=el.getBoundingClientRect(),left=r.left+el.clientLeft,right=left+el.clientWidth;return {horizontal:el.scrollWidth<=el.clientWidth+1,buttons:[...el.querySelectorAll('button:not([hidden])')].every(b=>{const q=b.getBoundingClientRect();return q.left>=left-1&&q.right<=right+1&&q.width>=20;})};});assert.deepEqual(rail,{horizontal:true,buttons:true});
         const bounds=await page.locator('.studio-workspace').evaluate(el=>{const r=el.getBoundingClientRect(),canvas=el.querySelector('canvas').getBoundingClientRect();return {within:r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,canvas:canvas.width>0&&canvas.height>0};});
         assert.deepEqual(bounds,{within:true,canvas:true});
         await expect(page.locator('#s-export')).toBeVisible();await expect(page.locator('.studio-ruler-top')).toBeVisible();

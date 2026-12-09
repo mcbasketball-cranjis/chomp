@@ -74,7 +74,7 @@ document.querySelector('#app').innerHTML = `
             <div id="comparison-line" class="comparison-line"></div><div id="comparison-handle" class="comparison-handle" aria-hidden="true">‹ ›</div>
             <span class="preview-chip before-chip">ORIGINAL</span><span class="preview-chip after-chip" id="preview-after-label">VECTOR</span>
             <input type="range" min="0" max="100" value="40" id="compare-slider" class="compare-slider" aria-label="Compare original and processed image">
-            <button id="drop" class="dropzone" type="button"><span class="upload-icon">${icon('upload')}</span><strong>Drop media or folders here</strong><span><b>Browse files</b></span><span class="drop-note">Images, videos, EPS and PDF</span></button>
+            <button id="drop" class="dropzone" type="button"><span class="upload-icon">${icon('upload')}</span><strong>Drop media or folders here</strong><span><b>Browse files</b></span><span class="drop-note">Images, videos, EPS, AI and PDF</span></button>
             <div id="empty-note" class="empty-note"><span>Drop media or documents to get started</span></div>
       <div id="video-preview" class="video-preview" hidden><span class="video-preview-icon">${icon('video')}</span><strong id="video-preview-name">Video</strong><span id="video-preview-info"></span></div>
           </div>
@@ -1106,7 +1106,7 @@ async function renderPreview(){
     }
     if(target==='jpg'&&$('remove-bg').checked){$('preview-status').textContent='JPEG cannot keep transparency';return;}
     const bitmap=item.format==='svg'?await decodeSvgBitmap(data):item.format==='ico'?await decodeIco(data):null;
-    if(item.documentSource==='eps'&&bitmap){const c=document.createElement('canvas');c.width=Math.min(512,bitmap.width);c.height=Math.min(512,bitmap.height);const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,c.width,c.height);const px=ctx.getImageData(0,0,c.width,c.height).data;if(!px.some((v,i)=>i%4===3&&v>0)){bitmap.close();throw Error('EPS SVG has no visible artwork; conversion did not succeed.');}}
+    if(['eps','ai'].includes(item.documentSource)&&bitmap){const c=document.createElement('canvas');c.width=Math.min(512,bitmap.width);c.height=Math.min(512,bitmap.height);const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0,c.width,c.height);const px=ctx.getImageData(0,0,c.width,c.height).data;if(!px.some((v,i)=>i%4===3&&v>0)){bitmap.close();throw Error('Imported vector artwork has no visible pixels; conversion did not succeed.');}}
     if(token!==previewVersion||running){bitmap?.close();return;}
     const local=new Worker(new URL('./codec.worker.js',import.meta.url),{type:'module'});
     previewWorker=local;
@@ -1303,7 +1303,7 @@ async function add(result) {
   pendingPdfs=pendingPdfs.filter(p=>!(result.resolvedPending||[]).includes(p.id));
   for(const entry of result.pending||[])if(!pendingPdfs.some(p=>p.id===entry.id))pendingPdfs.push(entry);
   if(result.autoPdf&&!activeRecipe){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
-  if(!activeRecipe&&(result.autoEps||(result.autoPdf&&result.files.length&&result.files.every(f=>f.pageArtwork&&f.format==='svg')))&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
+  if(!activeRecipe&&((result.autoEps&&result.files.every(f=>f.format==='svg'))||(result.autoPdf&&result.files.length&&result.files.every(f=>f.pageArtwork&&f.format==='svg')))&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
   const firstFolder = !folderRoots.length && result.roots?.length;
   folderRoots.push(...(result.roots || []));
   let duplicates = 0;

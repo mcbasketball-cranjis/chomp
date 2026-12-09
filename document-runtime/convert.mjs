@@ -14,10 +14,12 @@ function psData(bytes){
  return bytes;
 }
 function epsBounds(bytes){
- const text=bytes.toString('latin1');
+ const text=bytes.toString('latin1').replace(/\r\n?/g,'\n');
  const numeric='([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))';
  const re=new RegExp('^%%(HiResBoundingBox|BoundingBox):[ \\t]*'+[numeric,numeric,numeric,numeric].join('[ \\t]+')+'[ \\t]*\\r?$','gm');
- const matches=[...text.matchAll(re)];
+ // Prefer top-level DSC bounds, not embedded EPS resources.
+ const lines=text.split('\n');let depth=0;const top=[];for(const line of lines){if(/^%%BeginDocument\b/.test(line)){depth++;continue;}if(/^%%EndDocument\b/.test(line)){depth=Math.max(0,depth-1);continue;}if(!depth&&/^%%(?:HiResBoundingBox|BoundingBox):/.test(line))top.push(line);}
+ const matches=[...top.join('\n').matchAll(re)];
  const m=matches.filter(x=>x[1]==='HiResBoundingBox').at(-1)||matches.at(-1);
  if(!m)fail('EPS has no numeric bounding box.');
  const b=m.slice(2).map(Number);
@@ -132,22 +134,24 @@ async function convertEps(bytes){
   const pix=p.toPixmap([scale,0,0,scale,0,0],mupdf.ColorSpace.DeviceRGB,true,false);
   try{return visiblePixels(pix);}finally{pix.destroy();}
  }
- let doc=await interpret(bytes),page=doc.loadPage(0),box=page.getBounds();
- // EPS is allowed to omit showpage. If the initial interpretation is blank,
- // explicitly flush the PostScript page and inspect the result again.
- if(!hasArtwork(page)){
-  page.destroy();doc.destroy();
-  doc=await interpret(Buffer.concat([bytes,Buffer.from('\nshowpage\n')]));
-  page=doc.loadPage(0);box=page.getBounds();
+ // EPSCrop implementations differ in their handling of negative origins,
+ // trailer bounding boxes and fractional HiResBoundingBox values. If the
+ // converted page is wrong, retry with explicit page geometry and translation
+ // before any artwork is discarded. Never crop an already clipped page.
+ const near=(box)=>Math.abs(box[2]-box[0]-w)<=1&&Math.abs(box[3]-box[1]-h)<=1;
+ let doc,page,box;
+ function release(){page?.destroy();doc?.destroy();page=null;doc=null;}
+ async function attempt(source){release();doc=await interpret(source);page=doc.loadPage(0);box=page.getBounds();return near(box)&&hasArtwork(page);}
+ function normalized(){
+  const pw=Math.ceil(w),ph=Math.ceil(h);
+  const prefix='%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 '+pw+' '+ph+'\n%%HiResBoundingBox: 0 0 '+w+' '+h+'\n%%EndComments\n<< /PageSize ['+w+' '+h+'] >> setpagedevice\n/ChompEPSsave save def\nuserdict begin /showpage {} def\n'+(-bounds[0])+' '+(-bounds[1])+' translate\n%%BeginDocument: artwork.eps\n';
+  return Buffer.concat([Buffer.from(prefix),bytes,Buffer.from('\n%%EndDocument\nend\nChompEPSsave restore\nshowpage\n%%EOF\n')]);
  }
- // Some interpreter wrappers produce a default-size PDF instead of applying
- // EPSCrop. Crop only when the declared original EPS bounds fit that page.
- if(Math.abs((box[2]-box[0])-w)>1||Math.abs((box[3]-box[1])-h)>1){
-  if(bounds[0]<0||bounds[1]<0||bounds[2]>box[2]-box[0]+1||bounds[3]>box[3]-box[1]+1)fail('EPS bounding box did not match the converted page.');
-  page.destroy?.();const obj=doc.findPage(0);obj.put('CropBox',bounds);page=doc.loadPage(0);box=page.getBounds();
- }
- if(Math.abs((box[2]-box[0])-w)>1||Math.abs((box[3]-box[1])-h)>1)fail('EPS crop could not be preserved.');
- if(!hasArtwork(page))fail('EPS interpretation produced no visible artwork. The file was not added as a blank image.');
+ let ok=false,lastError;
+ try{ok=await attempt(bytes);}catch(e){lastError=e;}
+ if(!ok){try{ok=await attempt(normalized());}catch(e){lastError=e;}}
+ if(!ok){try{ok=await attempt(Buffer.concat([bytes,Buffer.from('\nshowpage\n')]));}catch(e){lastError=e;}}
+ if(!ok){release();fail('EPS could not be rendered within its declared bounding box. '+(lastError?.message||'Check the artwork bounds and export settings.'));}
  const buf=new mupdf.Buffer(),writer=new mupdf.DocumentWriter(buf,'svg','');
  try{const device=writer.beginPage(box);page.run(device,mupdf.Matrix.identity);device.close();writer.endPage();writer.close();let svg=buf.asString();svg=svg.replace(/<svg\b[^>]*>/,tag=>tag.replace(/\b(width|height)="([\d.]+)pt"/g,'$1="$2"'));if(!/<svg[\s>]/.test(svg)||!/<(?:path|use|image|rect|polygon|text|circle|ellipse|line|polyline)\b/.test(svg)||Buffer.byteLength(svg)>MAX_OUTPUT)fail('EPS converter returned an invalid SVG.');
   fs.writeFileSync(path.join(output,'artwork.svg'),svg,{flag:'wx'});
@@ -155,10 +159,15 @@ async function convertEps(bytes){
  return ['artwork.svg'];
 }
 try{
- if(!['pdf','eps'].includes(mode)||!input||!output)fail('Usage: node convert.mjs pdf|eps input output-directory');
+ if(!['pdf','eps','ai'].includes(mode)||!input||!output)fail('Usage: node convert.mjs pdf|eps|ai input output-directory');
  if(!fs.statSync(input).isFile()||fs.statSync(input).size>MAX_INPUT)fail('Document exceeds 128 MB.');
  const bytes=fs.readFileSync(input);let files;
  if(mode==='eps')files=await convertEps(bytes);
+ else if(mode==='ai'){
+  if(bytes.subarray(0,5).toString()==='%PDF-'){const doc=openPdf(bytes);try{files=extractPageArtwork(doc);if(!files.length)fail('Illustrator file has no visible PDF-compatible artwork. Save with Create PDF Compatible File enabled.');}finally{doc.destroy();}}
+  else if(psData(bytes).subarray(0,16).toString('ascii').startsWith('%!PS-Adobe-'))files=await convertEps(bytes);
+  else fail('This Illustrator file has no supported PDF or PostScript content. Save with Create PDF Compatible File enabled.');
+ }
  else{const doc=openPdf(bytes);try{files=extractPictures(doc);if(!files.length)files=extractPageArtwork(doc);}finally{doc.destroy?.();}}
  fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({files}),{flag:'wx'});
 }catch(error){console.error('Document conversion: '+String(error?.message||error).slice(0,500));process.exitCode=1;}

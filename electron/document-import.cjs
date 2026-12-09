@@ -64,7 +64,7 @@ function createDocumentImporter({execute=invoke,io=fs,wait=delay}={}){
   busy=true;let scratch,output,stage='source';
   try{
    const ext=path.extname(source).toLowerCase(),stat=await retry(()=>io.lstat(source));
-   if(!stat.isFile()||stat.isSymbolicLink()||stat.size>128*1024*1024||!['.eps','.pdf'].includes(ext))throw Error('Unsupported document or document exceeds 128 MB.');
+   if(!stat.isFile()||stat.isSymbolicLink()||stat.size>128*1024*1024||!['.eps','.pdf','.ai'].includes(ext))throw Error('Unsupported document or document exceeds 128 MB.');
    const tempRoot=await retry(()=>io.realpath(os.tmpdir()));stage='temporary';
    scratch=await retry(()=>io.mkdtemp(path.join(tempRoot,'chomp-import-')));dirs.add(scratch);
    let stem=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80).replace(/[. ]+$/,'')||'document';
@@ -76,13 +76,13 @@ function createDocumentImporter({execute=invoke,io=fs,wait=delay}={}){
    const outputs=[];let total=0;stage='output';
    if(result.files.length){output=await retry(()=>io.mkdtemp(path.join(tempRoot,'chomp-images-')));dirs.add(output);}
    for(const name of result.files){
-    if(typeof name!=='string'||!(ext==='.eps'?name==='artwork.svg':/^(?:picture-\d{3}\.png|page-\d{3}\.(?:svg|png))$/.test(name)))throw Error('Invalid converter output filename.');
+    if(typeof name!=='string'||!(ext==='.eps'?name==='artwork.svg':ext==='.ai'?/^(?:artwork\.svg|page-\d{3}\.(?:svg|png))$/.test(name):/^(?:picture-\d{3}\.png|page-\d{3}\.(?:svg|png))$/.test(name)))throw Error('Invalid converter output filename.');
     const file=path.join(scratch,name),info=await retry(()=>io.lstat(file)).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
     if(!info?.isFile()||info.isSymbolicLink()||!info.size)throw Error('Document converter did not produce the expected '+(ext==='.eps'?'SVG':'PNG')+' output.');
     total+=info.size;if(total>MAX_OUTPUT)throw Error('Document output exceeds 256 MB.');
     // Copy to a separate app-owned directory instead of renaming engine files.
     // Windows can allow reading a file while denying rename/delete operations.
-    const target=path.join(output,ext==='.eps'?stem+'.svg':stem+'-'+name);
+    const target=path.join(output,name==='artwork.svg'?stem+'.svg':stem+'-'+name);
     await retry(()=>io.copyFile(file,target));
     const copied=await retry(()=>io.lstat(target));if(!copied.isFile()||copied.isSymbolicLink()||copied.size!==info.size)throw Error('Extracted image copy is incomplete.');
     outputs.push(await retry(()=>io.realpath(target)));

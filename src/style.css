@@ -856,3 +856,21 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 :root[data-platform=darwin][data-glass=native] #app-sidebar[data-native-glass-panel]{background:transparent;border-color:transparent;box-shadow:none;color:var(--ink);}
 :root[data-platform=darwin][data-glass=native] .studio-workspace[data-native-panels=true] :is(.studio-layers-panel,.studio-inspector,.studio-tools)[data-native-glass-panel]{color:var(--ink);}
 @media(prefers-reduced-transparency:reduce){:root[data-platform=darwin][data-glass=native] #app-sidebar[data-native-glass-panel]{background:var(--surface)}:root[data-platform=darwin][data-glass=native]:has(.studio-workspace[data-native-panels=true]:not([hidden])) .titlebar{background:var(--surface)}}
+
+/* One scroll owner per tool rail, including Windows with classic scrollbars.
+   Fixed-width icons no longer compete with a second scrolling container. */
+.studio-workspace:not(.studio-mac-layout){--studio-tool-track:58px}
+.studio-workspace:not(.studio-mac-layout):has(.studio-toolbar-expanded){--studio-tool-track:112px}
+.studio-workspace:not(.studio-mac-layout):not(.studio-canvas-only) .studio-body{grid-template-columns:var(--studio-tool-track) minmax(0,1fr) minmax(180px,218px)}
+.studio-workspace:not(.studio-mac-layout).studio-focus:not(.studio-canvas-only) .studio-body{grid-template-columns:var(--studio-tool-track) minmax(0,1fr)}
+.studio-workspace .studio-tools{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:0;overflow:hidden;app-region:no-drag;-webkit-app-region:no-drag}
+.studio-workspace .studio-tools .studio-tool-grid{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;min-height:0;max-height:100%;flex:1;overflow-y:auto;overflow-x:hidden;padding:2px;scrollbar-width:thin;overscroll-behavior:contain;gap:4px}
+.studio-workspace .studio-tools .studio-tool-grid button:not([hidden]){flex:0 0 auto;min-width:0;max-width:100%;width:100%;padding:5px;app-region:no-drag;-webkit-app-region:no-drag}
+.studio-workspace .studio-tools .studio-tool-grid #s-shape-flyout{width:100%;padding:0;margin-top:0}
+.studio-workspace .studio-tools .studio-tool-grid button:focus-visible{outline-offset:-2px}
+.studio-workspace .studio-tools .studio-tool-caption{overflow-wrap:anywhere}
+.studio-workspace:not(.studio-mac-layout) .studio-options:not(:has(> :is(#s-draw-controls,#s-mask-controls,#s-pen-controls):not([hidden]))){display:none}
+.studio-workspace:not(.studio-mac-layout) .studio-options>strong{display:none}
+.studio-workspace.studio-mac-layout{--studio-tool-width:56px}
+.studio-workspace.studio-mac-layout:has(.studio-toolbar-expanded){--studio-tool-width:112px}
+.studio-workspace.studio-mac-layout.studio-hide-tools,.studio-workspace.studio-mac-layout.studio-canvas-only{--studio-tool-width:0px}
