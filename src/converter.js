@@ -5,7 +5,7 @@ import { decodeIco } from './ico.js';
 import { inspectMetadata } from './metadata-inspect.js';
 import { readCameraMetadata } from './camera-metadata.js';
 import { parseSidecar } from './metadata-import.js';
-import { iphoneModels } from './iphone-models.js';
+import {defaultMetadataDraft,bindMetadataFields,renderMetadataFields} from './metadata-form.js';
 import { normalizeTraceOptions } from './trace-options.js';
 import { snapShapeTranslation } from './vector-snap.js';
 import { vectorPathBounds, vectorPathPoints, moveVectorPathPoint,
@@ -48,23 +48,14 @@ let sampleCanvas=null,sampleContext=null,sampleImageId=null;
 const inspectorBoundsCache=new Map();
 const INSPECTOR_PAGE_SIZE=48;
 const SVG_NS='http://www.w3.org/2000/svg';
-const correctionFields=["cameraMake","cameraModel","cameraLensMake","cameraLensModel","cameraFocalLength","cameraFocalLength35mm","cameraAperture","cameraExposure","cameraISO","cameraCaptured","cameraOffset"];
-const metadataFields=['title','description','creator','copyright','keywords','rating',...correctionFields];
-const captureLabels={make:'Manufacturer',model:'Camera model',lensMake:'Lens manufacturer',lensModel:'Lens model',focalLength:'Focal length (mm)',focalLength35mm:'35 mm equivalent',aperture:'Aperture (f/)',exposure:'Exposure (seconds)',iso:'ISO',captured:'Capture date',offsetTime:'Time zone',digitized:'Digitized date',modified:'Recorded modification date',software:'Software'};
 function metadataEligible(item=selectedItem()){return !!item&&item.kind!=='video'&&['jpg','png','webp','avif','heic','heif'].includes(item.format);}
 function renderMetadataEditor(item=selectedItem()){
  if(workspaceMode!=='metadata')return;
  const record=item?.cameraMetadata||{},ready=metadataEligible(item)&&!!item.metadataRead;
- const list=$('metadata-capture');list.replaceChildren();
- for(const [key,label] of Object.entries(captureLabels)){if(record[key]===undefined||record[key]==='')continue;const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=String(record[key]);list.append(dt,dd);}
- if(!list.children.length){const dd=document.createElement('dd');dd.textContent=ready?'No recorded camera fields found.':metadataEligible(item)?'Wait for the image preview.':'Select a JPEG, PNG, WebP, AVIF or HEIC image.';list.append(dd);}
- if(ready&&!item.metadataDraft)item.metadataDraft={title:'',description:record.description||'',creator:record.creator||'',copyright:record.copyright||'',keywords:'',rating:''};
- for(const key of metadataFields){const el=$('meta-'+key);el.disabled=!ready||running;el.value=ready?(item.metadataDraft[key]||''):'';}
- $('metadata-clear-corrections').disabled=!ready||running;
+ if(ready&&!item.metadataDraft)item.metadataDraft=defaultMetadataDraft(record);
+ renderMetadataFields($('metadata-controls'),item?.metadataDraft,record,ready,running,ready?'No recorded camera fields found.':metadataEligible(item)?'Wait for the image preview.':'Select a JPEG, PNG, WebP, AVIF or HEIC image.');
  $('metadata-import').disabled=!ready||running||!api?.openMetadataSidecar;
  $('metadata-save-embedded').disabled=!ready||running||item.format!=='jpg'||!api?.saveMetadataEmbedded;
- $('metadata-iphone').disabled=!ready||running;$('metadata-lens').disabled=!ready||running;
- $('metadata-apply-model').disabled=!ready||running;
 }
 function updateMetadataControls(){
  const active=workspaceMode==='metadata';$('metadata-controls').hidden=!active;
@@ -1350,10 +1341,7 @@ $('new-batch').onclick = clearBatch;
 $('folder').onclick = async () => { if (!api) return; try { const folder = await api.pickOutput(); if (folder) { output = folder; $('folder-label').textContent = folder.split(/[\\/]/).filter(Boolean).pop() || folder; $('folder').title = folder; buttonState(); } } catch (e) { notice(e.message); } };
 function quality() { $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
 $('quality').oninput = quality;
-for(const key of metadataFields)$('meta-'+key).oninput=()=>{const item=selectedItem();if(workspaceMode==='metadata'&&item?.metadataDraft)item.metadataDraft[key]=$('meta-'+key).value;};
-for(const name of Object.keys(iphoneModels))$('metadata-iphone').append(new Option(name,name));
-$('metadata-iphone').onchange=()=>{const lenses=iphoneModels[$('metadata-iphone').value]||[];$('metadata-lens').replaceChildren(new Option('Choose camera',''),...lenses.map(name=>new Option(name,name)));};
-$('metadata-apply-model').onclick=()=>{const item=selectedItem(),model=$('metadata-iphone').value,lens=$('metadata-lens').value;if(!item?.metadataDraft||running||!iphoneModels[model])return;Object.assign(item.metadataDraft,{cameraMake:'Apple',cameraModel:model});if(lens&&iphoneModels[model].includes(lens))Object.assign(item.metadataDraft,{cameraLensMake:'Apple',cameraLensModel:model+' '+lens});renderMetadataEditor(item);};
+bindMetadataFields($('metadata-controls'),{getDraft:()=>selectedItem()?.metadataDraft,canEdit:()=>workspaceMode==='metadata'&&!running,changed:()=>renderMetadataEditor()});
 $('metadata-save-embedded').onclick=async()=>{const item=selectedItem();if(running||item?.format!=='jpg'||!item.metadataDraft||!api?.saveMetadataEmbedded)return;
  running=true;buttonState();renderMetadataEditor(item);try{const saved=await api.saveMetadataEmbedded({id:item.id,fields:{...item.metadataDraft}});if(saved)notice('Saved '+saved.filename+' · Original unchanged.');}catch(error){notice(error.message||'Could not save edited JPEG.');}finally{running=false;buttonState();renderMetadataEditor();}};
 $('metadata-import').onclick=async()=>{
@@ -1363,7 +1351,6 @@ $('metadata-import').onclick=async()=>{
  catch(error){notice(error.message||'Could not import XMP.');}
  finally{running=false;buttonState();renderMetadataEditor();}
 };
-$('metadata-clear-corrections').onclick=()=>{const item=selectedItem();if(running||workspaceMode!=='metadata'||!item?.metadataDraft)return;for(const key of correctionFields)delete item.metadataDraft[key];renderMetadataEditor(item);};
 document.querySelectorAll('[data-quality]').forEach(el => el.onclick = () => { $('quality').value = el.dataset.quality; quality(); });
 function currentResizeRecipe(){return $('resize').checked&&$('resize-mode').value!=='edge'?{mode:$('resize-mode').value,width:Number($('target-width').value),height:Number($('target-height').value)}:null;}
 function resizeFields(){$('resize-options').hidden=!$('resize').checked;$('resize-edge').hidden=$('resize-mode').value!=='edge';$('resize-dimensions').hidden=$('resize-mode').value==='edge';queuePreview();}
