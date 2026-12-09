@@ -44,7 +44,9 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: node --check electron/main.cjs
       - if: runner.os == 'macOS'
-        run: node scripts/prepare-mac-icon.mjs
+        run: |
+          node scripts/prepare-mac-icon.mjs
+          test "$(cat build/mac-icon-source.sha256)" = "$(shasum -a 256 assets/chomp.icon.maclegacy.zip | cut -d' ' -f1)"
       - run: pnpm pack
       - run: node tests/convert-alpha-desktop.cjs
       - uses: actions/upload-artifact@v4

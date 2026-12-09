@@ -15,6 +15,7 @@ export function suggestedIntents(i){
  if(i.raster||i.vectors){out.push({title:'Prepare for the web',description:'Convert images to WebP, up to 1920 px. Videos are not processed in this workflow.',workspace:'convert',format:'webp',resize:1920,quality:80},{title:'Choose image formats',description:'Select the output format and optional resizing.',workspace:'convert'},{title:'Trace editable vectors',description:'Convert raster artwork into SVG paths or retain existing SVGs.',workspace:'vectorize',format:'svg'},{title:'Edit metadata',description:'Inspect or modify the selected supported photograph.',workspace:'metadata'});}
  if(i.videos)out.push({title:'Compress videos',description:'Select codec, container and quality; leave images unchanged.',workspace:'video'});
  if(i.metadata&&!out.some(x=>x.workspace==='metadata'))out.push({title:'Edit metadata',description:'Inspect supported camera metadata.',workspace:'metadata'});
+ if(i.videos&&(i.raster||i.vectors))out.unshift({title:'Optimize mixed media',description:'Set image and video rules independently in one batch.',workspace:'compress',format:'webp',resize:1920,quality:80});
  if(i.pending)out.push({title:'Process PDF artwork',description:'Review document extraction options before processing.',workspace:'convert'});
  return out;
 }

@@ -97,7 +97,7 @@
           "to": "chomp-glass.node"
         },
         {
-          "from": "assets/chompicon.png",
+          "from": "assets/icon-source.png",
           "to": "mac-brand/chompicon.png"
         },
         {

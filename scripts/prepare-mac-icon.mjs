@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 if (process.platform !== 'darwin') throw new Error('Preparing the Icon Composer asset requires a macOS build host.');
-const archive = path.resolve('assets/chomp.icon.zip');
+const archive = path.resolve('assets/chomp.icon.maclegacy.zip');
 const destination = path.resolve('build/chomp.icon');
 
 function unzip(args) {
@@ -20,13 +20,15 @@ function unzip(args) {
 }
 
 const entries = unzip(['-Z', '-1', archive]).split(/\r?\n/).filter(Boolean);
-const expected = 'chomp.icon/';
+const roots=[...new Set(entries.filter(e=>/^[^/]+\.icon\//.test(e)).map(e=>e.split('/')[0]))];
+if(roots.length!==1)throw Error('Expected one legacy Icon Composer bundle.');
+const bundle=roots[0],expected=bundle+'/';
 const files = entries.filter(entry => entry.startsWith(expected) && !entry.endsWith('/'));
-if (!files.includes('chomp.icon/icon.json') || !files.some(file => file.startsWith('chomp.icon/Assets/'))) {
+if (!files.includes(expected+'icon.json') || !files.some(file => file.startsWith(expected+'Assets/'))) {
   throw new Error('Icon Composer archive must contain chomp.icon/icon.json and layered Assets.');
 }
 for (const name of entries) {
-  if (!name.startsWith('chomp.icon/') && !name.startsWith('__MACOSX/')) {
+  if (!name.startsWith(expected) && !name.startsWith('__MACOSX/')) {
     throw new Error('Unexpected file in Icon Composer archive: ' + name);
   }
   if (name.startsWith('/') || name.includes('\\') || name.split('/').some(component => component === '..' || component === '.')) {
@@ -36,8 +38,8 @@ for (const name of entries) {
 
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'chomp-icon-'));
 try {
-  unzip(['-q', archive, 'chomp.icon/*', '-d', temp]);
-  const source = path.join(temp, 'chomp.icon');
+  unzip(['-q', archive, expected+'*', '-d', temp]);
+  const source = path.join(temp, bundle);
   await fs.access(path.join(source, 'icon.json'));
   const manifest = JSON.parse(await fs.readFile(path.join(source, 'icon.json'), 'utf8'));
   if (!manifest || typeof manifest !== 'object') throw new Error('Invalid Icon Composer manifest.');
@@ -46,7 +48,7 @@ try {
   await fs.cp(source, destination, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
   const digest=createHash('sha256').update(await fs.readFile(archive)).digest('hex');
   await fs.writeFile(path.resolve('build/mac-icon-source.sha256'),digest+'\n');
-  console.log('Prepared current layered Icon Composer asset:', destination, digest);
+  console.log('Prepared Chomp Convert legacy layered Icon Composer asset:', destination, digest);
 } finally {
   await fs.rm(temp, { recursive: true, force: true });
 }

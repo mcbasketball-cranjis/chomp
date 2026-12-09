@@ -93,7 +93,7 @@ if(agentIndex>=0){
   handle('skip-split-update',()=>updates.skipSplit());
   handle('set-product-track',value=>updates.setProductTrack(value));
   handle('get-appearance', () => themeState());
-  handle('get-brand-icon',async()=>{if(process.platform!=='darwin')return null;const filename=app.isPackaged?path.join(process.resourcesPath,'mac-brand','chompicon.png'):path.join(app.getAppPath(),'assets','chompicon.png');try{const image=nativeImage.createFromBuffer(await fs.readFile(filename));return image.isEmpty()?null:image.toDataURL();}catch{return null;}});
+  handle('get-brand-icon',async()=>{if(process.platform!=='darwin')return null;if(app.isPackaged){try{const icon=await app.getFileIcon(path.resolve(process.execPath,'../../..'),{size:'large'});if(!icon.isEmpty())return icon.toDataURL();}catch{}}const filename=app.isPackaged?path.join(process.resourcesPath,'mac-brand','chompicon.png'):path.join(app.getAppPath(),'assets','icon-source.png');try{const image=nativeImage.createFromBuffer(await fs.readFile(filename));return image.isEmpty()?null:image.toDataURL();}catch{return null;}});
   handle('set-appearance', async theme => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Invalid theme.');
     themePreference = theme; nativeTheme.themeSource = theme;
