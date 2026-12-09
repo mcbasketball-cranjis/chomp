@@ -6,3 +6,5 @@ test('SVG path import normalizes relative and shorthand curves',async()=>{
  assert.match(normalizePath('M0 0 A10 10 0 0 1 10 10'),/^M0 0C.*10 10$/);
  assert.throws(()=>normalizePath('M0 0 A10 10 0 2 1 10 10'),/not supported/);
 });
+
+test('open SVG subpaths remain separate editable contours',async()=>{const {normalizePath}=await import('../src/studio-svg.js');assert.equal(normalizePath('M1 2L3 4M5 6L7 8'),'M1 2L3 4M5 6L7 8');});
