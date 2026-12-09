@@ -1,6 +1,6 @@
 // Renderer-side capability boundaries. This is not an entitlement system.
 // Native IPC continues to authenticate sender and validate operation arguments.
-import capabilities from '../electron/product-capabilities.json';
+import capabilities from '../electron/product-capabilities.json' with {type:'json'};
 export function scopeDesktop(bridge,groups){
  if(!bridge)return undefined;
  const keys=new Set(groups.flatMap(group=>{if(!Object.hasOwn(capabilities,group))throw Error('Unknown product capability: '+group);return capabilities[group];}));
