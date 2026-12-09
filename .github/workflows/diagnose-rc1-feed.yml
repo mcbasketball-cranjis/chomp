@@ -1,0 +1,27 @@
+name: Diagnose public RC1 update discovery
+on:
+  push:
+    branches: ['diagnostics/rc1-update-discovery']
+    paths: ['.github/workflows/diagnose-rc1-feed.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the anonymous release feed used by installed clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://api.github.com/repos/mcbasketball-cranjis/chomp/releases?per_page=100'
+          curl --fail --silent --show-error --retry 2 -D "$RUNNER_TEMP/headers" -H 'User-Agent: Chomp-Updater/2.6.0-beta.13' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$url" -o "$RUNNER_TEMP/releases.json"
+          grep -Ei '^(date|age|cache-control|etag|x-cache):' "$RUNNER_TEMP/headers" || true
+          node - "$RUNNER_TEMP/releases.json" <<'NODE'
+          const fs=require('node:fs'),u=require('./electron/update-utils.cjs'),releases=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          console.log(JSON.stringify(releases.slice(0,12).map(r=>({tag:r.tag_name,draft:r.draft,prerelease:r.prerelease,published:r.published_at}))));
+          for(const version of ['2.6.0-beta.12','2.6.0-beta.13','2.6.0-rc.1','2.6.0-beta.14'])for(const channel of ['beta','stable']){
+            console.log(JSON.stringify({version,channel,macARM:u.selectMacChannelRelease(releases,'arm64',version,channel)?.version??null,macIntel:u.selectMacChannelRelease(releases,'x64',version,channel)?.version??null,windows:u.selectWindowsChannelRelease(releases,'x64',version,channel)?.version??null}));
+          }
+          NODE
