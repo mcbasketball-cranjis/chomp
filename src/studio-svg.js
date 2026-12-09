@@ -1,7 +1,7 @@
 import {parseVectorPath,serializeVectorPath,vectorPathBounds} from './vector-path.js';
 const finite=v=>Number.isFinite(v)&&Math.abs(v)<=32768;
 function invalid(){throw Error('Some SVG features are not supported by editable import.');}
-function num(s,fallback=0){if(s==null||s==='')return fallback;const n=Number(String(s).replace(/px$/,''));if(!finite(n))invalid();return n;}
+function num(s,fallback=0){if(s==null||s==='')return fallback;const value=String(s).trim(),unit=value.match(/^(?:[-+]?(?:\d+\.?\d*|\.\d+))(px|pt|pc|in|cm|mm)$/i);const n=unit?Number(value.slice(0,-unit[1].length))*({px:1,pt:96/72,pc:16,in:96,cm:96/2.54,mm:96/25.4}[unit[1].toLowerCase()]):Number(value);if(!finite(n))invalid();return n;}
 function list(s){const v=s.trim().split(/[\s,]+/).filter(Boolean).map(Number);if(!v.every(finite))invalid();return v;}
 // SVG endpoint-parameterized elliptical arc -> cubic segments (at most 90° each).
 function arc(x,y,rx,ry,rotation,large,sweep,ex,ey){
@@ -31,7 +31,7 @@ export function normalizePath(d){
     const upper=cmd.toUpperCase(),rel=cmd!==upper,px=()=>read()+(rel?x:0),py=()=>read()+(rel?y:0);
     if(upper==='Z'){emit('Z');x=sx;y=sy;last='Z';cmd='';continue;}
     if(!['M','L','H','V','C','S','Q','T','A'].includes(upper))invalid();
-    if(upper==='M'||upper==='L'){const nx=px(),ny=py();if(upper==='M'){if(out.length&&out.at(-1).type!=='Z')invalid();sx=nx;sy=ny;}emit(upper,[nx,ny]);x=nx;y=ny;if(upper==='M')cmd=rel?'l':'L';}
+    if(upper==='M'||upper==='L'){const nx=px(),ny=py();if(upper==='M'){sx=nx;sy=ny;}emit(upper,[nx,ny]);x=nx;y=ny;if(upper==='M')cmd=rel?'l':'L';}
     else if(upper==='H'){x=px();emit('L',[x,y]);}
     else if(upper==='V'){y=py();emit('L',[x,y]);}
     else if(upper==='C'||upper==='S'){const a=upper==='C'?[px(),py()]:['C','S'].includes(last)?[2*x-cx,2*y-cy]:[x,y],b=[px(),py()],end=[px(),py()];emit('C',[...a,...b,...end]);[cx,cy]=b;[x,y]=end;}
@@ -57,22 +57,25 @@ export function importVectorSvg(source){
  const vb=root.hasAttribute('viewBox')?list(root.getAttribute('viewBox')):[0,0,num(root.getAttribute('width'),512),num(root.getAttribute('height'),512)];if(vb.length!==4||vb[2]<=0||vb[3]<=0)invalid();
  const rw=num(root.getAttribute('width'),vb[2]),rh=num(root.getAttribute('height'),vb[3]);if(rw<=0||rh<=0)invalid();const fit=Math.min(1,4096/Math.max(rw,rh)),width=Math.max(1,Math.round(rw*fit)),height=Math.max(1,Math.round(rh*fit));
  const aspect=root.getAttribute('preserveAspectRatio');if(aspect&&aspect!=='xMidYMid meet'&&aspect!=='none')invalid();const sx=width/vb[2],sy=height/vb[3],s=Math.min(sx,sy),base=aspect==='none'?new DOMMatrix().scale(sx,sy).translate(-vb[0],-vb[1]):new DOMMatrix().translate((width-vb[2]*s)/2,(height-vb[3]*s)/2).scale(s).translate(-vb[0],-vb[1]);
- const layers=[],styles=['fill','stroke','stroke-width','fill-rule','opacity','fill-opacity','stroke-opacity','display','visibility'];
- const allowed=new Set([...styles,'id','style','transform','d','x','y','width','height','rx','ry','r','cx','cy','x1','x2','y1','y2','points','viewBox','preserveAspectRatio','version','xmlns','xmlns:xlink','data-chomp-shape']);
+ const layers=[],styles=['fill','stroke','stroke-width','fill-rule','opacity','fill-opacity','stroke-opacity','display','visibility','stroke-linecap','stroke-linejoin','stroke-dasharray','stroke-miterlimit','color'];
+ const allowed=new Set([...styles,'id','style','transform','d','x','y','width','height','rx','ry','r','cx','cy','x1','x2','y1','y2','points','viewBox','preserveAspectRatio','version','xmlns','xmlns:xlink','data-chomp-shape','class','href','xlink:href','xml:space','xml:lang']);
+ const refs=new Map();for(const el of root.querySelectorAll('[id]')){const id=el.getAttribute('id');if(refs.has(id))invalid();refs.set(id,el);}
+ const visiting=new Set();
  function visit(el,prior,m,depth=0){
-   if(depth>40||layers.length>=200)invalid();const tag=el.localName;if(['title','desc','metadata'].includes(tag))return;if(!['svg','g','path','rect','circle','ellipse','line','polygon','polyline'].includes(tag)||tag==='svg'&&el!==root)invalid();
-   for(const a of el.attributes)if(!allowed.has(a.name))invalid();
+   if(depth>40||layers.length>=200)invalid();const tag=el.localName;if(['title','desc','metadata','defs'].includes(tag))return;if(!['svg','g','use','path','rect','circle','ellipse','line','polygon','polyline'].includes(tag)||tag==='svg'&&el!==root)invalid();
+   for(const a of el.attributes){if(allowed.has(a.name)||a.namespaceURI==='http://www.w3.org/2000/xmlns/'||['http://www.inkscape.org/namespaces/inkscape','http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd'].includes(a.namespaceURI))continue;invalid();}
    const st={...prior};for(const k of styles)if(el.hasAttribute(k))st[k]=el.getAttribute(k);
    for(const pair of (el.getAttribute('style')||'').split(';').filter(Boolean)){const ix=pair.indexOf(':');if(ix<0)invalid();const k=pair.slice(0,ix).trim();if(!styles.includes(k))invalid();st[k]=pair.slice(ix+1).trim();}
    if(st.display==='none'||st.visibility==='hidden')return;
    const mat=m.multiply(matrix(el.getAttribute('transform')));
+   if(tag==='use'){const href=el.getAttribute('href')||el.getAttributeNS('http://www.w3.org/1999/xlink','href');const target=href?.startsWith('#')&&refs.get(href.slice(1));if(!target||visiting.has(target)||num(st.opacity,1)!==1)invalid();visiting.add(target);try{visit(target,st,mat.translate(num(el.getAttribute('x')),num(el.getAttribute('y'))),depth+1);}finally{visiting.delete(target);}return;}
    if(tag==='svg'||tag==='g'){if(st.opacity!==undefined&&num(st.opacity)!==1)invalid();for(const child of el.children)visit(child,st,mat,depth+1);return;}
-   const fill=color(st.fill||'#000000'),stroke=color(st.stroke||'none'),sw=stroke?num(st['stroke-width'],1):0;let opacity=num(st.opacity,1);const fa=num(st['fill-opacity'],1),sa=num(st['stroke-opacity'],1);if(fill&&stroke&&fa!==sa)invalid();opacity*=fill?fa:sa;if(opacity<0||opacity>1||sw<0)invalid();
+   const resolveColor=value=>value==='currentColor'||value==='currentcolor'?st.color||'#000000':value;const fill=color(resolveColor(st.fill||'#000000')),stroke=color(resolveColor(st.stroke||'none')),sw=stroke?num(st['stroke-width'],1):0;const cap=st['stroke-linecap']||'butt',join=st['stroke-linejoin']||'round';if(sw&&(!['butt','round','square'].includes(cap)||join!=='round'))invalid();if(sw&&st['stroke-dasharray']&&!['none',''].includes(st['stroke-dasharray'].trim()))invalid();let opacity=num(st.opacity,1);const fa=num(st['fill-opacity'],1),sa=num(st['stroke-opacity'],1);if(fill&&stroke&&fa!==sa)invalid();opacity*=fill?fa:sa;if(opacity<0||opacity>1||sw<0)invalid();
    const scaleX=Math.hypot(mat.a,mat.b),scaleY=Math.hypot(mat.c,mat.d);if(sw&&(Math.abs(scaleX-scaleY)>.001||Math.abs(mat.a*mat.c+mat.b*mat.d)>.001))invalid();if(sw*scaleX>100)invalid();if(!fill&&!stroke)return;
    const commands=parseVectorPath(shapePath(el)).map(c=>{const values=[];for(let i=0;i<c.values.length;i+=2){const p=mat.transformPoint({x:c.values[i],y:c.values[i+1]});if(!finite(p.x)||!finite(p.y))invalid();values.push(p.x,p.y);}return {type:c.type,values};});
    const d=serializeVectorPath(commands),b=vectorPathBounds(d),w=Math.max(1,b.width),h=Math.max(1,b.height),local=serializeVectorPath(commands.map(c=>({type:c.type,values:c.values.map((v,i)=>v-(i%2?b.y:b.x))})));
    if(!['evenodd','nonzero'].includes(st['fill-rule']||'nonzero'))invalid();
-   layers.push({type:'path',name:(el.getAttribute('id')||tag).slice(0,80),x:b.x,y:b.y,w,h,originalW:w,originalH:h,d:local,color:fill||'#000000',noFill:!fill,stroke:stroke||'#000000',strokeWidth:sw*scaleX,opacity,fillRule:st['fill-rule']||'nonzero'});
+   layers.push({type:'path',name:(el.getAttribute('id')||tag).slice(0,80),x:b.x,y:b.y,w,h,originalW:w,originalH:h,d:local,color:fill||'#000000',noFill:!fill,stroke:stroke||'#000000',strokeWidth:sw*scaleX,lineCap:cap,opacity,fillRule:st['fill-rule']||'nonzero'});
  }
  visit(root,{},base);if(!layers.length)invalid();return {width,height,layers};
 }
