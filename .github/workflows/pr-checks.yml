@@ -141,31 +141,9 @@ jobs:
       - name: Build and validate native MSIX with reserved Partner Center identity (stable only)
         run: |
           $version = node -p "require('./package.json').version"
-          if ($version -match '^\d+\.\d+\.\d+-(beta|rc)\.\d+
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Build NSIS and portable packages with update metadata
-        run: pnpm dist:win
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Verify packaged desktop, update feed and checksum metadata
-        run: |
-          pnpm test:ffmpeg:package
-          pnpm test:package
-) {
+          if ($version -match '^\d+\.\d+\.\d+-(beta|rc)\.\d+$') {
             Write-Host "Prerelease $version is not a Microsoft Store distribution; NSIS and portable packaging remain mandatory."
-          } elseif ($version -match '^\d+\.\d+\.\d+
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Build NSIS and portable packages with update metadata
-        run: pnpm dist:win
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Verify packaged desktop, update feed and checksum metadata
-        run: |
-          pnpm test:ffmpeg:package
-          pnpm test:package
-) {
+          } elseif ($version -match '^\d+\.\d+\.\d+$') {
             pnpm dist:store
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
