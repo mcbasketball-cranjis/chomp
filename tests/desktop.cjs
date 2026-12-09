@@ -16,7 +16,16 @@ const work = path.join(root, 'test-results');
     const updateState = await page.evaluate(() => window.desktop.getUpdateState());
     assert.equal(updateState.version, require('../package.json').version);
     assert.ok(['manual', 'automatic', 'unavailable', 'mac', 'mac-move'].includes(updateState.mode));
-    await page.click('#updates-open');await page.click('[data-settings-section="about"]');
+    await page.click('#updates-open');
+    if(process.platform==='darwin'){
+      await expect(page.locator('dialog.mac-settings-overlay')).toBeVisible();
+      await expect(page.locator('#processing-workspace')).toBeVisible();
+      await page.click('[data-settings-section="guides"]');
+      await expect(page.locator('#pref-view-host')).toBeVisible();
+      await page.click('[data-settings-section="toolbar"]');
+      await expect(page.locator('#pref-toolbar-current')).toBeVisible();
+    }
+    await page.click('[data-settings-section="about"]');
     await expect(page.locator('#about-version')).toContainText(require('../package.json').version);
     await expect(page.locator('[data-settings-page="about"]')).toContainText('AGPL-3.0-or-later');
     await page.locator('[data-about-document="application"]').first().click();await expect(page.locator('#about-reader-text')).toContainText('Apache License');await page.click('#about-reader-close');
