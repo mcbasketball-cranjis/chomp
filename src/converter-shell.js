@@ -1,3 +1,4 @@
+import {metadataMarkup} from './metadata-form.js';
 import {icon} from './app-icons.js';
 import {updateMarkup} from './update-markup.js';
 export function mountConverterShell({brand='Chomp',includeEditor=true}={}){
@@ -138,43 +139,7 @@ document.querySelector('#app').innerHTML = `
               </details>
               
             </section>
-            <section id="metadata-controls" class="settings-section" hidden>
-              <h3>Recorded camera and lens</h3><dl id="metadata-capture" class="metadata-capture"></dl>
-              <p class="hint">Read from original EXIF. These values are retained for comparison.</p>
-              <details id="metadata-corrections" class="trace-advanced">
-                <summary>Camera and lens corrections</summary>
-                <div class="advanced-fields">
-                  <p class="hint">Enter corrected or missing information. Saved values are user edits, not proof of capture.</p>
-                  <label class="field-label" for="metadata-iphone">iPhone model reference</label><select id="metadata-iphone"><option value="">Choose model</option></select>
-                  <label class="field-label" for="metadata-lens">Camera reference</label><select id="metadata-lens"><option value="">Choose camera</option></select>
-                  <button type="button" id="metadata-apply-model" class="text-button">Apply model and camera</button>
-                  <p class="hint">Camera categories are descriptive labels, not exact Apple EXIF lens strings. Enter the recorded focal length and aperture manually.</p>
-                  <label class="field-label" for="meta-cameraMake">Manufacturer</label><input id="meta-cameraMake" type="text" maxlength="256" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraModel">Camera model</label><input id="meta-cameraModel" type="text" maxlength="256" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraLensMake">Lens manufacturer</label><input id="meta-cameraLensMake" type="text" maxlength="256" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraLensModel">Lens model</label><input id="meta-cameraLensModel" type="text" maxlength="512" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraFocalLength">Focal length (mm)</label><input id="meta-cameraFocalLength" type="text" maxlength="32" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraFocalLength35mm">35 mm equivalent (mm)</label><input id="meta-cameraFocalLength35mm" type="text" maxlength="32" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraAperture">Aperture (f-number)</label><input id="meta-cameraAperture" type="text" maxlength="32" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraExposure">Exposure (seconds)</label><input id="meta-cameraExposure" type="text" maxlength="32" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraISO">ISO</label><input id="meta-cameraISO" type="text" maxlength="32" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraCaptured">Capture date and time</label><input id="meta-cameraCaptured" type="text" maxlength="80" placeholder="Not specified">
-                  <label class="field-label" for="meta-cameraOffset">Time zone</label><input id="meta-cameraOffset" type="text" maxlength="16" placeholder="Not specified">
-                  <button type="button" id="metadata-clear-corrections" class="text-button">Clear corrections</button>
-                </div>
-              </details>
-              <h3>Descriptive metadata</h3>
-              <button type="button" id="metadata-import" class="text-button">Import XMP sidecar</button>
-              <label class="field-label" for="meta-title">Title</label><input id="meta-title" type="text" maxlength="512">
-              <label class="field-label" for="meta-description">Description</label><textarea id="meta-description" maxlength="4096" rows="4"></textarea>
-              <label class="field-label" for="meta-creator">Creator / credit</label><input id="meta-creator" type="text" maxlength="512">
-              <label class="field-label" for="meta-copyright">Copyright</label><input id="meta-copyright" type="text" maxlength="512">
-              <label class="field-label" for="meta-keywords">Keywords (comma-separated)</label><input id="meta-keywords" type="text" maxlength="2048">
-              <label class="field-label" for="meta-rating">Rating</label><select id="meta-rating"><option value="">Not set</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
-              <p class="hint">Save an XMP sidecar for photo catalogs, or a JPEG copy with edited EXIF. Source files remain unchanged.</p>
-              <button type="button" id="metadata-save-embedded" class="button secondary">Save JPEG with edited EXIF</button>
-              <p class="hint">JPEG copy retains compressed image data and unrelated metadata. Blank fields keep existing tags; title, keywords and rating are XMP-only. Signed provenance files are not edited.</p>
-            </section>
+            ${metadataMarkup}
             <div class="settings-section" id="background-section">
               <label class="toggle-row"><span><strong>Remove background</strong></span><input id="remove-bg" type="checkbox" role="switch"><span class="switch"></span></label>
               <div id="background-controls" hidden>
