@@ -1,0 +1,59 @@
+name: Chomp Convert alpha installer preflight
+on:
+  pull_request:
+    branches: ['develop/3.0-convert']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer-preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - name: Build local Windows installers (no publish)
+        if: runner.os == 'Windows'
+        run: pnpm run dist:win
+      - name: Build local macOS installers (no publish)
+        if: runner.os == 'macOS'
+        run: pnpm run dist:mac
+      - name: Disable alpha update metadata
+        run: node scripts/prepare-update-metadata.mjs
+      - name: Verify installer outputs and test the packaged application
+        shell: bash
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            const pkg=JSON.parse(fs.readFileSync("package.json","utf8"));
+            assert.match(pkg.version,/^3\.0\.0-alpha\.[1-9]\d*$/);
+            const names=fs.readdirSync("release");
+            const suffixes=process.platform==="win32"?["-Setup.exe","-Portable.exe",".zip"]:[".dmg",".zip"];
+            for(const suffix of suffixes){
+              const matches=names.filter(name=>name.endsWith(suffix)&&name.includes(pkg.version));
+              assert.equal(matches.length,1,"Expected exactly one "+suffix);
+              assert.ok(fs.statSync("release/"+matches[0]).size>1024*1024,"Unexpectedly small installer "+matches[0]);
+              console.log(matches[0],fs.statSync("release/"+matches[0]).size);
+            }
+            assert.ok(!names.some(name=>/^(latest|beta|alpha)(-mac)?\.yml$/i.test(name)),"Unexpected updater feed");
+          '
+          export CHOMP_TEST_EXECUTABLE="$(node -p 'const p=require("node:path"); const brand=require("./package.json").build.productName; process.platform==="win32"?p.resolve("release/win-unpacked",brand+".exe"):p.resolve("release",process.arch==="arm64"?"mac-arm64":"mac",brand+".app","Contents","MacOS",brand)')"
+          node tests/convert-alpha-desktop.cjs
+      # No release, binaries, signing credentials or updater feeds are published.
