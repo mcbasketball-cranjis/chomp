@@ -1,0 +1,19 @@
+/* macOS settings is a separate, keyboard-modal surface; Windows keeps its workspace. */
+:root[data-platform=darwin] .mac-settings-overlay{width:min(850px,calc(100vw - 48px));height:min(690px,calc(100vh - 72px));max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 22px 85px #0005}
+.mac-settings-overlay::backdrop{background:#11182060;backdrop-filter:blur(3px)}
+:root[data-platform=darwin] .mac-settings-overlay #settings-workspace{height:100%;padding:0;gap:0;background:var(--surface)}
+.mac-settings-overlay .intro{padding:18px 22px;border-bottom:1px solid var(--line);align-items:center}
+.mac-settings-overlay .intro h1{font-size:20px;letter-spacing:-.4px}
+.mac-settings-overlay .intro p{display:none}
+.mac-settings-overlay .intro .button{min-width:70px}
+.mac-settings-overlay .preferences-layout{grid-template-columns:190px minmax(0,1fr);gap:0}
+.mac-settings-overlay .preferences-nav{padding:14px 10px;background:var(--raised);border-right:1px solid var(--line)}
+.mac-settings-overlay .preferences-nav button{padding:10px 8px}
+.mac-settings-overlay .preferences-nav input{min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:8px;background:var(--surface);color:var(--ink);margin-bottom:8px}
+.mac-settings-overlay .preferences-scroll{padding:22px 20px;scrollbar-gutter:stable}
+.mac-settings-overlay .preferences-scroll h2{font-size:18px}
+.mac-settings-overlay .pref-card{box-shadow:none;border-radius:9px}
+.mac-settings-overlay .pref-row{padding:12px 13px;min-height:52px}
+@media(max-width:720px){.mac-settings-overlay .preferences-layout{grid-template-columns:145px minmax(0,1fr)}.mac-settings-overlay .preferences-scroll{padding:16px 12px}}
+@media(prefers-reduced-motion:reduce){.mac-settings-overlay *{scroll-behavior:auto!important}}
+
