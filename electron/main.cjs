@@ -13,6 +13,7 @@ let win;
 let updates;
 const {createMediaService}=require('./media-service.cjs');
 const {registerEditorHandlers}=require('./editor-service.cjs');
+const {registerEditorMetadata}=require('./editor-metadata.cjs');
 const operations={writes:0};
 const media=createMediaService({app,dialog,shell,getWindow:()=>win,operations});
 let themePreference = 'system';
@@ -91,6 +92,7 @@ app.whenReady().then(async () => {
   handle('studio-glass-panels',payload=>{if(!glassActive||!payload){macGlass?.setPanels(win,null);return false;}return macGlass?.setPanels(win,payload)===true;});
   handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
   registerEditorHandlers(handle,{dialog,clipboard,nativeImage,getWindow:()=>win,operations,isBusy:()=>media.busy});
+  registerEditorMetadata(handle,{dialog,getWindow:()=>win,operations,isBusy:()=>media.busy});
   media.registerHandlers(handle);
   function createWindow() {
     const dark = nativeTheme.shouldUseDarkColors;
