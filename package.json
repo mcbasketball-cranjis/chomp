@@ -31,7 +31,10 @@
     "test:media:desktop": "node tests/mixed-media-desktop.cjs",
     "test:documents:real": "node tests/document-import-real.cjs",
     "verify:document-tools": "node scripts/prepare-document-runtime.mjs",
-    "prepare:documents": "node scripts/prepare-document-runtime.mjs"
+    "prepare:documents": "node scripts/prepare-document-runtime.mjs",
+    "build:preview:editor": "vite build --mode editor-preview",
+    "build:preview:converter": "vite build --mode converter-preview",
+    "build:previews": "pnpm run build:preview:editor && pnpm run build:preview:converter"
   },
   "dependencies": {
     "@jsquash/avif": "2.1.1",
