@@ -35,7 +35,8 @@
     "build:preview:editor": "vite build --mode editor-preview",
     "build:preview:converter": "vite build --mode converter-preview",
     "build:previews": "pnpm run build:preview:editor && pnpm run build:preview:converter",
-    "test:agent": "node tests/agent-desktop.cjs"
+    "test:agent": "node tests/agent-desktop.cjs",
+    "test:clipboard": "node tests/clipboard-desktop.cjs"
   },
   "dependencies": {
     "@jsquash/avif": "2.1.1",
