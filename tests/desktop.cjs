@@ -12,7 +12,7 @@ const work = path.join(root, 'test-results');
   try {
     const page = await app.firstWindow({timeout:30000}); page.setDefaultTimeout(15000); await page.waitForSelector('#compress');
     console.log('Desktop regression: app ready');
-    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    const errors = []; page.on('pageerror', e => {errors.push(e.stack||e.message);console.error('Uncaught renderer error:',e.stack||e.message);});
     const updateState = await page.evaluate(() => window.desktop.getUpdateState());
     assert.equal(updateState.version, require('../package.json').version);
     assert.ok(['manual', 'automatic', 'unavailable', 'mac', 'mac-move'].includes(updateState.mode));
