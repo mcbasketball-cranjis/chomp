@@ -79,3 +79,9 @@
 .studio-rename-layer-dialog input{width:100%;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:8px}
 
 .studio-selection-indicator:not([hidden]){font-size:11px;color:var(--accent-ink);padding:3px 6px;border:1px solid var(--line);border-radius:4px;white-space:nowrap}.studio-selection-indicator[hidden]{display:none!important}.studio-effect-scope{margin:4px 10px 6px;font-size:11px;line-height:1.4;flex:none;color:var(--muted)}
+
+/* The scrollport owns all whitespace; no inherited padding, grid alignment or
+ * canvas max-size can change the measured artwork geometry. */
+.studio-workspace .studio-viewport>.studio-board{padding:0;align-items:initial;justify-content:initial;place-items:initial}
+.studio-workspace .studio-stage>.studio-canvas-wrap>canvas[aria-label="Artwork canvas"]{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:fill}
+.studio-workspace .studio-reference-guides,.studio-workspace .studio-pixel-grid,.studio-workspace #s-pixel-overlay,.studio-workspace #s-handles{pointer-events:none}
