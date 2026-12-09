@@ -77,15 +77,16 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   const trackFile=path.join(app.getPath('userData'),'product-track.json');
   const tracks=['follow','legacy','converter'];
   let track='follow';try{const saved=JSON.parse(fs.readFileSync(trackFile,'utf8'));if(tracks.includes(saved.track))track=saved.track;}catch{}
-  state.productTrack=track;
+  state.productTrack=track;state.productTransitionVersion=null;
   async function setProductTrack(next){
     if(!tracks.includes(next))throw Error('Unknown product track.');
     if(mode==='store')throw Error('Microsoft Store controls this installation.');
     if(checking||installing||splitOpening||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status))throw Error('Finish the current update before changing product track.');
+    if(!state.productTransitionVersion)throw Error('No verified 3.0 product transition is available.');
     const temp=trackFile+'.tmp';
     await fs.promises.writeFile(temp,JSON.stringify({track:next}),{mode:0o600});
     await fs.promises.rename(temp,trackFile);
-    track=next;splitOffer=null;return change({productTrack:track,status:'idle',availableVersion:null,products:[],progress:0,error:null});
+    track=next;splitOffer=null;return change({productTrack:track,productTransitionVersion:null,status:'idle',availableVersion:null,products:[],progress:0,error:null});
   }
   let installing = false;
   let interval = null;
@@ -128,13 +129,18 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if (['downloading','ready','split-downloading','split-ready'].includes(state.status)||splitOpening) return snapshot();
     if (checking) return checking;
     checking = (async () => {
-      change({ status: 'checking', error: null });
+      splitOffer=null;
+      change({ status: 'checking', productTransitionVersion:null, products:[], error: null });
       try {
         const payload=await latestRelease(LIST_URL);
         const all=Array.isArray(payload)?payload:[payload];
         const legacy=track==='legacy';
         const releases=releasesForTrack(all,track);
-        splitOffer=legacy?null:selectSplitRelease(releases,process.platform,process.arch,app.getVersion(),channel,['converter']);
+        // Discover the verified transition independently of the saved legacy choice.
+        // Existing legacy users can reconsider it only when it is actually available.
+        const transition=selectSplitRelease(all,process.platform,process.arch,app.getVersion(),channel,['converter']);
+        splitOffer=legacy?null:transition;
+        change({productTransitionVersion:transition?.version||null});
         if(splitOffer){let skipped=null;try{skipped=JSON.parse(await fs.promises.readFile(skipFile(),'utf8')).version;}catch{}if(skipped===splitOffer.version){change({status:'split-skipped',availableVersion:splitOffer.version,products:[],error:null});return snapshot();}change({status:'split-offer',availableVersion:splitOffer.version,products:splitOffer.products.map(({id,label,size})=>({id,label,size})),progress:0,error:null});return snapshot();}
         change({products:[]});
         // The unified application must never follow a standalone product feed implicitly.
@@ -163,7 +169,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
         }
       } catch (error) {
         console.error('Chomp update check:', error);
-        change({ status: 'error', error: 'Could not check for updates.' });
+        splitOffer=null;change({ status: 'error', productTransitionVersion:null, products:[], error: 'Could not check for updates.' });
       } finally {
         checking = null;
       }
@@ -245,7 +251,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if(next===channel)return snapshot();
     if(checking||installing||splitOpening||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status))throw Error('Finish the current update before switching channels.');
     if(updater&&pinnedWindows){updater.setFeedURL({provider:'github',owner:REPO.split('/')[0],repo:REPO.split('/')[1]});updater.channel='latest';updater.allowPrerelease=false;updater.allowDowngrade=false;pinnedWindows=null;}
-    splitOffer=null;channel=next;return change({products:[],channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
+    splitOffer=null;channel=next;return change({products:[],productTransitionVersion:null,channel,status:mode==='mac-move'?'move-required':mode==='unavailable'?'unavailable':'idle',availableVersion:null,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
   }
   async function downloadSplit(ids){if(state.status!=='split-offer'||checking||splitOpening)throw Error('No product transition is available.');if(!Array.isArray(ids)||ids.length!==1||ids[0]!=='converter')throw Error('Chomp editor licensing is not available through this updater.');const choices=chooseProducts(splitOffer,ids);change({status:'split-downloading',progress:0,error:null});try{splitRoot=await fs.promises.mkdtemp(path.join(os.tmpdir(),'chomp-product-transition-'));splitFiles=new Map();const total=choices.reduce((n,a)=>n+a.size,0);let done=0;for(const asset of choices){const file=await stageProduct(splitRoot,asset,openVerifiedUrl,n=>change({progress:Math.min(100,Math.round((done+n)/total*100))}));splitFiles.set(asset.id,{asset,file});done+=asset.size;}return change({status:'split-ready',progress:100,products:choices.map(({id,label,size})=>({id,label,size,opened:false})),error:null});}catch(error){if(splitRoot)await fs.promises.rm(splitRoot,{recursive:true,force:true}).catch(()=>{});splitRoot=null;splitFiles.clear();return change({status:'split-offer',progress:0,error:error.message});}}
   async function openSplitProduct(id){if(id!=='converter'||state.status!=='split-ready'||splitOpening||!splitFiles.has(id))throw Error('This installer is not ready.');if(!canRestart())throw Error('Save your Studio projects and finish active processing before starting an installer.');const entry=splitFiles.get(id);splitOpening=true;try{await verifyProductFile(entry.file,entry.asset);const error=await shell.openPath(entry.file);if(error)throw Error(error);return change({products:state.products.map(p=>p.id===id?{...p,opened:true}:p),error:null});}finally{splitOpening=false;}}
