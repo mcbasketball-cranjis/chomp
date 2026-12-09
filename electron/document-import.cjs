@@ -59,7 +59,7 @@ function createDocumentImporter({execute=invoke,io=fs,wait=delay}={}){
   try{await retry(()=>io.rm(dir,{recursive:true,force:true,maxRetries:2,retryDelay:80}),3);dirs.delete(dir);retired.delete(dir);return true;}
   catch(error){retired.add(dir);console.warn('Deferred document temporary cleanup:',error.code||'unknown');return false;}
  }
- async function convert(source){
+ async function convert(source,{pageArtwork=false}={}){
   if(busy)throw Error('Another document is being imported.');
   busy=true;let scratch,output,stage='source';
   try{
@@ -70,7 +70,7 @@ function createDocumentImporter({execute=invoke,io=fs,wait=delay}={}){
    let stem=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80).replace(/[. ]+$/,'')||'document';
    if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem))stem='document-'+stem;
    const input=path.join(scratch,'source'+ext);stage='source';await retry(()=>io.copyFile(source,input));
-   await execute(ext.slice(1),input,scratch);
+   await execute(pageArtwork&&ext==='.pdf'?'ai':ext.slice(1),input,scratch);
    stage='manifest';let result;try{const manifest=path.join(scratch,'result.json'),info=await retry(()=>io.lstat(manifest));if(!info.isFile()||info.isSymbolicLink()||info.size>32768)throw Error();result=JSON.parse(await retry(()=>io.readFile(manifest,'utf8')));}catch(error){if(lockCodes.has(error.code))throw error;throw Error('Document converter did not return a valid output manifest.');}
    if(!Array.isArray(result.files)||result.files.length>128||new Set(result.files).size!==result.files.length||ext==='.eps'&&(result.files.length!==1||result.files[0]!=='artwork.svg'))throw Error('Invalid document converter output.');
    const outputs=[];let total=0;stage='output';
