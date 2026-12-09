@@ -17,7 +17,17 @@ const {_electron:electron,expect}=require('@playwright/test'),assert=require('no
  await press('c');await expect(page.locator('#s-status')).toContainText('Layer copied');const payload=await page.evaluate(()=>window.desktop.studioReadClipboard());assert.ok(payload.text||payload.svg);assert.ok(payload.png?.length);
  // New project tabs preserve clipboard ownership and the editable source.
  await page.click('#s-new');await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await press('v');await expect(type).toHaveText('Vector');
- console.log('Native Electron clipboard: external raster/SVG, editable layers, pixel selection, cross-project paste passed.');
+ // Native SVG data (not text) must take precedence over an accompanying PNG.
+ const styled='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32pt" height="32pt" viewBox="0 0 32 32"><defs><path id="shape" d="M4 4L28 4L28 28L4 28Z"/></defs><use xlink:href="#shape" fill="#ff0000" stroke="#222222" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ const count=await layers.count();await external({svg:styled,png});await press('v');await expect(layers).toHaveCount(count+1);await expect(type).toHaveText('Vector');
+ await external({text:'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64'),png});await press('v');await expect(layers).toHaveCount(count+2);await expect(type).toHaveText('Vector');
+ // Real PDF clipboard bytes contain vector drawing commands, not a traced screenshot.
+ const stream='1 0 0 rg\n4 4 24 24 re f\n',objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 32 32] /Resources << >> /Contents 4 0 R >>','<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'endstream'];
+ let document='%PDF-1.4\n',offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(document));document+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}const xref=Buffer.byteLength(document);document+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const pdfFormat=process.platform==='darwin'?'electron application/osclipboard;format="public.pdf"':'application/pdf';
+ await app.evaluate(async({clipboard,ClipboardItem},p)=>{await clipboard.write([new ClipboardItem({[p.format]:new Blob([p.pdf],{type:'application/pdf'}),'image/png':new Blob([new Uint8Array(Buffer.from(p.png.split(',')[1],'base64'))],{type:'image/png'})})]);},{format:pdfFormat,pdf:document,png});
+ await press('v');await expect(layers).toHaveCount(count+3,{timeout:30000});await expect(type).toHaveText('Vector');
+ console.log('Native Electron clipboard: external raster, native SVG, SVG URI, PDF artwork, editable layers, pixel selection, cross-project paste passed.');
  }finally{
   // Fixtures intentionally leave modified documents open. Accept the real
   // unsaved-changes confirmation ONLY inside this disposable test process.
