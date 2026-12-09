@@ -45,6 +45,13 @@ const {_electron:electron,expect}=require('@playwright/test'),assert=require('no
  const pdfFormat='electron application/osclipboard;format="'+(process.platform==='darwin'?'public.pdf':'application/pdf')+'"';
  await app.evaluate(async({clipboard,ClipboardItem},p)=>{await clipboard.write([new ClipboardItem({[p.format]:new Blob([p.pdf],{type:'application/pdf'}),'image/png':new Blob([new Uint8Array(Buffer.from(p.png.split(',')[1],'base64'))],{type:'image/png'})})]);},{format:pdfFormat,pdf:document,png});
  await press('v');await expect(layers).toHaveCount(count+3,{timeout:30000});await expect(type).toHaveText('Vector');
+ // A raw application-specific flavor should be recognized by SVG signature,
+ // without relying on an accompanying text or standard MIME representation.
+ await app.evaluate(async({clipboard,ClipboardItem},source)=>{await clipboard.write([new ClipboardItem({'electron application/osclipboard;format="com.chomp.test.vector"':new Blob([source])})]);},svg);
+ await press('v');await expect(layers).toHaveCount(count+4);await expect(type).toHaveText('Vector');
+ // Unsupported opaque clipboard formats are identified, not exposed or pasted.
+ await app.evaluate(async({clipboard,ClipboardItem})=>{await clipboard.write([new ClipboardItem({'electron application/osclipboard;format="com.chomp.test.opaque"':new Blob(['opaque fixture'])})]);});
+ await press('v');await expect(page.locator('#s-status')).toContainText('com.chomp.test.opaque');await expect(layers).toHaveCount(count+4);
  console.log('Native Electron clipboard: external raster, native SVG, SVG URI, PDF artwork, editable layers, pixel selection, cross-project paste passed.');
  }finally{
   // Fixtures intentionally leave modified documents open. Accept the real
