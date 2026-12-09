@@ -173,12 +173,14 @@ jobs:
       - name: Run native desktop regression before packaging
         run: pnpm test:desktop
         timeout-minutes: 5
-      - name: Run real native clipboard and agent export regressions before packaging
+      - name: Run native clipboard regression before packaging
         if: needs.prepare-release.outputs.channel == 'beta'
-        run: |
-          pnpm test:clipboard
-          pnpm test:agent
-        timeout-minutes: 8
+        run: pnpm test:clipboard
+        timeout-minutes: 3
+      - name: Run native agent export regression before packaging
+        if: needs.prepare-release.outputs.channel == 'beta'
+        run: pnpm test:agent
+        timeout-minutes: 5
       - name: Run native document integration before packaging
         run: node tests/document-desktop.cjs
         timeout-minutes: 3
