@@ -1,0 +1,14 @@
+export const updateMarkup=`  <div id="updates-modal" class="updates-backdrop" hidden>
+    <section class="updates-dialog" role="dialog" aria-modal="true" aria-labelledby="updates-heading">
+      <header class="updates-dialog-header"><h2 id="updates-heading">Software update</h2></header>
+      <div class="updates-dialog-body">
+        <div class="updates-version" id="updates-version">Chomp 2.5.2</div>
+        <p id="updates-message">Check for updates.</p>
+        <div class="updates-progress" id="updates-progress-wrap" hidden><progress max="100" value="0" id="updates-progress"></progress><span id="updates-percent"></span></div>
+        <p id="updates-warning" class="updates-warning" hidden></p><section id="updates-products" class="update-product-choice" hidden><h3>Choose your applications</h3><p>Chomp Convert is the only product offered through this updater. The paid editor is distributed separately. Your current installation and files are retained until a verified migration is supported.</p><div id="updates-product-list"></div><div class="update-product-actions"><button type="button" id="updates-product-download" class="button primary">Download selected</button><button type="button" id="updates-product-skip" class="button secondary">Skip this release</button></div><p id="updates-product-error" role="status"></p></section>
+        <div class="updates-channel-panel" id="product-track-panel"><label for="product-track">Future product track</label><select id="product-track"><option value="follow">Ask me when 3.0 arrives</option><option value="legacy">Stay on Chomp 2.7.x</option><option value="converter">Upgrade to Chomp Convert</option></select><p>Choose whether to stay on the unified version or move to Chomp Convert. The paid Chomp editor will be distributed separately and is not included in this upgrade.</p></div><div id="updates-channel-panel" class="updates-channel-panel"><label for="updates-channel">Update channel</label><select id="updates-channel"><option value="stable">Stable (recommended)</option><option value="beta">Beta program</option></select><p id="updates-channel-hint">Get early access to preview releases. Beta builds may contain bugs. Leaving beta does not downgrade your installed version.</p></div>
+      </div>
+      <footer class="updates-actions"><button type="button" id="updates-check" class="button secondary">Check now</button><button type="button" id="updates-action" class="button primary" hidden>Download update</button></footer>
+    </section>
+  </div>
+  <div id="updates-toast" class="updates-toast" role="status" hidden><span id="updates-toast-message">Update available</span><button id="updates-toast-open" type="button">View</button><button id="updates-toast-dismiss" type="button" aria-label="Dismiss update notice">×</button></div>`;
