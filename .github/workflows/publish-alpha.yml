@@ -1,0 +1,231 @@
+name: Chomp Convert 3.0 Alpha 1 publication
+on:
+  push:
+    branches: ['alpha-release/3.0.0-alpha.1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  corresponding-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reassemble previously reviewed exact corresponding source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code b8a5b4c7367b3b69e1c210596f7cbf8f511197d9 "$GITHUB_SHA" -- scripts/prepare-document-runtime.mjs document-runtime document-tools.lock.json pnpm-lock.yaml scripts/prepare-ffmpeg.mjs docs/BUNDLED_FFMPEG.md
+          work="$(mktemp -d)"
+          gh release download v2.6.0-beta.10 --pattern Chomp-document-runtime-source.tar.gz --dir "$work"
+          cd "$work"
+          printf '%s  %s\n' 289b1061a5e63a9318b4263b7e59e72556f66bf21fccd2bd83ac6b6c9a1b3191 Chomp-document-runtime-source.tar.gz | sha256sum --check -
+          tar -xzf Chomp-document-runtime-source.tar.gz
+          cd chomp-corresponding-source
+          sha256sum --check SHA256SUMS
+          for file in wghostscript-0.2.0-source.tar.gz ghostpdl-10.08.0-source.tar.gz ghostpdl-pinned-source.tar.gz mupdf-1.28.6-source.tar.gz; do test -s "$file"; done
+          rm chomp-beta10-source.tar.gz chomp-files.txt
+          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-3.0.0-alpha.1/ -o "$PWD/chomp-alpha-source.tar.gz" "$GITHUB_SHA"
+          tar -tzf chomp-alpha-source.tar.gz > chomp-files.txt
+          grep -F document-runtime/convert.mjs chomp-files.txt
+          grep -F scripts/prepare-document-runtime.mjs chomp-files.txt
+          sed -i -e 's/2\.6\.0-beta\.10/3.0.0-alpha.1/g' -e 's/chomp-beta10-source.tar.gz/chomp-alpha-source.tar.gz/g' -e "s/28f602e739577a5af80143aece5a20e6980a1815/$GITHUB_SHA/g" README.txt
+          printf '\nExact application source commit: %s\n' "$GITHUB_SHA" >> README.txt
+          sha256sum *.tar.gz *.json *.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cd "$work"
+          mkdir -p "$GITHUB_WORKSPACE/source-release"
+          tar -czf "$GITHUB_WORKSPACE/source-release/Chomp-document-runtime-source.tar.gz" chomp-corresponding-source
+          cd "$GITHUB_WORKSPACE/source-release"
+          sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
+          sha256sum --check Chomp-document-runtime-source.sha256
+          cp "$GITHUB_WORKSPACE/docs/BUNDLED_FFMPEG.md" FFmpeg-source-and-build-notices.md
+          gh api repos/dfloresc/ffmpeg-macos-builds/releases/tags/v9.0.1-1 > ffmpeg-macos-upstream-release.json
+          gh api repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/autobuild-2026-11-30-12-45 > ffmpeg-windows-upstream-release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-source
+          path: source-release/
+          if-no-files-found: error
+  installer-preflight:
+    needs: corresponding-source
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Collect production dependency license notices
+        shell: bash
+        run: |
+          pnpm list --prod --depth Infinity --json > "$RUNNER_TEMP/chomp-dependencies.json"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            const roots=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+            const destination=path.resolve("licenses/alpha-dependencies");
+            fs.mkdirSync(destination,{recursive:true});
+            const seen=new Set(),records=[];
+            function visit(deps){
+              for(const [name,d] of Object.entries(deps||{})){
+                if(!d.path||seen.has(d.path))continue;
+                seen.add(d.path);
+                const p=JSON.parse(fs.readFileSync(path.join(d.path,"package.json"),"utf8"));
+                const target=path.join(destination,(p.name||name).replace(/[^a-zA-Z0-9._-]/g,"_")+"-"+p.version);
+                fs.mkdirSync(target,{recursive:true});
+                const files=fs.readdirSync(d.path).filter(n=>/^(licen[sc]e|copying|notice|copyright)([._-].*|$)/i.test(n)&&fs.statSync(path.join(d.path,n)).isFile());
+                for(const file of files)fs.copyFileSync(path.join(d.path,file),path.join(target,file));
+                records.push({name:p.name||name,version:p.version,license:p.license||null,files});
+                visit(d.dependencies);visit(d.optionalDependencies);
+              }
+            }
+            for(const root of roots){visit(root.dependencies);visit(root.optionalDependencies);}
+            if(!records.length)throw Error("No production dependency inventory");
+            
+            fs.writeFileSync(path.join(destination,"inventory.json"),JSON.stringify(records,null,2));
+          ' "$RUNNER_TEMP/chomp-dependencies.json"
+      - run: node node_modules/electron/install.js
+      - name: Build local Windows installers (no publish)
+        if: runner.os == 'Windows'
+        run: pnpm run dist:win
+      - name: Build local macOS installers (no publish)
+        if: runner.os == 'macOS'
+        run: pnpm run dist:mac
+      - name: Disable alpha update metadata
+        run: node scripts/prepare-update-metadata.mjs
+      - name: Verify installer outputs and test the packaged application
+        shell: bash
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            const pkg=JSON.parse(fs.readFileSync("package.json","utf8"));
+            assert.match(pkg.version,/^3\.0\.0-alpha\.[1-9]\d*$/);
+            const names=fs.readdirSync("release");
+            const suffixes=process.platform==="win32"?["-Setup.exe","-Portable.exe",".zip"]:[".dmg",".zip"];
+            for(const suffix of suffixes){
+              const matches=names.filter(name=>name.endsWith(suffix)&&name.includes(pkg.version));
+              assert.equal(matches.length,1,"Expected exactly one "+suffix);
+              assert.ok(fs.statSync("release/"+matches[0]).size>1024*1024,"Unexpectedly small installer "+matches[0]);
+              console.log(matches[0],fs.statSync("release/"+matches[0]).size);
+            }
+            assert.ok(!names.some(name=>/^(latest|beta|alpha)(-mac)?\.yml$/i.test(name)),"Unexpected updater feed");
+          '
+          export CHOMP_TEST_EXECUTABLE="$(node -p 'const p=require("node:path"); const brand=require("./package.json").build.productName; process.platform==="win32"?p.resolve("release/win-unpacked",brand+".exe"):p.resolve("release",process.arch==="arm64"?"mac-arm64":"mac",brand+".app","Contents","MacOS",brand)')"
+          node tests/convert-alpha-desktop.cjs
+      - name: Build and verify Beta 4 migration installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          arch="$(node -p 'process.arch')"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            source="release/Chomp-Convert-$version-win-x64-Setup.exe"
+            migration="release/Chomp-Split-v1-Converter-$version-win-x64-Setup.exe"
+            cp "$source" "$migration"
+            cmp "$source" "$migration"
+          else
+            directory=mac
+            if [[ "$arch" == arm64 ]]; then directory=mac-arm64; fi
+            app="release/$directory/Chomp Convert.app"
+            migration="release/Chomp-Split-v1-Converter-$version-mac-$arch.pkg"
+            test -d "$app"
+            pkgbuild --component "$app" --install-location /Applications "$migration"
+            pkgutil --payload-files "$migration" > "$RUNNER_TEMP/chomp-pkg-payload.txt"
+            grep -F 'Chomp Convert.app/Contents/MacOS/Chomp Convert' "$RUNNER_TEMP/chomp-pkg-payload.txt"
+          fi
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            import crypto from "node:crypto";
+            import path from "node:path";
+            const file=process.argv[1],version=JSON.parse(fs.readFileSync("package.json","utf8")).version;
+            const basename=path.basename(file),suffix=process.platform==="win32"?"win-x64-Setup.exe":"mac-"+process.arch+".pkg";
+            assert.equal(basename,"Chomp-Split-v1-Converter-"+version+"-"+suffix);
+            const hash=crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+            const size=fs.statSync(file).size;
+            assert.ok(size>1024*1024&&size<=1024*1024*1024,"Migration installer size outside Beta 4 limits");
+            console.log(basename,size,hash);
+          ' "$migration"
+      - name: Stage validated release files and notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p publish-alpha
+          for file in release/*3.0.0-alpha.1*.exe release/*3.0.0-alpha.1*.zip release/*3.0.0-alpha.1*.dmg release/*3.0.0-alpha.1*.pkg; do
+            if [[ -f "$file" ]]; then cp "$file" publish-alpha/; fi
+          done
+          test -n "$(ls -A publish-alpha)"
+          arch="$(node -p 'process.arch')"
+          tar -czf "publish-alpha/convert-licenses-$RUNNER_OS-$arch.tar.gz" LICENSE THIRD_PARTY_NOTICES.md licenses
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-${{ matrix.os }}
+          path: publish-alpha/
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    if: github.ref == 'refs/heads/alpha-release/3.0.0-alpha.1' && github.repository == 'mcbasketball-cranjis/chomp'
+    needs: [corresponding-source, installer-preflight]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: alpha-assets
+          merge-multiple: true
+      - name: Publish verified alpha only, never as latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v3.0.0-alpha.1
+          cd alpha-assets
+          sha256sum --check Chomp-document-runtime-source.sha256
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            const expected=["Chomp-Split-v1-Converter-3.0.0-alpha.1-win-x64-Setup.exe","Chomp-Split-v1-Converter-3.0.0-alpha.1-mac-x64.pkg","Chomp-Split-v1-Converter-3.0.0-alpha.1-mac-arm64.pkg","Chomp-document-runtime-source.tar.gz","Chomp-document-runtime-source.sha256"];
+            for(const file of expected)assert.ok(fs.statSync(file).size>0,"Missing "+file);
+            assert.ok(!fs.readdirSync(".").some(n=>/^(latest|beta|alpha)(-mac)?\.yml$/i.test(n)));
+          '
+          if gh release view "$tag" --json isDraft,targetCommitish > "$RUNNER_TEMP/alpha-release.json" 2>/dev/null; then
+            test "$(jq -r .isDraft "$RUNNER_TEMP/alpha-release.json")" = true
+            test "$(jq -r .targetCommitish "$RUNNER_TEMP/alpha-release.json")" = "$GITHUB_SHA"
+          else
+            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Chomp Convert 3.0 Alpha 1" --notes "Free testing alpha; not production-ready. Back up important files. Installers are not represented as signed/notarized. Chomp 2.7 Beta 4 Alpha-channel users can select the verified Chomp Convert migration installer. Source and third-party notices accompany this release."
+          fi
+          for file in *; do test -f "$file"; gh release upload "$tag" "$file" --clobber; done
+          gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/alpha-remote.json" || gh release view "$tag" --json databaseId --jq .databaseId | xargs -I ID gh api "repos/$GH_REPO/releases/ID" > "$RUNNER_TEMP/alpha-remote.json"
+          node --input-type=module -e '
+            import fs from "node:fs";import crypto from "node:crypto";import assert from "node:assert/strict";
+            const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+            assert.equal(r.draft,true);assert.equal(r.prerelease,true);assert.equal(r.tag_name,"v3.0.0-alpha.1");
+            const local=fs.readdirSync(".");assert.equal(r.assets.length,local.length);
+            for(const name of local){const a=r.assets.find(x=>x.name===name),bytes=fs.readFileSync(name);assert.ok(a);assert.equal(a.state,"uploaded");assert.equal(a.size,bytes.length);assert.equal(a.digest,"sha256:"+crypto.createHash("sha256").update(bytes).digest("hex"));}
+          ' "$RUNNER_TEMP/alpha-remote.json"
+          gh release edit "$tag" --draft=false --prerelease --latest=false
+          gh release view "$tag" --json isDraft,isPrerelease,url
