@@ -123,6 +123,16 @@
     "label": "Layer",
     "items": [
       [
+        "rename-layer",
+        "Rename Layer…",
+        "unlocked"
+      ],
+      [
+        "layer-properties",
+        "Layer Properties",
+        "layer"
+      ],
+      [
         "layer-top",
         "Bring to Front",
         "unlocked"
@@ -216,6 +226,11 @@
         "clip-layer",
         "Toggle Clipping to Layer Below",
         "clip"
+      ],
+      [
+        "clear-layer-mask",
+        "Clear Layer Mask",
+        "unlocked"
       ]
     ]
   },
