@@ -9,7 +9,7 @@ function createUpdateService(){
  return {getState:()=>({...state}),check:async()=>({...state}),download:async()=>({...state}),install:async()=>({...state}),downloadSplit:async()=>({...state}),openSplitProduct:async()=>({...state}),skipSplit:async()=>({...state}),setProductTrack:()=>({...state}),setChannel:()=>({...state}),start(){},dispose(){}};
 }
 app.setName('Chomp Convert');
-app.setPath('userData',path.join(app.getPath('appData'),'Chomp Convert 3'));
+app.setPath('userData',process.env.CHOMP_TEST_PROFILE||path.join(app.getPath('appData'),'Chomp Convert 3'));
 const {createMacGlass}=require('./mac-glass.cjs');
 let macGlass=null,glassActive=false;
 const {createFeedbackService}=require('./feedback.cjs');

@@ -46,5 +46,12 @@ jobs:
       - if: runner.os == 'macOS'
         run: node scripts/prepare-mac-icon.mjs
       - run: pnpm pack
+      - run: node tests/convert-alpha-desktop.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: convert-alpha-screenshot-${{ runner.os }}
+          path: test-results/convert-alpha.png
+          if-no-files-found: ignore
       # This is build validation only. Do not publish/distribute third-party binaries
       # until corresponding-source and license review have been completed.
