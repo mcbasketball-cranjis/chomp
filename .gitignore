@@ -26,3 +26,5 @@ vendor/ffmpeg/
 /vendor/document-runtime/
 
 /vendor/document-runtime-bundle/
+
+dist-preview/
