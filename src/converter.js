@@ -19,12 +19,13 @@ import { mountExtras } from './extras.js';
 import {scopeDesktop,queueArtworkSource} from './product-composition.js';
 import {icon} from './app-icons.js';
 import {mountConverterShell} from './converter-shell.js';
-import {describeBatch, suggestedIntents} from './convert-intent.js';
+import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './convert-intent.js';
+import {mountIntentQuestions} from './convert-questions.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
 const $ = id => document.getElementById(id);
-let guide=null, guidedIgnored=0, guidedSkipped=0;
+let guide=null, questions=null, guidedIgnored=0, guidedSkipped=0;
 const recentKey='chomp.convert.recents.v1';
 function recentRecipes(){try{return parseRecipes(localStorage.getItem(recentKey)||'{"version":1,"presets":[]}');}catch{return [];}}
 function rememberRecipe(){if(!guided||!presetWorkspaces.includes(workspaceMode))return;try{const p=captureRecipe('Last '+workspaceMode+' workflow');const old=recentRecipes();localStorage.setItem(recentKey,JSON.stringify({version:1,presets:[p,...old.filter(a=>a.workspace!==p.workspace||JSON.stringify(a.values)!==JSON.stringify(p.values))].slice(0,8)}));}catch{}}
@@ -35,19 +36,20 @@ function renderGuide(){
  guide.querySelector('[data-inventory]').textContent=inventory.summary||'Drop files or folders. Chomp will suggest what to do next.';
  const title=guide.querySelector('h1');title.textContent=inventory.total?'What would you like to do?':'Start with your files';
  const choices=guide.querySelector('[data-intents]');choices.replaceChildren();
- const card=(name,detail,action)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();showGuide(false);};choices.append(b);};
- for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{setWorkspace(p.workspace);if(['compress','convert','vectorize'].includes(p.workspace)){$('resize').checked=false;$('limit-size').checked=false;$('remove-bg').checked=false;$('resize').onchange();$('limit-size').onchange();$('remove-bg').onchange();}if(p.workspace==='metadata'){const photo=items.find(metadataEligible);if(photo)selectItem(photo);}if(p.format&&[...$('format').options].some(o=>o.value===p.format)){$('format').value=p.format;$('format').onchange();}if(p.resize){$('resize').checked=true;$('resize-mode').value='edge';$('max-size').value=String(p.resize);$('resize').onchange();}if(p.quality){$('quality').value=String(p.quality);quality();}if(p.workspace==='vectorize'){$('remove-bg').checked=false;$('remove-bg').onchange();}});}
+ const card=(name,detail,action,immediate=true)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();if(immediate)showGuide(false);};choices.append(b);};
+ for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{if(p.workspace==='metadata'){setWorkspace('metadata');const photo=items.find(metadataEligible);if(photo)selectItem(photo);showGuide(false);return;}if(!inventory.raster&&!inventory.vectors&&!inventory.videos){setWorkspace('convert');showGuide(false);return;}questions.open(p,inventory);},false);}
  for(const p of [...recipes.filter(p=>p.favorite),...recipes.filter(p=>!p.favorite)].slice(0,6))card(p.name,'Saved workflow · '+presetSummary(p),()=>applyRecipe(p));
  for(const p of recentRecipes().slice(0,3))card(p.name,'Recent · '+presetSummary(p),()=>applyRecipe(p));
  guide.querySelector('[data-details]').hidden=false;
  guide.querySelector('[data-plan]').textContent=inventory.total?'Review format, quality, folder handling and destination before running. Originals are retained unless you explicitly choose replacement.':'Files stay on your device.';
 }
 function mountGuide(){
+ questions=mountIntentQuestions({apply:(intent,answer,saveName)=>{const p=intentRecipe(intent,answer);applyRecipe(p);if(saveName){if(recipes.length>=100)throw Error('Preset library is full.');persistRecipes([...recipes,cleanRecipe({...p,name:saveName,id:crypto.randomUUID()})]);}showGuide(false);},getFolderMode:()=>mode()});
  guide=document.createElement('section');guide.className='convert-guide';
- guide.innerHTML='<div class="guide-title"><div class="guide-kicker">CHOMP CONVERT</div><h1>Start with your files</h1><p data-inventory></p></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section"><h2>Suggested workflows</h2><div data-intents class="intent-list"></div></div><p data-plan class="guide-plan"></p><button class="button secondary" data-details>Configure manually</button>';
+ guide.innerHTML='<div class="guide-title"><div class="guide-kicker">CHOMP CONVERT</div><h1>Start with your files</h1><p data-inventory></p></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section"><h2>Suggested workflows</h2><div data-intents class="intent-list"></div></div><p data-plan class="guide-plan"></p><div class="guide-actions"><button class="button secondary" data-details>Configure manually</button><button class="button secondary" data-new-preset>Build a personal workflow</button><button class="button secondary" data-library>Manage presets</button></div>';
  $('processing-workspace').prepend(guide);
  const review=document.createElement('p');review.id='intent-review';review.className='hint';review.setAttribute('role','status');$('compress').before(review);buttonState();
- guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>showGuide(false);
+ guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>showGuide(false);guide.querySelector('[data-new-preset]').onclick=()=>wizard.open();guide.querySelector('[data-library]').onclick=()=>openPresets();
  const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='Workflows';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
  showGuide(true);
 }
@@ -1679,7 +1681,7 @@ if (api?.getUpdateState && api?.onUpdateStatus) {
 
 // Personal preset library is local to the Chomp application profile.
 const presetKey='chomp.processing-presets.v1';let recipes=[];try{const raw=localStorage.getItem(presetKey);if(raw)recipes=parseRecipes(raw);}catch(error){console.warn('Preset library:',error.message);}
-function persistRecipes(next){localStorage.setItem(presetKey,JSON.stringify({version:1,presets:next}));recipes=next;refreshRecipes(activeRecipe?.id||'');}
+function persistRecipes(next){localStorage.setItem(presetKey,JSON.stringify({version:1,presets:next}));recipes=next;refreshRecipes(activeRecipe?.id||'');if(guide&&!guide.hidden)renderGuide();}
 function captureRecipe(name,description='',favorite=false,id=crypto.randomUUID()){const values={};for(const k of recipeFields){const el=$(k);values[k]=el.type==='checkbox'?el.checked:el.value;}return cleanRecipe({id,name,description,favorite,workspace:workspaceMode,media:activeRecipe?mediaRules(activeRecipe):undefined,values,bgMode:document.querySelector('[name="bg-mode"]:checked').value});}
 function refreshRecipes(selected=''){const select=$('preset-select');select.replaceChildren(new Option('Choose a preset…',''),...[...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name)).map(p=>new Option((p.favorite?'★ ':'')+p.name,p.id)));select.value=selected;$('preset-summary').textContent=recipes.find(p=>p.id===selected)?presetSummary(recipes.find(p=>p.id===selected)):'Save your current settings to reuse them in one click.';}
 function applyRecipe(p){
@@ -1707,7 +1709,7 @@ $('preset-wizard').onclick=()=>{if(!running&&!scanning)wizard.open();};
 refreshRecipes();
 setWorkspace('compress');updatePreviewSplit();buttonState();
 auxiliaryWorkspace=mountExtras({api:settingsApi,product:createEditor?'unified':'converter',createEditor:createEditor?options=>createEditor({...options,api:editorApi,importSelectedMedia:queueArtworkSource({selectedItem,readImage:api?.readImage})}):null,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='settings-overlay'){updateDialogOpen=true;return;}if(kind==='studio'){updateDialogOpen=false;if(document.documentElement.dataset.platform==='darwin'&&studioSidebarBefore===null){studioSidebarBefore=sidebarCollapsed;setSidebarCollapsed(true,false);}}else{restoreStudioSidebar();updateDialogOpen=true;}$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{restoreStudioSidebar();updateDialogOpen=false;},onOverlayClose:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{if(!running){$('quality').value=p.defaultQuality;quality();}}});
-if(api){api.getPreferences().then(p=>{$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio'&&createEditor)auxiliaryWorkspace.openStudio();else if(workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);return result;});};}else $('pdf-import-toggle').disabled=true;
+if(api){api.getPreferences().then(p=>{$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio'&&createEditor)auxiliaryWorkspace.openStudio();else if(!guided&&workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);return result;});};}else $('pdf-import-toggle').disabled=true;
 
   if(preview||guided){$('product-track-panel').hidden=true;$('updates-channel-panel').hidden=true;}
   if(guided)mountGuide();

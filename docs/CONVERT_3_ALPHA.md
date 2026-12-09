@@ -5,3 +5,5 @@ Outstanding: per-category conditional recipes, batch metadata, full plan/preview
 2.7 upstream is chomp-2.7-beta: compare against the pinned release commit, review changes by product, and port only relevant fixes. Never merge a unified release workflow wholesale.
 
 The alpha pipeline additionally attempts unpacked native packages on macOS and Windows. It deliberately publishes no desktop binaries or releases until licensing, source distribution, installer and visual validation are complete.
+
+Guided questions let users independently opt into image/vector and video processing, adjust formats and dimensions, see excluded counts, save a preset, and continue to the existing granular review and output controls. The alpha uses the existing media rule model; per-format branching and multi-step pipelines remain separate future work.

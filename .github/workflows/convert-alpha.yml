@@ -18,7 +18,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --test tests/convert-intent.test.cjs tests/processing-presets.test.cjs
+      - run: node --test tests/convert-intent.test.cjs tests/convert-questions.test.cjs tests/processing-presets.test.cjs
       - run: pnpm build
       - uses: actions/upload-artifact@v4
         with:
