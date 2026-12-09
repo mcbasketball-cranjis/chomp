@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session, nativeTheme, Menu, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, protocol, net, shell, session, nativeTheme, Menu, clipboard, ClipboardItem, nativeImage } = require('electron');
 const {aboutLink,readAboutDocument}=require('./about.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -107,7 +107,7 @@ if(agentIndex>=0){
   handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','vector','text','path','shape','group','range','clip','raster','selection','artwork','undo','redo','paste',...studioLayoutCommands.map(id=>'checked-'+id)].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
   handle('studio-glass-panels',payload=>{if(!glassActive||!payload){macGlass?.setPanels(win,null);return false;}return macGlass?.setPanels(win,payload)===true;});
   handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
-  registerEditorHandlers(handle,{dialog,clipboard,nativeImage,getWindow:()=>win,operations,isBusy:()=>media.busy});
+  registerEditorHandlers(handle,{dialog,clipboard,ClipboardItem,nativeImage,getWindow:()=>win,operations,isBusy:()=>media.busy});
   registerEditorMetadata(handle,{dialog,getWindow:()=>win,operations,isBusy:()=>media.busy});
   media.registerHandlers(handle);
   function createWindow() {
