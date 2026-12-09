@@ -35,6 +35,7 @@ const work = path.join(root, 'test-results');
     await page.click('[data-settings-section="updates"]');
     await expect(page.locator('#updates-modal')).toBeVisible();
     await expect(page.locator('#updates-version')).toContainText(require('../package.json').version);
+    await expect(page.locator('#product-track-panel')).toBeHidden();await expect(page.locator('#product-track')).toBeDisabled();await expect(page.locator('#updates-channel-panel')).toBeVisible();
     await page.click('#settings-back');
     await expect(page.locator('#updates-modal')).toBeHidden();
     await page.screenshot({ path: path.join(root, 'test-results', 'Chomp-preview.png') });
