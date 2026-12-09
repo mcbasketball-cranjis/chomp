@@ -37,6 +37,7 @@ export function healPixels(data,w,h,points,radius,strength=1,selection=null,opti
  // let a selected subregion or a previous dab leak the blemish back in.
  for(const [px,py] of dabs)visit(px,py,(x,y,d,j)=>{const a=smooth(clamp((radius+.5-d)/Math.max(1,radius*(1-hardness)+.5),0,1));mask[j]=Math.max(mask[j],Math.max(1,Math.round(a*255)));});
  progress(.08);
+ const searchOffsets=[...[2.1,3.1,4.7,6.5,9].flatMap(d=>offsets(radius*d,16)),...offsets(radius*1.6,12)];
  const rings=[...offsets(radius*1.22,24),...offsets(radius*1.65,16)],probes=[[0,0],...offsets(radius*.52,8),...offsets(radius*.88,12)];
  const luminance=i=>.2126*original[i]+.7152*original[i+1]+.0722*original[i+2];
  function boundary(cx,cy){
@@ -68,9 +69,7 @@ export function healPixels(data,w,h,points,radius,strength=1,selection=null,opti
   if(source){const sx=Math.round(px+source[0]-points[0][0]),sy=Math.round(py+source[1]-points[0][1]);return candidate(cx,cy,sx,sy,b);}
   let best=null;const seen=new Set();function offer(x,y){x=Math.round(x);y=Math.round(y);const key=y*w+x;if(seen.has(key))return;seen.add(key);const c=candidate(cx,cy,x,y,b);if(c&&(!best||c.cost<best.cost))best=c;}
   // Local first; wider candidates help long scratches and repeated texture.
-  for(const d of [2.1,3.1,4.7,6.5,9])for(const [dx,dy] of offsets(radius*d,16))offer(cx+dx,cy+dy);
-  // Edge/corner images and tiny images may need nearer intact material.
-  for(const [dx,dy] of offsets(radius*1.6,12))offer(cx+dx,cy+dy);
+  for(const [dx,dy] of searchOffsets)offer(cx+dx,cy+dy);
   if(best)for(const step of [Math.max(1,Math.round(radius*.3)),Math.max(1,Math.round(radius*.12)),1]){const a=best.sx,b=best.sy;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)offer(a+dx*step,b+dy*step);}
   return best;
  }
