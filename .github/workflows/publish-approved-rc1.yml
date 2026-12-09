@@ -1,0 +1,53 @@
+name: Publish approved Chomp 2.6.0 RC1
+on:
+  push:
+    branches: ['release-approval/2.6.0-rc.1']
+    paths: ['.github/workflows/publish-approved-rc1.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: chomp-approved-rc1-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'mcbasketball-cranjis/chomp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CANDIDATE: '8009ac17d0a750354a5ad410a980ec0306f5a7db'
+      VERIFIED_RUN: '48180942847'
+      TAG: 'v2.6.0-rc.1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '8009ac17d0a750354a5ad410a980ec0306f5a7db'
+          persist-credentials: false
+      - name: Verify successful build and exact candidate identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(node -p "require('./package.json').version")" = '2.6.0-rc.1'
+          gh api "repos/$GH_REPO/actions/runs/$VERIFIED_RUN" > "$RUNNER_TEMP/verified-run.json"
+          jq -e --arg sha "$CANDIDATE" '.head_sha == $sha and .head_branch == "release/2.6.0-rc.1" and .event == "push" and .workflow_id == 414352225 and .status == "completed" and .conclusion == "success"' "$RUNNER_TEMP/verified-run.json"
+          gh api "repos/$GH_REPO/actions/runs/$VERIFIED_RUN/jobs?per_page=100" > "$RUNNER_TEMP/verified-jobs.json"
+          jq -e '([.jobs[] | select(.name == "release" and .conclusion == "success")] | length) == 1 and ([.jobs[] | select(.name | startswith("build (")) | select(.conclusion == "success")] | length) == 2 and ([.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length) == 0' "$RUNNER_TEMP/verified-jobs.json"
+          gh release view "$TAG" --json isDraft,isPrerelease,tagName,targetCommitish,assets > "$RUNNER_TEMP/draft.json"
+          jq -e --arg tag "$TAG" '.tagName == $tag and .isPrerelease == true and .isDraft == true and ([.assets[] | select(.size <= 0)] | length) == 0 and ([.assets[] | select(.name == "beta.yml")] | length) == 1 and ([.assets[] | select(.name == "latest.yml")] | length) == 0' "$RUNNER_TEMP/draft.json"
+          target="$(jq -r .targetCommitish "$RUNNER_TEMP/draft.json")"
+          test "$(gh api "repos/$GH_REPO/commits/$target" --jq .sha)" = "$CANDIDATE"
+          if tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>/dev/null)"; then
+            test "$tagged" = "$CANDIDATE"
+          fi
+          node scripts/release.mjs --verify-only
+      - name: Publish existing verified assets to preview users only
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release.mjs
+          gh release view "$TAG" --json isDraft,isPrerelease,url,tagName --jq 'select(.isDraft == false and .isPrerelease == true) | .url' | tee "$RUNNER_TEMP/published-url.txt"
+          test -s "$RUNNER_TEMP/published-url.txt"
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$CANDIDATE"
