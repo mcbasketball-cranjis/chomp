@@ -42,14 +42,16 @@ Operations:
 - studio.create: new .chomp from supported raster or editable SVG; vector:true traces raster to editable paths.
 - studio.inspect: input .chomp; returns width, height, layer count and indexed layer geometry, not assets.
 - studio.edit: input .chomp, new output .chomp, edits:[{"layer":0,"set":{"x":20,"opacity":0.8}}]. Existing locked layers are rejected; the resulting project is validated. Supported properties are explicitly allowlisted.
+- video: input, output, format (mp4/mkv/mov/webm/gif), compatible codec (h264/hevc/av1/vp9/gif), preset (small/balanced/quality), optional maxBytes. Uses the installed FFmpeg engine and fails explicitly if a codec is unavailable.
+- studio.export-raster: export a complete editable .chomp composition to PNG/JPEG/WebP/ICO, optionally width and height, maxEdge and quality. The same renderer and encoder are used by Studio. Documents keep editable layers and source files.
 - studio.export-svg: visible vector-only .chomp project to new .svg. Unsupported project content fails rather than being silently flattened.
 
 ## Guardrails
 
-Only explicit local file paths; no wildcard writes or arbitrary scripts. Maximum 100 jobs per batch, 64 MB input per file, 128 MB output per file, five-minute execution limit. Parent directories must already exist. The MCP adapter restricts input and output to the configured workspace, canonicalizing paths. No source replacement. The direct CLI runs with the same OS file rights as its caller, so only invoke it through a trusted agent or shell. Neither interface bypasses system sandbox/permissions.
+Only explicit local file paths; no wildcard writes or arbitrary scripts. Maximum 100 jobs per batch, 64 MB raster source, 128 MB Studio project, 16 GB video source, 128 MB non-video output per file, five-minute execution limit. Parent directories must already exist. The MCP adapter restricts input and output to the configured workspace, canonicalizing paths. No source replacement. The direct CLI runs with the same OS file rights as its caller, so only invoke it through a trusted agent or shell. Neither interface bypasses system sandbox/permissions.
 
 For 3.0, preserve this versioned contract while routing converter tools to Chomp Convert and editor tools to the installed licensed Chomp. The current 2.7 beta has neither separate desktop packaging nor a store entitlement system. Do not use this interface to provide access to the paid editor without store authorization.
 
 ## Not yet supported
 
-Video processing, PDF extraction, arbitrary canvas scripting, full Studio raster compositing/export, interactive GUI state, project-embedded metadata, MCP modern stateless protocol, automatic installation/registration or entitlement verification. Agents can still use existing desktop features manually where supported. The CLI and MCP interfaces require cross-platform integration validation before release.
+PDF extraction, arbitrary canvas scripting, interactive GUI state, project-embedded metadata, MCP modern stateless protocol, automatic installation/registration or entitlement verification. Agents can still use existing desktop features manually where supported. The CLI and MCP interfaces require cross-platform integration validation before release.
