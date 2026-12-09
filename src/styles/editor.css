@@ -340,3 +340,13 @@
 
 .studio-workspace.studio-mac-layout.studio-hide-tabs{--studio-dock-height:0px!important}
 .studio-workspace.studio-mac-layout .studio-viewport>.studio-document-dock{position:relative;z-index:5}
+
+/* Independent macOS panel placement; default grid tracks remain unchanged. */
+.studio-mac-layout .studio-panel-grip{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:16px;width:18px;height:22px;padding:0!important;border:0!important;border-radius:6px;background:transparent!important;color:var(--muted);font-size:17px;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-app-region:no-drag;app-region:no-drag}
+.studio-mac-layout .studio-panel-grip:hover,.studio-mac-layout .studio-panel-grip:focus-visible{background:var(--soft)!important;color:var(--ink)}
+.studio-mac-layout.studio-panel-moving .studio-panel-grip{cursor:grabbing}
+.studio-workspace.studio-mac-layout .studio-body>:is(.studio-layers-panel,.studio-inspector,.studio-tools)[data-studio-panel-custom]{align-self:start;max-height:calc(72% - var(--studio-dock-height,36px));min-height:0;margin-bottom:0;z-index:7}
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools>.studio-panel-grip{align-self:center}
+.studio-workspace.studio-mac-layout .studio-header:has([data-studio-panel-custom]){z-index:9;overflow:visible}
+.studio-workspace.studio-mac-layout .studio-header [data-studio-panel-custom]{position:relative;z-index:1}
+.studio-workspace.studio-mac-layout.studio-panel-moving [data-native-glass-panel]{pointer-events:auto}

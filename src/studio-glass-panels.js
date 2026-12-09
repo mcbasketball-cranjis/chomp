@@ -11,7 +11,7 @@ export function mountGlassPanels({api,workspace,canvas,board,header}) {
  if(!api?.setGlassPanels||!/Mac/.test(navigator.platform))return {layout(){},artwork(){}};
  const root=document.documentElement,preview=document.createElement('canvas'),elements=[...selectors.map(s=>workspace.querySelector(s)),document.getElementById('app-sidebar')].filter(Boolean);
  let scheduled=0,inflight=false,again=false,revision=0,sentRevision=-1,lastImage=0,imageTimer=0,lastGeometry='',native=false;
- const enabled=()=>root.dataset.platform==='darwin'&&root.dataset.glass==='native'&&!workspace.hidden&&!workspace.classList.contains('studio-canvas-only')&&!workspace.classList.contains('studio-live-edit')&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-transparency: reduce)').matches;
+ const enabled=()=>root.dataset.platform==='darwin'&&root.dataset.glass==='native'&&!workspace.hidden&&!workspace.classList.contains('studio-canvas-only')&&!workspace.classList.contains('studio-live-edit')&&!workspace.classList.contains('studio-panel-moving')&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-transparency: reduce)').matches;
  function clearVisual(){workspace.removeAttribute('data-native-panels');for(const el of elements)el.removeAttribute('data-native-glass-panel');board.style.removeProperty('--native-board-clip');header.style.removeProperty('--native-header-clip');}
  function schedule(){if(inflight){again=true;return;}if(!scheduled)scheduled=requestAnimationFrame(sync);}
  function artwork(){revision++;schedule();}
@@ -20,7 +20,12 @@ export function mountGlassPanels({api,workspace,canvas,board,header}) {
    if(!enabled()||!visible(board)||!visible(canvas)){clearVisual();if(native||lastGeometry){await api.setGlassPanels(null);native=false;lastGeometry='';sentRevision=-1;}return;}
    const active=elements.filter(visible),panels=active.map(el=>{const r=rect(el);return {...r,radius:Math.min(40,parseFloat(getComputedStyle(el).borderTopLeftRadius)||0)};});
    if(!panels.length){clearVisual();if(native)await api.setGlassPanels(null);native=false;lastGeometry='';sentRevision=-1;return;}
-   const bounds=rect(board),art=rect(canvas),geometry={panels,board:bounds,artwork:art,dark:root.dataset.theme==='dark'},key=JSON.stringify(geometry),now=performance.now();
+   const bounds=rect(board),headerBounds=rect(header);
+   // Even-odd cutouts cannot represent overlapping glass rectangles. Use the real DOM backdrop in that case or when a moved group crosses material boundaries.
+   const overlap=(a,b)=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height;
+   const contains=(a,b)=>b.x>=a.x&&b.y>=a.y&&b.x+b.width<=a.x+a.width&&b.y+b.height<=a.y+a.height;
+   if(panels.some((p,i)=>panels.slice(i+1).some(q=>overlap(p,q)))||active.some((el,i)=>el.hasAttribute('data-studio-panel-custom')&&!contains(bounds,panels[i])&&!contains(headerBounds,panels[i]))){clearVisual();if(native||lastGeometry)await api.setGlassPanels(null);native=false;lastGeometry='';sentRevision=-1;return;}
+   const art=rect(canvas),geometry={panels,board:bounds,artwork:art,dark:root.dataset.theme==='dark'},key=JSON.stringify(geometry),now=performance.now();
    const needImage=sentRevision!==revision,sendImage=needImage&&(sentRevision<0||now-lastImage>=120),sending=revision;
    if(needImage&&!sendImage&&!imageTimer)imageTimer=setTimeout(()=>{imageTimer=0;schedule();},Math.max(1,120-(now-lastImage)));
    if(key===lastGeometry&&!sendImage&&native&&workspace.dataset.nativePanels==='true')return;
