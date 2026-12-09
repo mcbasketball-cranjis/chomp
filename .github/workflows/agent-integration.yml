@@ -10,6 +10,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'tests/agent*'
+      - 'tests/*clipboard*'
       - '.github/workflows/agent-integration.yml'
 concurrency:
   group: agent-integration-${{ github.event.pull_request.number }}
@@ -30,12 +31,19 @@ jobs:
           node-version: '24'
       - run: npm install --global pnpm@11
       - run: pnpm install --frozen-lockfile
-      - run: node --test tests/agent-contract.test.cjs
+      - run: node --test tests/agent-contract.test.cjs tests/studio-clipboard.test.cjs
       - run: pnpm run build
       - run: node node_modules/electron/install.js
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm run test:agent
+        env:
+          CHOMP_TEST_AGENT_VIDEO: '1'
       - if: runner.os != 'Linux'
         run: pnpm run test:agent
+
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm run test:clipboard
+      - if: runner.os != 'Linux'
+        run: pnpm run test:clipboard
