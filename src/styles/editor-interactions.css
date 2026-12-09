@@ -53,3 +53,6 @@
 .studio-workspace.studio-live-edit .studio-tools,.studio-workspace.studio-live-edit .studio-inspector,.studio-workspace.studio-live-edit .studio-layers-panel,.studio-workspace.studio-live-edit .studio-side-stack,.studio-workspace.studio-live-edit .studio-options{display:none!important}
 .studio-workspace.studio-live-edit:not(.studio-mac-layout) .studio-body,.studio-workspace.studio-live-edit.studio-mac-layout .studio-body{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
 .studio-workspace.studio-live-edit .studio-body .studio-viewport{grid-column:1!important;grid-row:1;min-width:0}
+
+/* The original artwork is the only preview. Author canvas display rules must not override hidden. */
+.studio-canvas-edit-panel [hidden],.studio-liquify-bar[hidden],.studio-liquify-protection[hidden],.studio-liquify-ring[hidden]{display:none!important}
