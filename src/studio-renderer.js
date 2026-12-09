@@ -31,14 +31,20 @@ export function createStudioRenderer({canvas,getImage,getPreview=()=>null,isHidd
   }
   const styleSource=document.createElement('canvas'),styleMask=document.createElement('canvas');
   const styleComposite=document.createElement('canvas');
-  function paint(l,target=ctx,overrideBlend=null){const st=l.layerStyle;if(l.hidden||isHidden(l))return;if(!st||!st.outline&&!st.shadow){paintRaw(l,target,undefined,overrideBlend);return;}const w=canvas.width,h=canvas.height;for(const c of [styleSource,styleMask,styleComposite])if(c.width!==w||c.height!==h){c.width=w;c.height=h;}const sc=styleSource.getContext('2d',{willReadFrequently:true}),mc=styleMask.getContext('2d'),cc=styleComposite.getContext('2d');sc.clearRect(0,0,w,h);cc.clearRect(0,0,w,h);paintRaw(l,sc,1,'source-over');if(st.shadow){mc.clearRect(0,0,w,h);mc.drawImage(styleSource,0,0);mc.globalCompositeOperation='source-in';mc.fillStyle=st.shadowColor;mc.fillRect(0,0,w,h);mc.globalCompositeOperation='source-over';cc.save();cc.globalAlpha=st.shadow/100;cc.filter='blur('+st.shadowBlur+'px)';cc.drawImage(styleMask,st.shadowX,st.shadowY);cc.restore();}if(st.outline){const a=dilateAlpha(sc.getImageData(0,0,w,h).data,w,h,st.outline);mc.putImageData(new ImageData(colorMask(a,st.outlineColor),w,h),0,0);cc.drawImage(styleMask,0,0);}cc.drawImage(styleSource,0,0);target.save();target.globalAlpha=l.opacity;target.globalCompositeOperation=overrideBlend||l.blend||'source-over';target.drawImage(styleComposite,0,0);target.restore();}
-  function paintRaw(l,target=ctx,opacityOverride,blendOverride){
+  function paint(l,target=ctx,overrideBlend=null){const st=l.layerStyle;if(l.hidden||isHidden(l))return;if(!st||!st.outline&&!st.shadow){paintRaw(l,target,undefined,overrideBlend);return;}
+    // A shadow can enter the document from an object just outside the canvas.
+    // Include the complete support of the shadow/outline before final clipping.
+    const pad=Math.ceil(Math.max(st.outline||0,st.shadow?3*st.shadowBlur+Math.max(Math.abs(st.shadowX),Math.abs(st.shadowY)):0))+2,region={x:-pad,y:-pad,w:canvas.width+2*pad,h:canvas.height+2*pad},w=region.w,h=region.h;
+    for(const c of [styleSource,styleMask,styleComposite])if(c.width!==w||c.height!==h){c.width=w;c.height=h;}const sc=styleSource.getContext('2d',{willReadFrequently:true}),mc=styleMask.getContext('2d'),cc=styleComposite.getContext('2d');sc.clearRect(0,0,w,h);cc.clearRect(0,0,w,h);paintRaw(l,sc,1,'source-over',region);
+    if(st.shadow){mc.clearRect(0,0,w,h);mc.drawImage(styleSource,0,0);mc.globalCompositeOperation='source-in';mc.fillStyle=st.shadowColor;mc.fillRect(0,0,w,h);mc.globalCompositeOperation='source-over';cc.save();cc.globalAlpha=st.shadow/100;cc.filter='blur('+st.shadowBlur+'px)';cc.drawImage(styleMask,st.shadowX,st.shadowY);cc.restore();}
+    if(st.outline){const a=dilateAlpha(sc.getImageData(0,0,w,h).data,w,h,st.outline);mc.putImageData(new ImageData(colorMask(a,st.outlineColor),w,h),0,0);cc.drawImage(styleMask,0,0);}cc.drawImage(styleSource,0,0);target.save();target.globalAlpha=l.opacity;target.globalCompositeOperation=overrideBlend||l.blend||'source-over';target.drawImage(styleComposite,region.x,region.y);target.restore();}
+  function paintRaw(l,target=ctx,opacityOverride,blendOverride,region={x:0,y:0,w:canvas.width,h:canvas.height}){
     if(l.hidden||isHidden(l))return;const ctx=target;ctx.save();ctx.globalAlpha=opacityOverride??l.opacity;ctx.globalCompositeOperation=blendOverride||l.blend||'source-over';
-    if(!l.mask?.length)paintContent(l,ctx);
+    if(!l.mask?.length){ctx.translate(-region.x,-region.y);paintContent(l,ctx);}
     else{
-      const w=canvas.width,h=canvas.height;for(const c of [layerCanvas,maskCanvas]){if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
+      const {w,h}=region;for(const c of [layerCanvas,maskCanvas]){if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
       const lc=layerCanvas.getContext('2d'),mc=maskCanvas.getContext('2d');
-      lc.clearRect(0,0,w,h);paintContent(l,lc);mc.clearRect(0,0,w,h);mc.fillStyle='#fff';mc.fillRect(0,0,w,h);mc.save();transform(l,mc);
+      lc.clearRect(0,0,w,h);lc.save();lc.translate(-region.x,-region.y);paintContent(l,lc);lc.restore();mc.clearRect(0,0,w,h);mc.fillStyle='#fff';mc.fillRect(0,0,w,h);mc.save();mc.translate(-region.x,-region.y);transform(l,mc);
       for(const s of l.mask){mc.save();mc.globalCompositeOperation=s.restore?'source-over':'destination-out';mc.globalAlpha=s.opacity??1;if(s.circular){strokePath(mc,s.points.map(([x,y])=>[x*l.w,y*l.h]),s.size*Math.max(l.w,l.h),'#fff',s.hardness??100,'round');}else{mc.scale(l.w,l.h);strokePath(mc,s.points,s.size,'#fff',100,'round');}mc.restore();}
       mc.restore();lc.save();lc.globalCompositeOperation='destination-in';lc.drawImage(maskCanvas,0,0);lc.restore();ctx.drawImage(layerCanvas,0,0);
     }ctx.restore();
