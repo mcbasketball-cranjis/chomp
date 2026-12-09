@@ -1,25 +1,15 @@
-# Chomp 2.7 Beta 2
+# Chomp 2.7 Beta 3
 
-A Studio-focused follow-up to Beta 1, with improvements to everyday editing and the underlying rendering engine.
+## macOS Studio
+- Reposition the floating Layers panel, Inspector, tool rail, file controls and editing command group using their drag handles.
+- Soft snapping to workspace edges and center positions; hold Option for unrestricted placement.
+- Save panel placement locally and restore it after restarting or resizing the workspace.
+- Double-click a handle to reset an individual panel; Workspace Settings can reset the entire layout. Arrow keys also move a focused handle.
+- Rounded glass panels overlay the artwork rather than reserving separate canvas tracks. CSS translucency is used during dragging or where native glass cutouts would overlap.
+- Updated canvas inset handling for repositioned side panels.
 
-## Canvas and layers
-- Actual-percentage zoom, cursor-anchored magnification, dedicated Fit and 100% controls, expanded scrolling space and improved panning.
-- Horizontal live document-tab reordering, animated neighboring tabs, edge scrolling and Escape to cancel.
-- Contextual layer menus with type-aware editing, arrangement, styles, adjustments and layer management.
-- Image Metadata moved from the toolbar into Image → Image Metadata.
+## Clipboard and updates
+- Further improvements to vector clipboard import, mixed artwork and associated desktop regression coverage.
+- Refined visibility of future product-transition information in the updater.
 
-## Rendering and selections
-- Transparent working margins for blur, bloom and spatial effects prevent rectangular cutoffs around tightly cropped artwork.
-- Improved mask, outline and off-canvas shadow extents in the shared renderer and SVG export.
-- Persistent selection indicator and visible selection boundaries during whole-layer effect previews.
-- Warp and Liquify now run before spatial effects; existing projects combining them may render differently.
-- Particularly large effect stacks may use reduced internal rendering resolution.
-
-## Clipboard
-- Prioritize native SVG and PDF artwork over raster previews, support additional native formats, copied local vector files and embedded SVG.
-- Expand editable SVG import support. Unsupported SVG features still require explicit rasterization.
-
-## Validation
-- Added native clipboard, zoom-corner, live tab sorting, layer context menu and pixel-level effect regression coverage.
-
-This is a prerelease for the beta channel. Stable users remain on 2.6.1. Back up important projects before testing.
+This is a beta-channel prerelease. Stable users remain on 2.6.1. Windows panel positioning is unchanged. Back up important projects before testing. Native macOS appearance and interaction still benefit from feedback on real hardware.
