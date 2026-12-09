@@ -18,4 +18,9 @@ const {_electron:electron,expect}=require('@playwright/test'),assert=require('no
  // New project tabs preserve clipboard ownership and the editable source.
  await page.click('#s-new');await page.locator('.studio-new-dialog [data-size="1080,1080"]').click();await page.click('#s-new-confirm');await press('v');await expect(type).toHaveText('Vector');
  console.log('Native Electron clipboard: external raster/SVG, editable layers, pixel selection, cross-project paste passed.');
- }finally{await app?.close();await fs.rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150});}})().catch(e=>{console.error(e);process.exitCode=1;});
+ }finally{
+  // Fixtures intentionally leave modified documents open. Accept the real
+  // unsaved-changes confirmation ONLY inside this disposable test process.
+  if(app){console.log('Closing clipboard test application…');await app.evaluate(({dialog})=>{dialog.showMessageBoxSync=()=>1;});await app.close();console.log('Clipboard test application closed.');}
+  await fs.rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+ }})().catch(e=>{console.error(e);process.exitCode=1;});
