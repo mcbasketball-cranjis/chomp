@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: publish-alpha-3.0.0-alpha.1
+  cancel-in-progress: true
 jobs:
   corresponding-source:
     runs-on: ubuntu-latest
@@ -203,6 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           tag=v3.0.0-alpha.1
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/alpha-release/3.0.0-alpha.1" --jq .object.sha)" = "$GITHUB_SHA"
           cd alpha-assets
           sha256sum --check Chomp-document-runtime-source.sha256
           node --input-type=module -e '
@@ -219,7 +223,9 @@ jobs:
             gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Chomp Convert 3.0 Alpha 1" --notes "Free testing alpha; not production-ready. Back up important files. Installers are not represented as signed/notarized. Chomp 2.7 Beta 4 Alpha-channel users can select the verified Chomp Convert migration installer. Source and third-party notices accompany this release."
           fi
           for file in *; do test -f "$file"; gh release upload "$tag" "$file" --clobber; done
-          gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/alpha-remote.json" || gh release view "$tag" --json databaseId --jq .databaseId | xargs -I ID gh api "repos/$GH_REPO/releases/ID" > "$RUNNER_TEMP/alpha-remote.json"
+          id="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name=="v3.0.0-alpha.1" and .draft==true) | .id')"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$id" > "$RUNNER_TEMP/alpha-remote.json"
           node --input-type=module -e '
             import fs from "node:fs";import crypto from "node:crypto";import assert from "node:assert/strict";
             const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
