@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {registerClipboard}=require('../electron/studio-clipboard.cjs');
+const png=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(png);png.writeUInt32BE(2,16);png.writeUInt32BE(2,20);
+const dataUrl='data:image/png;base64,'+png.toString('base64'),svg='<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>';
+class Item{constructor(data){this.data=data;this.types=Object.keys(data);}async getType(type){const v=this.data[type];return v instanceof Blob?v:new Blob([v],{type});}}
+const nativeImage={createFromBuffer:()=>({isEmpty:()=>false,getSize:()=>({width:2,height:2}),toPNG:()=>png})};
+function setup(deps){const h=new Map();registerClipboard((id,fn)=>h.set(id,fn),{nativeImage,...deps});return {read:h.get('studio-read-clipboard'),write:h.get('studio-write-clipboard')};}
+test('Electron 44+ asynchronous clipboard reads and writes representations and waits for pending copy',async()=>{let items=[];const clipboard={read:async()=>items,write:async next=>{await new Promise(r=>setTimeout(r,5));items=next;}};const {read,write}=setup({clipboard,ClipboardItem:Item});const pending=write({text:svg,png:dataUrl});const result=await read();await pending;assert.equal(result.svg,svg);assert.equal(result.text,svg);assert.deepEqual(result.png,new Uint8Array(png));assert.ok(items[0].types.includes('image/svg+xml'));items=[new Item({'text/plain':'different external text'})];assert.equal((await read()).text,'different external text');items=[];assert.equal(await read(),null);});
+test('raw native SVG and malformed representations do not prevent PNG fallback',async()=>{const {read}=setup({ClipboardItem:Item,clipboard:{read:async()=>[new Item({'electron application/osclipboard;format="public.svg-image"':svg,'image/png':new Blob([png])})]}});const r=await read();assert.equal(r.svg,svg);assert.deepEqual(r.png,new Uint8Array(png));});
+test('legacy Electron compatibility remains functional',async()=>{let value;const {read,write}=setup({clipboard:{availableFormats:()=>[],readText:()=>value.text,readImage:()=>value.image,write:v=>{value=v;}}});await write({text:'layer',png:dataUrl});assert.equal((await read()).text,'layer');});
