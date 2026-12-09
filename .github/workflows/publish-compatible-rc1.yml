@@ -1,0 +1,119 @@
+name: Recover verified RC1 beta-channel publication
+on:
+  push:
+    branches: ['release-approval/2.6.0-beta.13']
+    paths: ['.github/workflows/publish-compatible-rc1.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: chomp-compatible-rc1-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'mcbasketball-cranjis/chomp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CANDIDATE: '9aabecd1a3f481d62093deac22691194e21eafa5'
+      VERIFIED_RUN: '48240897305'
+      TAG: 'v2.6.0-beta.13'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '9aabecd1a3f481d62093deac22691194e21eafa5'
+          persist-credentials: false
+      - name: Validate exact previously built candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(node -p "require('./package.json').version")" = '2.6.0-beta.13'
+          gh api "repos/$GH_REPO/actions/runs/$VERIFIED_RUN" > "$RUNNER_TEMP/run.json"
+          jq -e --arg sha "$CANDIDATE" '.head_sha == $sha and .head_branch == "release/2.6.0-beta.13" and .workflow_id == 414352225 and .status == "completed" and .conclusion == "failure"' "$RUNNER_TEMP/run.json"
+          attempt="$(jq -r .run_attempt "$RUNNER_TEMP/run.json")"
+          gh api "repos/$GH_REPO/actions/runs/$VERIFIED_RUN/attempts/$attempt/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          jq -e '([.jobs[] | select(.name | startswith("build (")) | select(.conclusion == "success")] | length) == 2 and ([.jobs[] | select(.name | startswith("native-desktop-preflight (")) | select(.conclusion == "success")] | length) == 2 and ([.jobs[] | select(.name == "beta-validate" or .name == "rc1-source" or .name == "prepare-release" or .name == "Real FFmpeg encoding (synthetic media)") | select(.conclusion == "success")] | length) == 4 and ([.jobs[] | select(.conclusion == "failure")] | length) == 1 and ([.jobs[] | select(.name == "release" and .conclusion == "failure") | .steps[] | select(.name == "Verify actual draft assets against the shipped Beta 12 updater" and .conclusion == "failure")] | length) == 1' "$RUNNER_TEMP/jobs.json"
+          gh release view "$TAG" --json databaseId,isDraft,isPrerelease,tagName,targetCommitish > "$RUNNER_TEMP/draft.json"
+          jq -e --arg tag "$TAG" '.isDraft and .isPrerelease and .tagName == $tag' "$RUNNER_TEMP/draft.json"
+          target="$(jq -r .targetCommitish "$RUNNER_TEMP/draft.json")"
+          test "$(gh api "repos/$GH_REPO/commits/$target" --jq .sha)" = "$CANDIDATE"
+          if tagged="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha 2>/dev/null)"; then test "$tagged" = "$CANDIDATE"; fi
+          node scripts/release.mjs --verify-only
+      - name: Diagnose draft metadata and verify projected public updater contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/compat"
+          mkdir -p "$work"
+          id="$(jq -r .databaseId "$RUNNER_TEMP/draft.json")"
+          gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=80b2f49bfa716c24f59c35ab97766f8c692c8a3b" --jq .content | base64 --decode > "$work/legacy.cjs"
+          gh release download "$TAG" --pattern beta.yml --dir "$work"
+          cat > "$work/verify.cjs" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+          const dir=__dirname,legacy=require('./legacy.cjs');
+          const r=JSON.parse(fs.readFileSync(path.join(dir,'release.json'),'utf8'));
+          const version='2.6.0-beta.13',tag='v'+version,current='2.6.0-beta.12',repo=legacy.REPO;
+          const base='https://github.com/'+repo+'/releases/download/';
+          const projected=process.argv[2]==='draft';
+          assert.equal(r.tag_name,tag);assert.equal(r.draft,projected);assert.equal(r.prerelease,true);
+          assert.ok(!r.assets.some(a=>a.name==='latest.yml'));
+          const names=['Chomp-'+version+'-mac-arm64.zip','Chomp-'+version+'-mac-x64.zip','Chomp-'+version+'-win-x64-Setup.exe','beta.yml'];
+          for(const name of names){
+            const found=r.assets.filter(a=>a.name===name);assert.equal(found.length,1,'Missing or duplicate '+name);
+            const a=found[0],expected=base+tag+'/'+name;
+            console.log(JSON.stringify({name:a.name,size:a.size,state:a.state,digest:a.digest,url:a.browser_download_url}));
+            assert.equal(a.state,'uploaded');assert.equal(a.url,'https://api.github.com/repos/'+repo+'/releases/assets/'+a.id);
+            assert.match(a.digest||'',/^sha256:[a-f0-9]{64}$/i,'Missing GitHub SHA-256 digest: '+name);
+            assert.ok(Number.isSafeInteger(a.size)&&a.size>0);
+            if(name.includes('-mac-'))assert.ok(a.size>=1024*1024&&a.size<=512*1024*1024,'Legacy Mac size cap exceeded: '+name);
+            if(a.browser_download_url!==expected){
+              assert.ok(projected,'Published asset URL mismatch: '+name);
+              const u=new URL(a.browser_download_url);assert.equal(u.origin,'https://github.com');
+              assert.ok(u.pathname.startsWith('/'+repo+'/releases/download/'));
+              const parts=u.pathname.slice(('/'+repo+'/releases/download/').length).split('/');
+              assert.equal(parts.length,2);assert.match(parts[0],/^untagged-[A-Za-z0-9_-]+$/);assert.equal(decodeURIComponent(parts[1]),name);assert.equal(u.search+u.hash,'');
+              // Draft release URLs use a temporary untagged identifier. Only
+              // project the public URL; actual size/digest remain unchanged.
+              console.log('Projecting draft-only URL to final tagged URL: '+name);
+              a.browser_download_url=expected;
+            }
+          }
+          const manifestBytes=fs.readFileSync(path.join(dir,'beta.yml'));
+          const manifestAsset=r.assets.find(a=>a.name==='beta.yml');
+          assert.equal(manifestBytes.length,manifestAsset.size);
+          assert.equal('sha256:'+crypto.createHash('sha256').update(manifestBytes).digest('hex'),manifestAsset.digest.toLowerCase());
+          const releases=[{...r,draft:false}];
+          for(const arch of ['arm64','x64']){
+            assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'beta')?.version,version,'Mac '+arch+' not eligible');
+            assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'stable'),null);
+          }
+          const win=legacy.selectWindowsChannelRelease(releases,'x64',current,'beta');
+          assert.equal(win?.version,version);assert.equal(win.channel,'beta');
+          assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',current,'stable'),null);
+          assert.equal(legacy.matchesWindowsUpdate(JSON.parse(manifestBytes),win),true);
+          console.log('PASS: original Beta 12 selectors, actual sizes/digests and Windows update manifest.');
+          NODE
+          node "$work/verify.cjs" draft
+      - name: Publish exact verified installers and confirm live update metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release.mjs
+          work="$RUNNER_TEMP/compat"
+          id="$(jq -r .databaseId "$RUNNER_TEMP/draft.json")"
+          for attempt in 1 2 3 4 5; do
+            gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
+            if node "$work/verify.cjs" published; then
+              test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$CANDIDATE"
+              gh release view "$TAG" --json url,isDraft,isPrerelease
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Published metadata did not pass the legacy updater. Restoring draft to prevent broken rollout."
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=true -F prerelease=true > /dev/null
+          exit 1
