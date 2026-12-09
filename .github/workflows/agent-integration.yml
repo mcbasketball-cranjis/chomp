@@ -31,7 +31,7 @@ jobs:
           node-version: '24'
       - run: npm install --global pnpm@11
       - run: pnpm install --frozen-lockfile
-      - run: node --test tests/agent-contract.test.cjs tests/studio-clipboard.test.cjs
+      - run: node --test tests/script-syntax.test.cjs tests/agent-contract.test.cjs tests/studio-clipboard.test.cjs
       - run: pnpm prepare:documents
       - run: pnpm run build
       - run: node node_modules/electron/install.js
