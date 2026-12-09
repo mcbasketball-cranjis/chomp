@@ -1,8 +1,16 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path');
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {createDocumentImporter}=require('./document-import.cjs');
 // Editor file and clipboard operations are independent of the conversion queue.
 function registerEditorHandlers(handle,{dialog,clipboard,ClipboardItem,nativeImage,getWindow,operations,isBusy}){
-  require('./studio-clipboard.cjs').registerClipboard(handle,{clipboard,ClipboardItem,nativeImage});
+  const importer=createDocumentImporter();
+  async function convertPdf(bytes){
+    if(isBusy()||operations.writes||importer.busy)throw Error('Finish the current operation before pasting PDF artwork.');
+    operations.writes++;
+    let dir;
+    try{dir=await fs.mkdtemp(path.join(os.tmpdir(),'chomp-clipboard-pdf-'));const file=path.join(dir,'clipboard.pdf');await fs.writeFile(file,bytes,{flag:'wx'});const outputs=await importer.convert(file,{pageArtwork:true});if(outputs.length!==1)throw Error('Clipboard PDF must contain one artwork page.');const output=outputs[0],stat=await fs.stat(output);if(stat.size>64*1024*1024)throw Error('Converted clipboard artwork exceeds limits.');const data=await fs.readFile(output);return /\.svg$/i.test(output)?{svg:data.toString('utf8')}:{png:new Uint8Array(data)};}finally{try{await importer.clear();}finally{if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100}).catch(()=>{});operations.writes--;}}
+  }
+  require('./studio-clipboard.cjs').registerClipboard(handle,{clipboard,ClipboardItem,nativeImage,convertPdf});
   handle('studio-save-project',async bytes=>{
     if(isBusy()||operations.writes)throw Error('Finish the current operation first.');
     if(!(bytes instanceof Uint8Array)||bytes.length>128*1024*1024||bytes.length<20)throw Error('Invalid project.');
