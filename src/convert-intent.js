@@ -2,7 +2,7 @@
 export function describeBatch(items=[],pending=[],roots=[],ignored=0,skipped=0){
  const videos=items.filter(i=>i.kind==='video').length;
  const metadata=items.filter(i=>i.kind==='metadata').length;
- const vectors=items.filter(i=>i.kind!=='video'&&i.format==='svg').length;
+ const vectors=items.filter(i=>i.kind!=='video'&&i.kind!=='metadata'&&i.format==='svg').length;
  const raster=items.length-videos-metadata-vectors;
  const total=items.length+pending.length;
  const summary=[raster&&raster+' raster image'+(raster===1?'':'s'),vectors&&vectors+' vector file'+(vectors===1?'':'s'),videos&&videos+' video'+(videos===1?'':'s'),metadata&&metadata+' metadata-only file'+(metadata===1?'':'s'),pending.length&&pending.length+' pending PDF(s)',roots.length&&roots.length+' folder(s)',ignored&&ignored+' unsupported/oversized (excluded from processing)',skipped&&skipped+' special file(s) skipped'].filter(Boolean).join(' · ');

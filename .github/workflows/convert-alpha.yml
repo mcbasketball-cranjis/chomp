@@ -24,3 +24,27 @@ jobs:
         with:
           name: convert-alpha-renderer
           path: dist/
+  native-package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: node --check electron/main.cjs
+      - if: runner.os == 'macOS'
+        run: node scripts/prepare-mac-icon.mjs
+      - run: pnpm pack
+      # This is build validation only. Do not publish/distribute third-party binaries
+      # until corresponding-source and license review have been completed.

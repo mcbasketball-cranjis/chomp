@@ -32,20 +32,21 @@ function showGuide(value){if(!guide)return;guide.hidden=!value;document.document
 function renderGuide(){
  if(!guide)return;
  const inventory=describeBatch(items,pendingPdfs,folderRoots,guidedIgnored,guidedSkipped);
- guide.querySelector('[data-inventory]').textContent=inventory.total?inventory.summary:'Drop files or folders. Chomp will suggest what to do next.';
+ guide.querySelector('[data-inventory]').textContent=inventory.summary||'Drop files or folders. Chomp will suggest what to do next.';
  const title=guide.querySelector('h1');title.textContent=inventory.total?'What would you like to do?':'Start with your files';
  const choices=guide.querySelector('[data-intents]');choices.replaceChildren();
  const card=(name,detail,action)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();showGuide(false);};choices.append(b);};
- for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{setWorkspace(p.workspace);if(p.format&&[...$('format').options].some(o=>o.value===p.format)){$('format').value=p.format;$('format').onchange();}if(p.resize){$('resize').checked=true;$('resize-mode').value='edge';$('max-size').value=String(p.resize);$('resize').onchange();}if(p.quality){$('quality').value=String(p.quality);quality();}if(p.workspace==='vectorize'){$('remove-bg').checked=false;$('remove-bg').onchange();}});}
+ for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{setWorkspace(p.workspace);if(['compress','convert','vectorize'].includes(p.workspace)){$('resize').checked=false;$('limit-size').checked=false;$('remove-bg').checked=false;$('resize').onchange();$('limit-size').onchange();$('remove-bg').onchange();}if(p.workspace==='metadata'){const photo=items.find(metadataEligible);if(photo)selectItem(photo);}if(p.format&&[...$('format').options].some(o=>o.value===p.format)){$('format').value=p.format;$('format').onchange();}if(p.resize){$('resize').checked=true;$('resize-mode').value='edge';$('max-size').value=String(p.resize);$('resize').onchange();}if(p.quality){$('quality').value=String(p.quality);quality();}if(p.workspace==='vectorize'){$('remove-bg').checked=false;$('remove-bg').onchange();}});}
  for(const p of [...recipes.filter(p=>p.favorite),...recipes.filter(p=>!p.favorite)].slice(0,6))card(p.name,'Saved workflow · '+presetSummary(p),()=>applyRecipe(p));
  for(const p of recentRecipes().slice(0,3))card(p.name,'Recent · '+presetSummary(p),()=>applyRecipe(p));
- guide.querySelector('[data-details]').hidden=!inventory.total;
+ guide.querySelector('[data-details]').hidden=false;
  guide.querySelector('[data-plan]').textContent=inventory.total?'Review format, quality, folder handling and destination before running. Originals are retained unless you explicitly choose replacement.':'Files stay on your device.';
 }
 function mountGuide(){
  guide=document.createElement('section');guide.className='convert-guide';
  guide.innerHTML='<div class="guide-title"><div class="guide-kicker">CHOMP CONVERT</div><h1>Start with your files</h1><p data-inventory></p></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section"><h2>Suggested workflows</h2><div data-intents class="intent-list"></div></div><p data-plan class="guide-plan"></p><button class="button secondary" data-details>Configure manually</button>';
  $('processing-workspace').prepend(guide);
+ const review=document.createElement('p');review.id='intent-review';review.className='hint';review.setAttribute('role','status');$('compress').before(review);buttonState();
  guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>showGuide(false);
  const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='Workflows';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
  showGuide(true);
@@ -1004,6 +1005,7 @@ function buttonState() {
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
   $('compress').innerHTML=icon('upload')+' '+label;
+  if(guided&&$('intent-review')){const remaining=items.length-eligible.length;const outputMode=mode();$('intent-review').textContent=eligible.length+' selected for this operation'+(remaining?' · '+remaining+' other supported file(s) not processed':'')+(outputMode==='copy'?' · Duplicate folder; unrelated regular files copied unchanged':outputMode==='replace'?' · WARNING: original files will be replaced':' · Original files retained');}
   $('clear').disabled = running || scanning || (!items.length && !folderRoots.length&&!pendingPdfs.length);
   $('new-batch').hidden = !items.length && !folderRoots.length&&!pendingPdfs.length;
   $('new-batch').disabled = running || scanning;
@@ -1101,7 +1103,7 @@ async function add(result) {
   if(!selectedItem()&&items.length)selectItem(items[0]);
   notice([result.ignored ? `${result.ignored} unsupported or oversized file(s) excluded from compression.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No supported media found in the selected folders.' : ''].filter(Boolean).join(' '));
 }
-async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();await add(result);if(guided&&result.files?.length+ (result.pending?.length||0)>0){guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;showGuide(true);} } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); } }
+async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();await add(result);if(guided&&((result.files?.length||0)+(result.pending?.length||0)+(result.ignored||0)+(result.skipped||0)+(result.roots?.length||0)>0)){guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;showGuide(true);} } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); } }
 async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',$('pdf-import-toggle').checked)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
 document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{setWorkspace(el.dataset.workspace);showGuide(false);});
