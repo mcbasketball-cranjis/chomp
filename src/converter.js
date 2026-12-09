@@ -19,10 +19,37 @@ import { mountExtras } from './extras.js';
 import {scopeDesktop,queueArtworkSource} from './product-composition.js';
 import {icon} from './app-icons.js';
 import {mountConverterShell} from './converter-shell.js';
-export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false}={}){
+import {describeBatch, suggestedIntents} from './convert-intent.js';
+export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
 const $ = id => document.getElementById(id);
+let guide=null, guidedIgnored=0, guidedSkipped=0;
+const recentKey='chomp.convert.recents.v1';
+function recentRecipes(){try{return parseRecipes(localStorage.getItem(recentKey)||'{"version":1,"presets":[]}');}catch{return [];}}
+function rememberRecipe(){if(!guided||!presetWorkspaces.includes(workspaceMode))return;try{const p=captureRecipe('Last '+workspaceMode+' workflow');const old=recentRecipes();localStorage.setItem(recentKey,JSON.stringify({version:1,presets:[p,...old.filter(a=>a.workspace!==p.workspace||JSON.stringify(a.values)!==JSON.stringify(p.values))].slice(0,8)}));}catch{}}
+function showGuide(value){if(!guide)return;guide.hidden=!value;document.documentElement.dataset.guided=value?'home':'details';if(value)renderGuide();}
+function renderGuide(){
+ if(!guide)return;
+ const inventory=describeBatch(items,pendingPdfs,folderRoots,guidedIgnored,guidedSkipped);
+ guide.querySelector('[data-inventory]').textContent=inventory.total?inventory.summary:'Drop files or folders. Chomp will suggest what to do next.';
+ const title=guide.querySelector('h1');title.textContent=inventory.total?'What would you like to do?':'Start with your files';
+ const choices=guide.querySelector('[data-intents]');choices.replaceChildren();
+ const card=(name,detail,action)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();showGuide(false);};choices.append(b);};
+ for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{setWorkspace(p.workspace);if(p.format&&[...$('format').options].some(o=>o.value===p.format)){$('format').value=p.format;$('format').onchange();}if(p.resize){$('resize').checked=true;$('resize-mode').value='edge';$('max-size').value=String(p.resize);$('resize').onchange();}if(p.quality){$('quality').value=String(p.quality);quality();}if(p.workspace==='vectorize'){$('remove-bg').checked=false;$('remove-bg').onchange();}});}
+ for(const p of [...recipes.filter(p=>p.favorite),...recipes.filter(p=>!p.favorite)].slice(0,6))card(p.name,'Saved workflow · '+presetSummary(p),()=>applyRecipe(p));
+ for(const p of recentRecipes().slice(0,3))card(p.name,'Recent · '+presetSummary(p),()=>applyRecipe(p));
+ guide.querySelector('[data-details]').hidden=!inventory.total;
+ guide.querySelector('[data-plan]').textContent=inventory.total?'Review format, quality, folder handling and destination before running. Originals are retained unless you explicitly choose replacement.':'Files stay on your device.';
+}
+function mountGuide(){
+ guide=document.createElement('section');guide.className='convert-guide';
+ guide.innerHTML='<div class="guide-title"><div class="guide-kicker">CHOMP CONVERT</div><h1>Start with your files</h1><p data-inventory></p></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section"><h2>Suggested workflows</h2><div data-intents class="intent-list"></div></div><p data-plan class="guide-plan"></p><button class="button secondary" data-details>Configure manually</button>';
+ $('processing-workspace').prepend(guide);
+ guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>showGuide(false);
+ const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='Workflows';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
+ showGuide(true);
+}
 const api=scopeDesktop(desktop,['shared','media','metadata']);
 const editorApi=scopeDesktop(desktop,['shared','editor']);
 const settingsApi=scopeDesktop(desktop,['shared']);
@@ -1074,10 +1101,10 @@ async function add(result) {
   if(!selectedItem()&&items.length)selectItem(items[0]);
   notice([result.ignored ? `${result.ignored} unsupported or oversized file(s) excluded from compression.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No supported media found in the selected folders.' : ''].filter(Boolean).join(' '));
 }
-async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { await add(await load()); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); } }
+async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();await add(result);if(guided&&result.files?.length+ (result.pending?.length||0)>0){guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;showGuide(true);} } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); } }
 async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',$('pdf-import-toggle').checked)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
-document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>setWorkspace(el.dataset.workspace));
+document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{setWorkspace(el.dataset.workspace);showGuide(false);});
 $('compare-slider').oninput=updatePreviewSplit;
 $('vector-move-mode').onclick=()=>{
   if(!editorActive||!editorSelection||!currentVectorEditor())return;
@@ -1333,7 +1360,7 @@ async function clearBatch() {
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
     if(!activeRecipe){$('bg-color-source').value='auto';$('bg-manual-controls').hidden=true;$('bg-color').value='#ffffff';}
-    notice(''); syncOutputFormats(); selectItem(null); buttonState();
+    notice(''); syncOutputFormats(); selectItem(null); buttonState();guidedIgnored=0;guidedSkipped=0;showGuide(true);
   } catch (e) { notice(e.message); }
 }
 $('clear').onclick = clearBatch;
@@ -1530,6 +1557,7 @@ $('compress').onclick = async () => {
     running = false;currentVideoProgress=null; if (worker) { worker.terminate(); worker = null; }
     $('compress').hidden = false; $('cancel').hidden = true; $('progress-wrap').hidden = true;
     document.querySelectorAll('.remove').forEach(el => el.disabled = false); buttonState(); $('format').onchange();
+    if(completed>0)rememberRecipe();
     const delta = original - compressed;
     $('summary').replaceChildren();
     const mark = document.createElement('span'); mark.className = 'summary-icon'; mark.innerHTML = icon('check');
@@ -1679,6 +1707,7 @@ setWorkspace('compress');updatePreviewSplit();buttonState();
 auxiliaryWorkspace=mountExtras({api:settingsApi,product:createEditor?'unified':'converter',createEditor:createEditor?options=>createEditor({...options,api:editorApi,importSelectedMedia:queueArtworkSource({selectedItem,readImage:api?.readImage})}):null,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='settings-overlay'){updateDialogOpen=true;return;}if(kind==='studio'){updateDialogOpen=false;if(document.documentElement.dataset.platform==='darwin'&&studioSidebarBefore===null){studioSidebarBefore=sidebarCollapsed;setSidebarCollapsed(true,false);}}else{restoreStudioSidebar();updateDialogOpen=true;}$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{restoreStudioSidebar();updateDialogOpen=false;},onOverlayClose:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{if(!running){$('quality').value=p.defaultQuality;quality();}}});
 if(api){api.getPreferences().then(p=>{$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio'&&createEditor)auxiliaryWorkspace.openStudio();else if(workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);return result;});};}else $('pdf-import-toggle').disabled=true;
 
-  if(preview){$('product-track-panel').hidden=true;$('updates-channel-panel').hidden=true;}
+  if(preview||guided){$('product-track-panel').hidden=true;$('updates-channel-panel').hidden=true;}
+  if(guided)mountGuide();
   return {get workspace(){return workspaceMode;},openSettings:section=>auxiliaryWorkspace.openSettings(section),openStudio:()=>auxiliaryWorkspace.openStudio()};
 }

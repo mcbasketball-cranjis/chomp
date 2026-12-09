@@ -1,0 +1,26 @@
+name: Chomp Convert 3 alpha validation
+on:
+  push:
+    branches: ['develop/3.0-convert']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/convert-intent.test.cjs tests/processing-presets.test.cjs
+      - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: convert-alpha-renderer
+          path: dist/

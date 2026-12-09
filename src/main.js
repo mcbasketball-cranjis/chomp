@@ -1,4 +1,5 @@
 import './style.css';
+import './styles/convert3.css';
 import {mountConverter} from './converter.js';
-import {mountStudio} from './studio.js';
-mountConverter({createEditor:mountStudio});
+document.documentElement.dataset.product='convert';
+mountConverter({brand:'Chomp Convert',guided:true});

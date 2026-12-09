@@ -3,7 +3,13 @@ const {aboutLink,readAboutDocument}=require('./about.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { createUpdateService } = require('./updater.cjs');
+// Alpha installs cannot discover or replace the unified 2.x application.
+function createUpdateService(){
+ const state={version:app.getVersion(),status:'unavailable',channel:'stable',availableVersion:null,products:[]};
+ return {getState:()=>({...state}),check:async()=>({...state}),download:async()=>({...state}),install:async()=>({...state}),downloadSplit:async()=>({...state}),openSplitProduct:async()=>({...state}),skipSplit:async()=>({...state}),setProductTrack:()=>({...state}),setChannel:()=>({...state}),start(){},dispose(){}};
+}
+app.setName('Chomp Convert');
+app.setPath('userData',path.join(app.getPath('appData'),'Chomp Convert 3'));
 const {createMacGlass}=require('./mac-glass.cjs');
 let macGlass=null,glassActive=false;
 const {createFeedbackService}=require('./feedback.cjs');
@@ -12,8 +18,6 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'chomp', privileges: { standard:
 let win;
 let updates;
 const {createMediaService}=require('./media-service.cjs');
-const {registerEditorHandlers}=require('./editor-service.cjs');
-const {registerEditorMetadata}=require('./editor-metadata.cjs');
 const operations={writes:0};
 const media=createMediaService({app,dialog,shell,getWindow:()=>win,operations});
 let themePreference = 'system';
@@ -107,13 +111,11 @@ if(agentIndex>=0){
   handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','vector','text','path','shape','group','range','clip','raster','selection','artwork','undo','redo','paste',...studioLayoutCommands.map(id=>'checked-'+id)].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
   handle('studio-glass-panels',payload=>{if(!glassActive||!payload){macGlass?.setPanels(win,null);return false;}return macGlass?.setPanels(win,payload)===true;});
   handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
-  registerEditorHandlers(handle,{dialog,clipboard,ClipboardItem,nativeImage,getWindow:()=>win,operations,isBusy:()=>media.busy});
-  registerEditorMetadata(handle,{dialog,getWindow:()=>win,operations,isBusy:()=>media.busy});
   media.registerHandlers(handle);
   function createWindow() {
     const dark = nativeTheme.shouldUseDarkColors;
     macGlass=createMacGlass({app});glassActive=false;
-    win = new BrowserWindow({ width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor: dark ? '#101e25' : '#f1f8f7', ...(macGlass.supported?{transparent:true}:{}), title: 'Chomp', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
+    win = new BrowserWindow({ width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor: dark ? '#101e25' : '#f1f8f7', ...(macGlass.supported?{transparent:true}:{}), title: 'Chomp Convert', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
     // Let macOS use the native Icon Composer asset in the packaged app.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
@@ -123,14 +125,14 @@ if(agentIndex>=0){
     win.on('focus',()=>{if(macGlass.supported)updateTheme();});win.on('blur',()=>macGlass?.setLoupe(win,null));win.on('resize',()=>macGlass?.setLoupe(win,null));
   }
   if(process.platform==='darwin'){
-    const application={label:app.name,submenu:[{label:'About Chomp',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings','general')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]};
+    const application={label:app.name,submenu:[{label:'About Chomp Convert',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings','general')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]};
     const accelerators={'new':'Cmd+N','open':'Cmd+O','export':'Cmd+Shift+E','adjustments':'Cmd+Option+A','gradient-fill':'Cmd+Option+G','next-tab':'Ctrl+Tab','previous-tab':'Ctrl+Shift+Tab','transform-layer':'Cmd+Option+T','canvas-only':'Cmd+Shift+F'};
     const commandItem=([id,label])=>({id:'studio-'+id,label,enabled:false,...(studioLayoutCommands.includes(id)?{type:'checkbox',checked:false}:{}),...(accelerators[id]?{accelerator:accelerators[id]}:{}),click:()=>{if(win&&!win.isDestroyed())win.webContents.send('studio-command',id);}});
     const categories={View:[['Rulers & Guides',['toggle-rulers','toggle-guides','guide-horizontal','guide-vertical','lock-guides','clear-guides','snap-guides']],['Pixel Grid',['toggle-pixel-grid','snap-pixel-grid']]],Effects:[['Blur',['gaussian','box','motion','spin','zoom','lens','tilt','surface','median'].map(k=>'effect-'+k)],['Noise',['uniformNoise','gaussianNoise','colorNoise','saltPepper','speckle','grain','denoise'].map(k=>'effect-'+k)],['Distort',['bulge','pinch','twirl','ripple','bend'].map(k=>'effect-'+k)],['Detail & Light',['highPass','clarity','bloom','sharpen'].map(k=>'effect-'+k)]],Format:[['Transform',['transform-layer','perspective-warp','mesh-warp','liquify','reset-liquify','reset-warp','rotate','flipx','flipy']],['Text',['edit-text','text-auto-width','text-fixed-width','text-track-circle','text-track-arc','text-track-wave','text-track-custom','text-straight','text-outline']],['Combine Shapes',['boolean-union','boolean-subtract','boolean-intersect','boolean-xor']],['Layer Styles',['layer-style','reset-style']]]};
     const studioMenus=studioMenuCatalog.map(group=>{const cats=categories[group.label]||[],used=new Set(cats.flatMap(([,ids])=>ids));return {label:group.label,submenu:[...(group.label==='Edit'?[{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'},{type:'separator'}]:[]),...group.items.filter(([id])=>!used.has(id)).map(commandItem),...cats.map(([label,ids])=>({label,submenu:group.items.filter(([id])=>ids.includes(id)).map(commandItem)}))]};});
 
     const appearance={label:'Appearance',submenu:['system','light','dark'].map(theme=>({label:theme[0].toUpperCase()+theme.slice(1),type:'radio',checked:themePreference===theme,click:async()=>{themePreference=theme;nativeTheme.themeSource=theme;await persistPreferences();updateTheme();}}))};
-    Menu.setApplicationMenu(Menu.buildFromTemplate([application,...studioMenus,appearance,{role:'windowMenu'}]));refreshStudioMenu();
+    Menu.setApplicationMenu(Menu.buildFromTemplate([application,appearance,{role:'windowMenu'}]));refreshStudioMenu();
   }else Menu.setApplicationMenu(null);
   createWindow();
   if(preferences.autoUpdateChecks)updates.start();

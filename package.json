@@ -1,9 +1,9 @@
 {
-  "name": "chomp",
-  "version": "2.7.0-beta.3",
+  "name": "chomp-convert",
+  "version": "3.0.0-alpha.1",
   "private": true,
   "type": "module",
-  "description": "Local image and video compression with SVG vector tracing for Windows and macOS",
+  "description": "Context-aware image, vector and video processing",
   "author": "Chomp contributors",
   "license": "Apache-2.0",
   "main": "electron/main.cjs",
@@ -53,8 +53,8 @@
     "vite": "8.3.8"
   },
   "build": {
-    "appId": "io.github.mcbasketballcranjis.chomp",
-    "productName": "Chomp",
+    "appId": "io.github.mcbasketballcranjis.chomp.convert",
+    "productName": "Chomp Convert",
     "directories": {
       "output": "release"
     },
@@ -103,7 +103,7 @@
         }
       ]
     },
-    "artifactName": "Chomp-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Chomp-Convert-${version}-${os}-${arch}.${ext}",
     "compression": "normal",
     "nsis": {
       "oneClick": false,
@@ -113,12 +113,11 @@
       "createStartMenuShortcut": true,
       "runAfterFinish": false,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Chomp-${version}-win-${arch}-Setup.${ext}",
+      "artifactName": "Chomp-Convert-${version}-win-${arch}-Setup.${ext}",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "allowElevation": false,
-      "packElevateHelper": false,
-      "include": "installer/migrate.nsh"
+      "packElevateHelper": false
     },
     "dmg": {
       "contents": [
@@ -141,16 +140,8 @@
       "icon": null
     },
     "portable": {
-      "artifactName": "Chomp-${version}-win-${arch}-Portable.exe"
+      "artifactName": "Chomp-Convert-${version}-win-${arch}-Portable.exe"
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "mcbasketball-cranjis",
-        "repo": "chomp",
-        "releaseType": "release"
-      }
-    ],
     "extraResources": [
       {
         "from": "electron/mac-replace.sh",
