@@ -46,14 +46,10 @@ function handle(name, fn) {
     return fn(...args);
   });
 }
-function registerLocalProtocol(){protocol.handle('chomp', request => {
-    const url = new URL(request.url);
-    if (url.host !== 'app') return new Response('', { status: 403 });
-    const base = path.join(app.getAppPath(), 'dist');
-    const file = path.resolve(base, '.' + decodeURIComponent(url.pathname));
-    if (!file.startsWith(base + path.sep)) return new Response('', { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
-  });}
+function registerLocalProtocol(){
+ const base=path.join(__dirname,'..','dist'),mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.wasm':'application/wasm','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2','.woff':'font/woff'};
+ protocol.handle('chomp',async request=>{try{const url=new URL(request.url);if(url.host!=='app'||!['GET','HEAD'].includes(request.method))return new Response('',{status:403});const file=path.resolve(base,'.'+decodeURIComponent(url.pathname));if(!file.startsWith(base+path.sep))return new Response('',{status:403});const bytes=await fs.readFile(file);return new Response(request.method==='HEAD'?null:new Uint8Array(bytes),{headers:{'Content-Type':mime[path.extname(file).toLowerCase()]||'application/octet-stream','X-Content-Type-Options':'nosniff'}});}catch(e){console.error('Renderer resource:',e.code||e.message);return new Response('',{status:404});}});
+}
 const agentIndex=process.argv.indexOf('--chomp-agent');
 if(agentIndex>=0){
   const {mkdtempSync,rmSync}=require('node:fs'),os=require('node:os');
