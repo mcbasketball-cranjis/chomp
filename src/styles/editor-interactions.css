@@ -48,3 +48,8 @@
 .studio-canvas-edit-panel .studio-adjust-bar{flex-wrap:wrap}
 .studio-canvas-edit-panel .gradient-stop{grid-template-columns:36px minmax(35px,1fr) auto;gap:3px}
 @media(max-width:1100px){.studio-workspace .studio-viewport.studio-canvas-editing{grid-template-columns:minmax(0,1fr) 190px}}
+
+/* Maximize the canvas while a contextual editing panel is active; restore user layout on exit. */
+.studio-workspace.studio-live-edit .studio-tools,.studio-workspace.studio-live-edit .studio-inspector,.studio-workspace.studio-live-edit .studio-layers-panel,.studio-workspace.studio-live-edit .studio-side-stack,.studio-workspace.studio-live-edit .studio-options{display:none!important}
+.studio-workspace.studio-live-edit:not(.studio-mac-layout) .studio-body,.studio-workspace.studio-live-edit.studio-mac-layout .studio-body{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+.studio-workspace.studio-live-edit .studio-body .studio-viewport{grid-column:1!important;grid-row:1;min-width:0}
