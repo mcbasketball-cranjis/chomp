@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('desktop', {
   downloadSplitProducts:ids=>ipcRenderer.invoke('download-split-products',ids),
   openSplitProduct:id=>ipcRenderer.invoke('open-split-product',id),
   skipSplitUpdate:()=>ipcRenderer.invoke('skip-split-update'),
+  setProductTrack:value=>ipcRenderer.invoke('set-product-track',value),
   onUpdateStatus: callback => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on('update-status', listener);
