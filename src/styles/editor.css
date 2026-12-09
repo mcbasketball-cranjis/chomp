@@ -350,3 +350,10 @@
 .studio-workspace.studio-mac-layout .studio-header:has([data-studio-panel-custom]){z-index:9;overflow:visible}
 .studio-workspace.studio-mac-layout .studio-header [data-studio-panel-custom]{position:relative;z-index:1}
 .studio-workspace.studio-mac-layout.studio-panel-moving [data-native-glass-panel]{pointer-events:auto}
+
+/* Reserve usable tool width even with classic macOS scrollbars. The grip is a
+   separate row, never a horizontal sibling of the scrollable tool grid. */
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools{flex-direction:column;align-items:stretch}
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid{box-sizing:border-box;width:auto;max-width:100%;min-width:0;padding-inline:0;scrollbar-width:none}
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid::-webkit-scrollbar{width:0;height:0}
+.studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid button:not([hidden]){box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin-inline:0}
