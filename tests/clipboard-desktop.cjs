@@ -52,6 +52,9 @@ const {_electron:electron,expect}=require('@playwright/test'),assert=require('no
  // Unsupported opaque clipboard formats are identified, not exposed or pasted.
  await app.evaluate(async({clipboard,ClipboardItem})=>{await clipboard.write([new ClipboardItem({'electron application/osclipboard;format="com.chomp.test.opaque"':new Blob(['opaque fixture'])})]);});
  await press('v');await expect(page.locator('#s-status')).toContainText('com.chomp.test.opaque');await expect(layers).toHaveCount(count+4);
+ // Browser clipboard events can supply SVG even if the native item is opaque.
+ await workspace.evaluate((el,source)=>{const transfer=new DataTransfer();transfer.setData('image/svg+xml',source);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}));},svg);
+ await expect(layers).toHaveCount(count+5);await expect(type).toHaveText('Vector');
  console.log('Native Electron clipboard: external raster, native SVG, SVG URI, PDF artwork, editable layers, pixel selection, cross-project paste passed.');
  }finally{
   // Fixtures intentionally leave modified documents open. Accept the real
