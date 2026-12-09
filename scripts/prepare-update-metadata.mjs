@@ -3,6 +3,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
+// 3.0 alphas are manual-distribution candidates; do not create legacy updater feeds.
+if (/^3\.0\.0-alpha\.[1-9]\d*$/.test(version)) {
+  const directory = path.resolve('release');
+  for (const name of ['latest.yml','beta.yml','alpha.yml','latest-mac.yml','beta-mac.yml','alpha-mac.yml']) {
+    await fs.rm(path.join(directory,name),{force:true});
+  }
+  console.log('Alpha candidate: automatic update feed intentionally disabled.');
+  process.exit(0);
+}
 const channelFile=/-(?:beta|rc)\.\d+$/.test(version)?'beta.yml':'latest.yml';
 const releaseDir = path.resolve('release');
 const filename = `Chomp-${version}-win-x64-Setup.exe`;
