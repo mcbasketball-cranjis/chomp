@@ -54,6 +54,11 @@
     "studioMenuState",
     "onStudioCommand",
     "setColorLoupe",
-    "setGlassPanels"
+    "setGlassPanels",
+    "editorMetadataPick",
+    "editorMetadataRead",
+    "editorMetadataOpenSidecar",
+    "editorMetadataSaveEmbedded",
+    "editorMetadataSaveSidecar"
   ]
 }
