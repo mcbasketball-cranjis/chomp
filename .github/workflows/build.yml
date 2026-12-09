@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/2.7.0-beta.1', 'release/2.7.0-beta.2', 'release/2.7.0-beta.3']
+    branches: [main, 'release/2.7.0-beta.1', 'release/2.7.0-beta.2', 'release/2.7.0-beta.3', 'release/2.7.0-beta.4']
     tags: ['v*']
 permissions:
   contents: read
@@ -95,7 +95,7 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
   stable-source:
     needs: prepare-release
-    if: (needs.prepare-release.outputs.tag == 'v2.6.1' || (needs.prepare-release.outputs.tag == 'v2.7.0-beta.1' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.2' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.3')) && needs.prepare-release.outputs.skip != 'true'
+    if: (needs.prepare-release.outputs.tag == 'v2.6.1' || (needs.prepare-release.outputs.tag == 'v2.7.0-beta.1' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.2' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.3' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.4')) && needs.prepare-release.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -219,7 +219,7 @@ jobs:
           if-no-files-found: ignore
   build:
     needs: [prepare-release, native-desktop-preflight, stable-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && ((needs.prepare-release.outputs.tag != 'v2.6.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.2' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.3') || needs.stable-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && ((needs.prepare-release.outputs.tag != 'v2.6.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.2' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.3' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.4') || needs.stable-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -372,7 +372,7 @@ jobs:
           done
   release:
     needs: [prepare-release, build, video-smoke, stable-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && ((needs.prepare-release.outputs.tag != 'v2.6.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.2' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.3') || needs.stable-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && ((needs.prepare-release.outputs.tag != 'v2.6.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.2' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.3' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.4') || needs.stable-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -383,7 +383,7 @@ jobs:
           node-version: 24
       # Do not distribute the AGPL document helper without its reviewed corresponding source.
       - name: Attach verified document runtime corresponding source
-        if: needs.prepare-release.outputs.tag != 'v2.6.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.2' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.3'
+        if: needs.prepare-release.outputs.tag != 'v2.6.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.1' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.2' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.3' && needs.prepare-release.outputs.tag != 'v2.7.0-beta.4'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -457,7 +457,7 @@ jobs:
           node "$work/verify.cjs" draft
           node scripts/release.mjs --verify-only
       - name: Verify exact beta source receipt
-        if: (needs.prepare-release.outputs.tag == 'v2.7.0-beta.1' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.2' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.3')
+        if: (needs.prepare-release.outputs.tag == 'v2.7.0-beta.1' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.2' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.3' || needs.prepare-release.outputs.tag == 'v2.7.0-beta.4')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

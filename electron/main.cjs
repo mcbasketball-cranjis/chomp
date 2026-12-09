@@ -66,7 +66,7 @@ if(agentIndex>=0){
     catch(error){console.error('Chomp agent:',error.message);app.exit(1);}
   }).catch(error=>{console.error(error.message);app.exit(1);});
 }else app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.updateChannel=['alpha','beta'].includes(saved.updateChannel)?saved.updateChannel:'stable'; } catch {}
   nativeTheme.themeSource = themePreference;
   nativeTheme.on('updated', updateTheme);
   registerLocalProtocol();

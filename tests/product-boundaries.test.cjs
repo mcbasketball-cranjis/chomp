@@ -43,5 +43,5 @@ test('future migration preferences validate, preserve channel and isolate produc
  assert.equal(editor.startupWorkspace,'studio');assert.equal(editor.studioBrushSize,42);assert.equal(editor.defaultQuality,undefined);
  assert.equal(convert.theme,'dark');assert.equal(editor.updateChannel,'beta');assert.equal(editor.unknown,undefined);assert.notEqual(editor.studioLayout,old.studioLayout);
  assert.equal(projectPreferences({defaultQuality:999,theme:'bad'},'converter').defaultQuality,defaults.defaultQuality);
- assert.throws(()=>projectPreferences(old,'unified'));
+ assert.equal(projectPreferences({...old,updateChannel:'alpha'},'converter').updateChannel,'alpha');assert.equal(projectPreferences({...old,updateChannel:'alpha'},'editor').updateChannel,'alpha');assert.throws(()=>projectPreferences(old,'unified'));
 });

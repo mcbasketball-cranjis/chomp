@@ -4,7 +4,7 @@ const { app, shell } = require('electron');
 const fs = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
-const { REPO, API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChannelRelease, selectMacChannelRelease, selectWindowsChannelRelease, matchesWindowsUpdate } = require('./update-utils.cjs');
+const { REPO, API_URL, LIST_URL, normalizeChannel, verifiedRelease, verifiedMacRelease, selectChannelRelease, selectMacChannelRelease, selectWindowsChannelRelease, matchesWindowsUpdate } = require('./update-utils.cjs');
 const { macInstallMode, stageMacUpdate, installMacUpdate, openVerifiedUrl } = require('./mac-update.cjs');
 const {selectSplitRelease,releasesForTrack,chooseProducts,stageProduct,verifyProductFile}=require('./product-transition.cjs');
 const os=require('node:os');
@@ -56,7 +56,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     isStorePackage() ? 'store' :
     process.platform === 'darwin' ? macInstallMode() :
     installedWindowsBuild() ? 'automatic' : 'manual';
-  let channel=initialChannel==='beta'?'beta':'stable';
+  let channel=normalizeChannel(initialChannel);
   let state = {
     channel, manualChannelDownload:false,
     version: app.getVersion(),
@@ -154,7 +154,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
             if(!pinnedWindows){change(current);return snapshot();}
             updater.setFeedURL({provider:'generic',url:pinnedWindows.feed,channel:pinnedWindows.channel});
             updater.channel=pinnedWindows.channel;
-            updater.allowPrerelease=channel==='beta';updater.allowDowngrade=false;
+            updater.allowPrerelease=channel!=='stable';updater.allowDowngrade=false;
             const result=await updater.checkForUpdates();
             if(!result?.isUpdateAvailable||!matchesWindowsUpdate(result.updateInfo,pinnedWindows))throw Error('Update manifest does not match the verified release.');
             change({status:'available',availableVersion:pinnedWindows.version,downloadUrl:null,manualChannelDownload:false,progress:0,error:null});
@@ -247,7 +247,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   }
 
   function setChannel(next){
-    if(!['stable','beta'].includes(next))throw Error('Invalid update channel.');
+    if(!['stable','beta','alpha'].includes(next))throw Error('Invalid update channel.');
     if(mode==='store')throw Error('Microsoft Store controls updates for this installation.');
     if(next===channel)return snapshot();
     if(checking||installing||splitOpening||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status))throw Error('Finish the current update before switching channels.');

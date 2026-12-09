@@ -1,15 +1,6 @@
-# Chomp 2.7 Beta 3
+# Chomp 2.7 Beta 4
 
-## macOS Studio
-- Reposition the floating Layers panel, Inspector, tool rail, file controls and editing command group using their drag handles.
-- Soft snapping to workspace edges and center positions; hold Option for unrestricted placement.
-- Save panel placement locally and restore it after restarting or resizing the workspace.
-- Double-click a handle to reset an individual panel; Workspace Settings can reset the entire layout. Arrow keys also move a focused handle.
-- Rounded glass panels overlay the artwork rather than reserving separate canvas tracks. CSS translucency is used during dragging or where native glass cutouts would overlap.
-- Updated canvas inset handling for repositioned side panels.
+- Added an opt-in Alpha update channel in Software Update. Alpha members receive eligible stable, beta, release candidate and alpha builds, including the upcoming 3.0 product transition when verified release assets become available. Existing channels never receive alpha builds; switching channels does not downgrade the installed version.
+- The existing in-app download, verification and installation flow is retained. No separate website download is required for supported installations. The paid editor remains separately distributed.
 
-## Clipboard and updates
-- Further improvements to vector clipboard import, mixed artwork and associated desktop regression coverage.
-- Refined visibility of future product-transition information in the updater.
-
-This is a beta-channel prerelease. Stable users remain on 2.6.1. Windows panel positioning is unchanged. Back up important projects before testing. Native macOS appearance and interaction still benefit from feedback on real hardware.
+No other application features changed since Beta 3.

@@ -11,7 +11,7 @@ function projectPreferences(saved,product){
  const keys=[...sharedKeys,...(product==='editor'?editorKeys:converterKeys)];
  const result=Object.fromEntries(keys.map(k=>[k,structuredClone(validated[k])]));
  result.theme=['system','light','dark'].includes(saved?.theme)?saved.theme:'system';
- result.updateChannel=saved?.updateChannel==='beta'?'beta':'stable';
+ result.updateChannel=['alpha','beta'].includes(saved?.updateChannel)?saved.updateChannel:'stable';
  result.startupWorkspace=product==='editor'?'studio':converterWorkspaces.includes(validated.startupWorkspace)?validated.startupWorkspace:'compress';
  return result;
 }
