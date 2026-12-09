@@ -357,3 +357,8 @@
 .studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid{box-sizing:border-box;width:auto;max-width:100%;min-width:0;padding-inline:0;scrollbar-width:none}
 .studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid::-webkit-scrollbar{width:0;height:0}
 .studio-workspace.studio-mac-layout .studio-body>.studio-tools .studio-tool-grid button:not([hidden]){box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin-inline:0}
+
+/* Explicit fallback material for every floating panel without an acknowledged
+   native surface. Keep the accessibility override equally specific. */
+.studio-workspace.studio-mac-layout :is(.studio-layers-panel,.studio-inspector,.studio-tools):not([data-native-glass-panel]){background:color-mix(in srgb,var(--surface) 66%,transparent);-webkit-backdrop-filter:blur(22px) saturate(155%);backdrop-filter:blur(22px) saturate(155%)}
+@media (prefers-reduced-transparency:reduce){.studio-workspace.studio-mac-layout :is(.studio-layers-panel,.studio-inspector,.studio-tools):not([data-native-glass-panel]){background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}}
