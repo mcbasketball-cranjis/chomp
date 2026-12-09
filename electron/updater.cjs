@@ -75,6 +75,19 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
   let stagedMac = null;
   let splitOffer=null,splitRoot=null,splitFiles=new Map(),splitOpening=false;
   const skipFile=()=>path.join(app.getPath('userData'),'skipped-product-transition.json');
+  const trackFile=path.join(app.getPath('userData'),'product-track.json');
+  const tracks=['follow','legacy','editor','converter','both'];
+  let track='follow';try{const saved=JSON.parse(fs.readFileSync(trackFile,'utf8'));if(tracks.includes(saved.track))track=saved.track;}catch{}
+  state.productTrack=track;
+  async function setProductTrack(next){
+    if(!tracks.includes(next))throw Error('Unknown product track.');
+    if(mode==='store')throw Error('Microsoft Store controls this installation.');
+    if(checking||installing||splitOpening||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status))throw Error('Finish the current update before changing product track.');
+    const temp=trackFile+'.tmp';
+    await fs.promises.writeFile(temp,JSON.stringify({track:next}),{mode:0o600});
+    await fs.promises.rename(temp,trackFile);
+    track=next;splitOffer=null;return change({productTrack:track,status:'idle',availableVersion:null,products:[],progress:0,error:null});
+  }
   let installing = false;
   let interval = null;
   let startup = null;
@@ -118,12 +131,14 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     checking = (async () => {
       change({ status: 'checking', error: null });
       try {
-        const payload=await latestRelease(channel==='beta'?LIST_URL:API_URL);
-        const releases=Array.isArray(payload)?payload:[payload];
-        splitOffer=selectSplitRelease(releases,process.platform,process.arch,app.getVersion(),channel);
+        const payload=await latestRelease(LIST_URL);
+        const all=Array.isArray(payload)?payload:[payload];
+        const legacy=track==='legacy';
+        const releases=legacy?all.filter(r=>/^v2\.7\.\d+(?:-(?:beta|rc)\.\d+)?$/.test(r?.tag_name||'')):all;
+        splitOffer=legacy?null:selectSplitRelease(releases,process.platform,process.arch,app.getVersion(),channel);
         if(splitOffer){let skipped=null;try{skipped=JSON.parse(await fs.promises.readFile(skipFile(),'utf8')).version;}catch{}if(skipped===splitOffer.version){change({status:'split-skipped',availableVersion:splitOffer.version,products:[],error:null});return snapshot();}change({status:'split-offer',availableVersion:splitOffer.version,products:splitOffer.products.map(({id,label,size})=>({id,label,size})),progress:0,error:null});return snapshot();}
         change({products:[]});
-        if(channel==='beta'||previewBuild){
+        if(channel==='beta'||previewBuild||legacy||track!=='follow'){
           const current={status:'current',availableVersion:null,downloadUrl:null,manualChannelDownload:false,error:null};
           if(mode==='automatic'){
             if(!updater)throw Error('Windows updater not available');
@@ -150,7 +165,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
           updater.allowPrerelease=false;updater.allowDowngrade=false;
           await updater.checkForUpdates();
         } else {
-          const release = releases[0];
+          const release = releases.find(r=>r?.draft===false&&r.prerelease===false);
           const available = process.platform === 'darwin'
             ? verifiedMacRelease(release, process.arch, app.getVersion())
             : verifiedRelease(release, process.platform, process.arch, app.getVersion());
@@ -267,7 +282,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
     if (interval) clearInterval(interval);startup=null;interval=null;app.removeListener('browser-window-focus',onFocus);
   }
 
-  return { getState: snapshot, setChannel, check, download, install, downloadSplit, openSplitProduct, skipSplit, start, dispose };
+  return { getState: snapshot, setChannel, setProductTrack, check, download, install, downloadSplit, openSplitProduct, skipSplit, start, dispose };
 }
 
 module.exports = { createUpdateService, installedWindowsBuild };
