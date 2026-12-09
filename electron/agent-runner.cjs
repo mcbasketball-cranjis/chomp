@@ -13,7 +13,7 @@ async function runAgent(requestFile,resultFile){
  const resultHandle=await fs.open(resultFile,'wx',0o600);let win,active=null,index=0,results=[],timer;
  const reply=(job,fields)=>({op:job.op,...(job.output?{output:job.output}:{}),...fields});
  try{
-  win=new BrowserWindow({show:false,webPreferences:{preload:path.join(__dirname,'agent-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false,partition:'chomp-agent-'+process.pid}});
+  win=new BrowserWindow({show:false,webPreferences:{preload:path.join(__dirname,'agent-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
   const trusted=event=>{if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||event.senderFrame.url!=='chomp://app/agent.html')throw Error('Unauthorized agent renderer.');};
   const done=new Promise((resolve,reject)=>{
@@ -21,7 +21,7 @@ async function runAgent(requestFile,resultFile){
    ipcMain.handle('agent-complete',async(event,payload)=>{trusted(event);if(!active)throw Error('No active agent job.');const job=active;active=null;try{if(payload?.error)throw Error(String(payload.error).slice(0,500));const meta=payload?.meta;if(!meta||typeof meta!=='object')throw Error('Invalid engine result.');if(job.op!=='studio.inspect'){const bytes=payload.bytes;if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>MAX_RESULT)throw Error('Invalid output bytes.');if(job.maxBytes&&bytes.length>job.maxBytes)throw Error('Output exceeds requested size limit.');await publish(job.output,bytes);results.push(reply(job,{ok:true,bytes:bytes.length,...meta}));}else results.push(reply(job,{ok:true,...meta}));}catch(e){results.push(reply(job,{ok:false,error:e.message}));}return true;});
    win.webContents.once('render-process-gone',()=>reject(Error('Agent renderer stopped.')));timer=setTimeout(()=>reject(Error('Agent batch timed out.')),300000);
   });
-  await win.loadURL('chomp://app/agent.html');await done;
+  await Promise.all([win.loadURL('chomp://app/agent.html'),done]);
  }catch(error){if(active)results.push(reply(active,{ok:false,error:error.message}));for(;index<jobs.length;index++)results.push(reply(jobs[index],{ok:false,error:'Batch stopped: '+error.message}));}
  finally{clearTimeout(timer);ipcMain.removeHandler('agent-next');ipcMain.removeHandler('agent-complete');if(win&&!win.isDestroyed())win.destroy();const ok=results.every(r=>r.ok)&&results.length===jobs.length;try{await resultHandle.writeFile(JSON.stringify({version:1,ok,results})+'\n');}finally{await resultHandle.close();}}
  return results.every(r=>r.ok)&&results.length===jobs.length?0:1;
