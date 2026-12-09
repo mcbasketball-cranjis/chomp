@@ -36,6 +36,7 @@ jobs:
     outputs:
       tag: ${{ steps.prepare.outputs.tag }}
       skip: ${{ steps.prepare.outputs.skip }}
+      channel: ${{ steps.prepare.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
       - name: Create or resume an unpublished release
@@ -46,6 +47,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version="$(node -p "require('./package.json').version")"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]*$ ]]; then
+            channel=beta
+            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+              echo "Beta publishing requires an explicit version tag." >&2
+              exit 1
+            fi
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            channel=stable
+          else
+            echo "Unsupported release version." >&2
+            exit 1
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           tag="v${version}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "$tag" ]]; then
@@ -64,14 +78,127 @@ jobs:
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            # A retried unpublished build must tag the commit that produced its assets.
+            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+              gh release edit "$tag" --target "$GITHUB_SHA"
+            fi
             echo "Resuming draft $tag."
           else
-            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md
+            args=(--draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md)
+            if [[ "$channel" == "beta" ]]; then args+=(--prerelease --latest=false); fi
+            gh release create "$tag" "${args[@]}"
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
-  build:
+  stable-source:
+    needs: prepare-release
+    if: needs.prepare-release.outputs.tag == 'v2.6.0' && needs.prepare-release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged upstream source and assemble exact 2.6 corresponding source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          old=28f602e739577a5af80143aece5a20e6980a1815
+          # The exact new converter source is included in the archive; pinned upstream engines and staging must remain unchanged.
+          git diff --exit-code "$old" "$GITHUB_SHA" -- scripts/prepare-document-runtime.mjs document-runtime document-tools.lock.json pnpm-lock.yaml ':(exclude)document-runtime/convert.mjs'
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          gh release download v2.6.0-beta.10 --pattern 'Chomp-document-runtime-source.tar.gz' --dir "$work"
+          printf '%s  %s\n' 289b1061a5e63a9318b4263b7e59e72556f66bf21fccd2bd83ac6b6c9a1b3191 Chomp-document-runtime-source.tar.gz | sha256sum --check -
+          tar -xzf Chomp-document-runtime-source.tar.gz
+          cd chomp-corresponding-source
+          sha256sum --check SHA256SUMS
+          test -s wghostscript-0.2.0-source.tar.gz
+          test -s ghostpdl-10.08.0-source.tar.gz
+          test -s ghostpdl-pinned-source.tar.gz
+          test -s mupdf-1.28.6-source.tar.gz
+          # Replace the old application/wrapper source; upstream archives are unchanged.
+          rm chomp-beta10-source.tar.gz chomp-files.txt
+          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-2.6/ -o "$PWD/chomp-stable-source.tar.gz" "$GITHUB_SHA"
+          tar -tzf chomp-stable-source.tar.gz > chomp-files.txt
+          grep -q 'document-runtime/convert.mjs' chomp-files.txt
+          grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
+          sed -i -e 's/2\.6\.0-beta\.10/2.6.0/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
+          grep -F "$GITHUB_SHA" README.txt
+          sha256sum *.tar.gz *.json *.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cd "$work"
+          rm Chomp-document-runtime-source.tar.gz
+          tar -czf Chomp-document-runtime-source.tar.gz chomp-corresponding-source
+          sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
+          sha256sum --check Chomp-document-runtime-source.sha256
+          test "$(gh release view v2.6.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v2.6.0 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
+          echo 'Verified source attached to 2.6 draft before packaging.'
+  native-desktop-preflight:
     needs: prepare-release
     if: needs.prepare-release.outputs.skip != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: pnpm prepare:documents
+      - run: pnpm build
+      - name: Run native desktop regression before packaging
+        run: pnpm test:desktop
+        timeout-minutes: 5
+      - name: Run native document integration before packaging
+        run: node tests/document-desktop.cjs
+        timeout-minutes: 3
+      - name: Stage native media resources
+        run: pnpm prepare:ffmpeg
+      - name: Prepare macOS native icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          xcodes=(/Applications/Xcode_26*.app)
+          if (( ${#xcodes[@]} == 0 )); then exit 1; fi
+          sudo xcode-select --switch "${xcodes[${#xcodes[@]}-1]}/Contents/Developer"
+          node scripts/prepare-mac-icon.mjs
+      - name: Build unpacked production app before installers
+        run: pnpm exec electron-builder --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        timeout-minutes: 8
+      - name: Verify packaged document engine resources and real imports
+        run: node scripts/test-unpacked-documents.mjs
+        timeout-minutes: 4
+      - name: Preserve desktop diagnostics on failure
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-preflight-${{ matrix.os }}
+          path: test-results/*regression-failure.png
+          if-no-files-found: ignore
+  build:
+    needs: [prepare-release, native-desktop-preflight, stable-source]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.tag != 'v2.6.0' || needs.stable-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -83,7 +210,7 @@ jobs:
             platform: win
             arch: x64
             command: dist:win
-          - os: macos-15-intel
+          - os: macos-26-intel
             platform: mac
             arch: x64
             command: dist:mac
@@ -102,6 +229,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - run: pnpm test
+      - name: Stage and test local document runtime before release
+        run: |
+          pnpm prepare:documents
+          pnpm test:documents:real
       - name: Build Windows packages
         if: matrix.platform == 'win'
         run: pnpm dist:win
@@ -129,15 +260,12 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - run: pnpm test:ffmpeg:package
       - run: pnpm test:package
-      - name: Verify actual beta update download on installed macOS app
-        if: matrix.platform == 'mac' && needs.prepare-release.outputs.tag == 'v2.5.2'
-        run: node tests/beta-update-smoke.cjs
       - name: Build Microsoft Store MSIX when Partner Center identity is configured
-        if: matrix.platform == 'win' && hashFiles('store/identity.json') != ''
+        if: matrix.platform == 'win' && needs.prepare-release.outputs.channel == 'stable' && hashFiles('store/identity.json') != ''
         run: pnpm store:msix
 
       - name: Verify Mac in-place update, rollback and tamper rejection
-        if: matrix.platform == 'mac'
+        if: matrix.platform == 'mac' && needs.prepare-release.outputs.channel == 'stable'
         run: node scripts/test-mac-updater.mjs
       - name: Cross-package Apple Silicon (arm64) on Intel macOS
         if: matrix.platform == 'mac'
@@ -185,7 +313,16 @@ jobs:
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             files=(release/*.dmg release/*.zip)
           else
-            files=(release/*-Setup.exe release/*-Portable.exe release/*-Store-unsigned.msix release/*.zip release/latest.yml release/Defender-*.json release/Defender-*.txt)
+            if [[ "$RELEASE_TAG" == *-beta.* || "$RELEASE_TAG" == *-rc.* ]]; then
+              manifest=release/beta.yml
+              if [[ -e release/latest.yml ]]; then
+                echo "Stable update metadata must not be included in a beta release." >&2
+                exit 1
+              fi
+            else
+              manifest=release/latest.yml
+            fi
+            files=(release/*-Setup.exe release/*-Portable.exe release/*-Store-unsigned.msix release/*.zip "$manifest" release/Defender-*.json release/Defender-*.txt)
           fi
           if (( ${#files[@]} == 0 )); then
             echo "No distributable packages found" >&2
@@ -213,8 +350,8 @@ jobs:
             echo "::endgroup::"
           done
   release:
-    needs: [prepare-release, build, video-smoke]
-    if: needs.prepare-release.outputs.skip != 'true'
+    needs: [prepare-release, build, video-smoke, stable-source]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.tag != 'v2.6.0' || needs.stable-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -223,18 +360,115 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Do not distribute the AGPL document helper without its reviewed corresponding source.
+      - name: Attach verified document runtime corresponding source
+        if: needs.prepare-release.outputs.tag != 'v2.6.0'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
+          DOCUMENT_SOURCE_URL: ${{ vars.CHOMP_DOCUMENT_SOURCE_URL }}
+          DOCUMENT_SOURCE_SHA256: ${{ vars.CHOMP_DOCUMENT_SOURCE_SHA256 }}
+        run: |
+          if [[ "$DOCUMENT_SOURCE_URL" != https://* || ! "$DOCUMENT_SOURCE_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Release blocked: review exact corresponding source for the bundled document runtime and configure its archive URL and SHA-256."
+            exit 1
+          fi
+          archive=Chomp-document-runtime-source.tar.gz
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 2147483648 "$DOCUMENT_SOURCE_URL" --output "$archive"
+          printf '%s  %s\n' "$DOCUMENT_SOURCE_SHA256" "$archive" | sha256sum --check -
+          tar -tzf "$archive" >/dev/null
+          gh release upload "$RELEASE_TAG" "$archive" --clobber
       # The release stays a draft until every expected Mac/Windows asset exists.
+      - name: Verify exact 2.6 source archive and draft update eligibility
+        if: needs.prepare-release.outputs.tag == 'v2.6.0'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/stable-compat"
+          mkdir -p "$work"
+          tag=v2.6.0
+          id="$(gh release view "$tag" --json databaseId --jq .databaseId)"
+          printf '%s' "$id" > "$work/release-id"
+          target="$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)"
+          test "$(gh api "repos/$GH_REPO/commits/$target" --jq .sha)" = "$GITHUB_SHA"
+          gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=049859cd2e651d1ac1a3140ae3edc6248e0e7b6a" --jq .content | base64 --decode > "$work/stable.cjs"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=8009ac17d0a750354a5ad410a980ec0306f5a7db" --jq .content | base64 --decode > "$work/rc.cjs"
+          gh release download "$tag" --pattern latest.yml --dir "$work"
+          gh release view "$tag" --json assets --jq '.assets[].name' > "$work/assets.txt"
+          grep -Fx Chomp-document-runtime-source.tar.gz "$work/assets.txt"
+          grep -Fx Chomp-document-runtime-source.sha256 "$work/assets.txt"
+          cat > "$work/verify.cjs" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+          const dir=__dirname,old=require('./stable.cjs'),rc=require('./rc.cjs'),repo=old.REPO,version='2.6.0',tag='v'+version;
+          const r=JSON.parse(fs.readFileSync(path.join(dir,'release.json'),'utf8')),projected=process.argv[2]==='draft',feed=JSON.parse(fs.readFileSync(path.join(dir,'feed.json'),'utf8'));
+          assert.equal(r.tag_name,tag);assert.equal(r.draft,projected);assert.equal(r.prerelease,false);
+          assert.ok(!r.assets.some(a=>a.name==='beta.yml'));
+          const names=['Chomp-'+version+'-mac-arm64.zip','Chomp-'+version+'-mac-x64.zip','Chomp-'+version+'-mac-arm64.dmg','Chomp-'+version+'-mac-x64.dmg','Chomp-'+version+'-win-x64-Setup.exe','latest.yml'];
+          for(const name of names){
+            const list=r.assets.filter(a=>a.name===name);assert.equal(list.length,1);const a=list[0],expected='https://github.com/'+repo+'/releases/download/'+tag+'/'+name;
+            assert.equal(a.state,'uploaded');assert.equal(a.url,'https://api.github.com/repos/'+repo+'/releases/assets/'+a.id);
+            assert.match(a.digest||'',/^sha256:[a-f0-9]{64}$/i);assert.ok(Number.isSafeInteger(a.size)&&a.size>0);
+            if(name.endsWith('.zip'))assert.ok(a.size>=1024*1024&&a.size<=512*1024*1024);
+            if(a.browser_download_url!==expected){
+              assert.ok(projected);const u=new URL(a.browser_download_url);assert.equal(u.origin,'https://github.com');const prefix='/'+repo+'/releases/download/';assert.ok(u.pathname.startsWith(prefix));const parts=u.pathname.slice(prefix.length).split('/');assert.equal(parts.length,2);assert.match(parts[0],/^untagged-[A-Za-z0-9_-]+$/);assert.equal(decodeURIComponent(parts[1]),name);assert.equal(u.search+u.hash,'');a.browser_download_url=expected;
+            }
+          }
+          const bytes=fs.readFileSync(path.join(dir,'latest.yml')),asset=r.assets.find(a=>a.name==='latest.yml');assert.equal(bytes.length,asset.size);assert.equal('sha256:'+crypto.createHash('sha256').update(bytes).digest('hex'),asset.digest.toLowerCase());
+          const manifest=JSON.parse(bytes);assert.equal(manifest.version,version);assert.equal(manifest.files[0].size,r.assets.find(a=>a.name===manifest.files[0].url).size);
+          assert.ok(Array.isArray(feed));
+          if(!projected){assert.ok(feed.some(x=>x.tag_name===tag&&!x.draft&&!x.prerelease));const latest=JSON.parse(fs.readFileSync(path.join(dir,'latest.json'),'utf8'));assert.equal(latest.tag_name,tag);assert.equal(latest.draft,false);assert.equal(latest.prerelease,false);}
+          const releases=projected?[{...r,draft:false},...feed.filter(x=>x.tag_name!==tag)]:feed;
+          for(const [client,versions] of [[old,['2.5.2','2.6.0-beta.12']],[rc,['2.6.0-beta.13','2.6.0-beta.14','2.6.0-rc.1','2.6.0-rc.2']]])for(const installed of versions)for(const channel of ['stable','beta']){
+            for(const arch of ['x64','arm64'])assert.equal(client.selectMacChannelRelease(releases,arch,installed,channel)?.version,version,'Mac '+arch+' '+installed+' '+channel);
+            const win=client.selectWindowsChannelRelease(releases,'x64',installed,channel);assert.equal(win?.version,version,'Windows '+installed+' '+channel);assert.equal(win.channel,'latest');assert.ok(client.matchesWindowsUpdate(manifest,win));
+          }
+          assert.equal(rc.selectWindowsChannelRelease(releases,'x64',version,'beta'),null);
+          console.log('PASS: entire anonymous feed selects 2.6.0 from 2.5.2 and all RC migration versions; manifest and asset metadata verified.');
+          NODE
+          curl --fail --silent --show-error --max-time 25 -H 'User-Agent: Chomp-Updater/2.5.2' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases?per_page=100" -o "$work/feed.json"
+          node "$work/verify.cjs" draft
+          node scripts/release.mjs --verify-only
       - name: Verify all package uploads and publish Chomp
+        if: needs.prepare-release.outputs.tag != 'v2.6.0'
         run: node scripts/release.mjs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
+      - name: Publish stable 2.6 and verify live public discovery
+        if: needs.prepare-release.outputs.tag == 'v2.6.0'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node scripts/release.mjs
+          work="$RUNNER_TEMP/stable-compat"
+          id="$(cat "$work/release-id")"
+          for attempt in 1 2 3 4 5 6 7; do
+            if gh api "repos/$GH_REPO/releases/$id" > "$work/release.json" && curl --fail --silent --show-error --max-time 25 -H 'User-Agent: Chomp-Updater/2.5.2' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases?per_page=100" -o "$work/feed.json" && curl --fail --silent --show-error --max-time 25 -H 'User-Agent: Chomp-Updater/2.5.2' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases/latest" -o "$work/latest.json" && node "$work/verify.cjs" published; then
+              test "$(gh api "repos/$GH_REPO/commits/v2.6.0" --jq .sha)" = "$GITHUB_SHA"
+              gh release view v2.6.0 --json url,isDraft,isPrerelease
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Stable 2.6 live discovery verification failed; restoring draft."
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=true -F prerelease=false > /dev/null
+          exit 1
+
   store-submit:
     name: Submit new MSIX release to Microsoft Store
     # Opt-in only after the first Store version is certified and published.
     needs: [prepare-release, release]
-    if: needs.release.result == 'success' && vars.CHOMP_STORE_AUTO_PUBLISH == 'true'
+    if: needs.release.result == 'success' && needs.prepare-release.outputs.channel == 'stable' && vars.CHOMP_STORE_AUTO_PUBLISH == 'true'
     runs-on: windows-2022
     timeout-minutes: 50
     permissions:
@@ -295,9 +529,10 @@ jobs:
           Write-Host "Submitted $env:RELEASE_TAG for Microsoft Store certification."
 
   update-smoke:
-    # Only after 2.1.1 is published: verify the ACTUAL 2.1.0 Windows
-    # installer detects and downloads 2.1.1 from GitHub Releases.
-    needs: release
+    # Only after 2.6.0 is published: verify the ACTUAL 2.5.2 Windows
+    # installer detects and downloads 2.6.0 from GitHub Releases.
+    needs: [prepare-release, release]
+    if: needs.release.result == 'success' && needs.prepare-release.outputs.channel == 'stable'
     runs-on: windows-2022
     timeout-minutes: 25
     permissions:
@@ -313,24 +548,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
-      - name: Download the real published 2.1.0 NSIS installer
+      - name: Download the real published 2.5.2 NSIS installer
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           New-Item -ItemType Directory -Force -Path previous-release | Out-Null
-          gh release download v2.1.0 --pattern 'Chomp-2.1.0-win-x64-Setup.exe' --dir previous-release
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download Chomp 2.1.0' }
-      - name: Install 2.1.0 into runner temp
+          gh release download v2.5.2 --pattern 'Chomp-2.5.2-win-x64-Setup.exe' --dir previous-release
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download Chomp 2.5.2' }
+      - name: Install 2.5.2 into runner temp
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'previous-release/Chomp-2.1.0-win-x64-Setup.exe').Path
-          $destination = Join-Path $env:RUNNER_TEMP 'Chomp-update-from-2.1.0'
+          $installer = (Resolve-Path 'previous-release/Chomp-2.5.2-win-x64-Setup.exe').Path
+          $destination = Join-Path $env:RUNNER_TEMP 'Chomp-update-from-2.5.2'
           $process = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$destination") -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode -ne 0) { throw "2.1.0 install failed: $($process.ExitCode)" }
+          if ($process.ExitCode -ne 0) { throw "2.5.2 install failed: $($process.ExitCode)" }
           $executable = Join-Path $destination 'Chomp.exe'
-          if (-not (Test-Path -LiteralPath $executable)) { throw 'Installed 2.1.0 executable not found' }
+          if (-not (Test-Path -LiteralPath $executable)) { throw 'Installed 2.5.2 executable not found' }
           if (-not (Test-Path -LiteralPath (Join-Path $destination 'Uninstall Chomp.exe'))) { throw 'Not an NSIS installation' }
           "CHOMP_PREVIOUS_EXE=$executable" >> $env:GITHUB_ENV
       - name: Run real published update check and SHA-512 verified download

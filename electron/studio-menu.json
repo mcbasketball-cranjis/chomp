@@ -1,0 +1,720 @@
+[
+  {
+    "label": "File",
+    "items": [
+      [
+        "new",
+        "New Project…"
+      ],
+      [
+        "open",
+        "Open Image…"
+      ],
+      [
+        "project-open",
+        "Open Project…"
+      ],
+      [
+        "add",
+        "Place Image…"
+      ],
+      [
+        "project-save",
+        "Save Project…"
+      ],
+      [
+        "export",
+        "Export…"
+      ],
+      [
+        "close-tab",
+        "Close Project"
+      ],
+      [
+        "next-tab",
+        "Next Project"
+      ],
+      [
+        "previous-tab",
+        "Previous Project"
+      ]
+    ]
+  },
+  {
+    "label": "Edit",
+    "items": [
+      [
+        "undo",
+        "Undo"
+      ],
+      [
+        "redo",
+        "Redo"
+      ],
+      [
+        "copy-layer",
+        "Copy Layer",
+        "layer"
+      ],
+      [
+        "cut-layer",
+        "Cut Layer",
+        "unlocked"
+      ],
+      [
+        "paste-artwork",
+        "Paste Artwork from Clipboard"
+      ],
+      [
+        "paste-layer",
+        "Paste Layer"
+      ],
+      [
+        "duplicate",
+        "Duplicate Layer",
+        "unlocked"
+      ],
+      [
+        "delete",
+        "Delete Layer",
+        "unlocked"
+      ]
+    ]
+  },
+  {
+    "label": "Image",
+    "items": [
+      [
+        "image-size",
+        "Resize Image…"
+      ],
+      [
+        "canvas-size",
+        "Canvas Size…"
+      ],
+      [
+        "rotate-cw",
+        "Rotate Image Right"
+      ],
+      [
+        "rotate-ccw",
+        "Rotate Image Left"
+      ],
+      [
+        "flip-image-x",
+        "Flip Image Horizontally"
+      ],
+      [
+        "flip-image-y",
+        "Flip Image Vertically"
+      ],
+      [
+        "trim-image",
+        "Trim Transparent Edges",
+        "artwork"
+      ]
+    ]
+  },
+  {
+    "label": "Layer",
+    "items": [
+      [
+        "layer-top",
+        "Bring to Front",
+        "unlocked"
+      ],
+      [
+        "layer-bottom",
+        "Send to Back",
+        "unlocked"
+      ],
+      [
+        "up",
+        "Bring Forward",
+        "unlocked"
+      ],
+      [
+        "down",
+        "Send Backward",
+        "unlocked"
+      ],
+      [
+        "hide",
+        "Toggle Visibility",
+        "layer"
+      ],
+      [
+        "lock",
+        "Toggle Lock",
+        "layer"
+      ],
+      [
+        "center-layer",
+        "Center on Canvas",
+        "unlocked"
+      ],
+      [
+        "fit-layer",
+        "Fit to Canvas",
+        "unlocked"
+      ],
+      [
+        "fill-layer",
+        "Fill Canvas",
+        "unlocked"
+      ],
+      [
+        "rasterize-layer",
+        "Rasterize Layer",
+        "unlocked"
+      ],
+      [
+        "stamp-visible",
+        "New Layer from Visible",
+        "artwork"
+      ],
+      [
+        "flatten-image",
+        "Flatten Image…",
+        "artwork"
+      ],
+      [
+        "rasterize-copy",
+        "Rasterize a Copy",
+        "unlocked"
+      ],
+      [
+        "trace-layer",
+        "Convert Image to Vectors…",
+        "photo"
+      ],
+      [
+        "group-range",
+        "Group Selected Layers…",
+        "range"
+      ],
+      [
+        "ungroup",
+        "Ungroup",
+        "group"
+      ],
+      [
+        "group-visibility",
+        "Toggle Group Visibility",
+        "group"
+      ],
+      [
+        "group-lock",
+        "Toggle Group Lock",
+        "group"
+      ],
+      [
+        "clip-layer",
+        "Toggle Clipping to Layer Below",
+        "clip"
+      ]
+    ]
+  },
+  {
+    "label": "Format",
+    "items": [
+      [
+        "transform-layer",
+        "Transform Layer…",
+        "unlocked"
+      ],
+      [
+        "perspective-warp",
+        "Perspective Transform…",
+        "photo"
+      ],
+      [
+        "mesh-warp",
+        "Mesh Warp…",
+        "photo"
+      ],
+      [
+        "liquify",
+        "Liquify…",
+        "photo"
+      ],
+      [
+        "reset-liquify",
+        "Reset Liquify",
+        "photo"
+      ],
+      [
+        "reset-warp",
+        "Reset Warp",
+        "photo"
+      ],
+      [
+        "text-track-circle",
+        "Text on a Circle…",
+        "text"
+      ],
+      [
+        "text-track-arc",
+        "Text on an Arch…",
+        "text"
+      ],
+      [
+        "text-track-wave",
+        "Text on a Wave…",
+        "text"
+      ],
+      [
+        "text-track-custom",
+        "Text on a Custom Path…",
+        "text"
+      ],
+      [
+        "text-straight",
+        "Return to Straight Text",
+        "text"
+      ],
+      [
+        "text-outline",
+        "Text Outline…",
+        "text"
+      ],
+      [
+        "edit-text",
+        "Edit Text on Canvas",
+        "text"
+      ],
+      [
+        "text-auto-width",
+        "Text: Automatic Width",
+        "text"
+      ],
+      [
+        "text-fixed-width",
+        "Text: Fixed Width",
+        "text"
+      ],
+      [
+        "convert-path",
+        "Convert Shape to Editable Path",
+        "shape"
+      ],
+      [
+        "edit-points",
+        "Edit Points",
+        "path"
+      ],
+      [
+        "optimize-path",
+        "Simplify Path",
+        "path"
+      ],
+      [
+        "gradient-fill",
+        "Gradient Fill…",
+        "vector"
+      ],
+      [
+        "remove-gradient",
+        "Remove Gradient Fill",
+        "vector"
+      ],
+      [
+        "align-left",
+        "Align Left Edge",
+        "unlocked"
+      ],
+      [
+        "align-right",
+        "Align Right Edge",
+        "unlocked"
+      ],
+      [
+        "align-top",
+        "Align Top Edge",
+        "unlocked"
+      ],
+      [
+        "align-bottom",
+        "Align Bottom Edge",
+        "unlocked"
+      ],
+      [
+        "rotate",
+        "Rotate Layer 90°",
+        "unlocked"
+      ],
+      [
+        "flipx",
+        "Flip Layer Horizontally",
+        "unlocked"
+      ],
+      [
+        "flipy",
+        "Flip Layer Vertically",
+        "unlocked"
+      ],
+      [
+        "boolean-union",
+        "Unite with Shape Below",
+        "vector"
+      ],
+      [
+        "boolean-subtract",
+        "Subtract from Shape Below",
+        "vector"
+      ],
+      [
+        "boolean-intersect",
+        "Intersect with Shape Below",
+        "vector"
+      ],
+      [
+        "boolean-xor",
+        "Exclude Overlap with Shape Below",
+        "vector"
+      ],
+      [
+        "layer-style",
+        "Layer Styles…",
+        "unlocked"
+      ],
+      [
+        "reset-style",
+        "Remove Layer Styles",
+        "unlocked"
+      ]
+    ]
+  },
+  {
+    "label": "Adjustments",
+    "items": [
+      [
+        "adjustments",
+        "Color Adjustments…",
+        "photo"
+      ],
+      [
+        "curves",
+        "RGB Curves…",
+        "photo"
+      ],
+      [
+        "selective",
+        "Selective Color…",
+        "photo"
+      ],
+      [
+        "auto-levels",
+        "Auto Levels",
+        "photo"
+      ],
+      [
+        "reset-adjustments",
+        "Reset Adjustments",
+        "photo"
+      ],
+      [
+        "copy-adjustments",
+        "Copy Adjustments",
+        "photo"
+      ],
+      [
+        "paste-adjustments",
+        "Paste Adjustments",
+        "photo"
+      ],
+      [
+        "preset-neutral",
+        "Natural",
+        "photo"
+      ],
+      [
+        "preset-warm",
+        "Warm Film",
+        "photo"
+      ],
+      [
+        "preset-cool",
+        "Cool Cinema",
+        "photo"
+      ],
+      [
+        "preset-mono",
+        "Black & White",
+        "photo"
+      ],
+      [
+        "preset-fade",
+        "Matte Fade",
+        "photo"
+      ],
+      [
+        "preset-vivid",
+        "Vivid",
+        "photo"
+      ]
+    ]
+  },
+  {
+    "label": "Effects",
+    "items": [
+      [
+        "effects",
+        "Edit Effects Stack…",
+        "photo"
+      ],
+      [
+        "effect-gaussian",
+        "Gaussian Blur…",
+        "photo"
+      ],
+      [
+        "effect-box",
+        "Box Blur…",
+        "photo"
+      ],
+      [
+        "effect-motion",
+        "Motion Blur…",
+        "photo"
+      ],
+      [
+        "effect-spin",
+        "Radial / Spin Blur…",
+        "photo"
+      ],
+      [
+        "effect-zoom",
+        "Zoom Blur…",
+        "photo"
+      ],
+      [
+        "effect-lens",
+        "Lens / Disk Blur…",
+        "photo"
+      ],
+      [
+        "effect-tilt",
+        "Tilt-Shift Blur…",
+        "photo"
+      ],
+      [
+        "effect-surface",
+        "Surface Blur…",
+        "photo"
+      ],
+      [
+        "effect-median",
+        "Median / Despeckle…",
+        "photo"
+      ],
+      [
+        "effect-denoise",
+        "Reduce Noise…",
+        "photo"
+      ],
+      [
+        "effect-sharpen",
+        "Sharpen…",
+        "photo"
+      ],
+      [
+        "effect-uniformNoise",
+        "Uniform Noise…",
+        "photo"
+      ],
+      [
+        "effect-gaussianNoise",
+        "Gaussian Noise…",
+        "photo"
+      ],
+      [
+        "effect-colorNoise",
+        "Color Noise…",
+        "photo"
+      ],
+      [
+        "effect-saltPepper",
+        "Salt & Pepper…",
+        "photo"
+      ],
+      [
+        "effect-speckle",
+        "Speckle Noise…",
+        "photo"
+      ],
+      [
+        "effect-grain",
+        "Film Grain…",
+        "photo"
+      ],
+      [
+        "effect-bulge",
+        "Bulge…",
+        "photo"
+      ],
+      [
+        "effect-pinch",
+        "Pinch…",
+        "photo"
+      ],
+      [
+        "effect-twirl",
+        "Twirl…",
+        "photo"
+      ],
+      [
+        "effect-ripple",
+        "Ripple…",
+        "photo"
+      ],
+      [
+        "effect-bend",
+        "Bend…",
+        "photo"
+      ],
+      [
+        "effect-highPass",
+        "High Pass…",
+        "photo"
+      ],
+      [
+        "effect-clarity",
+        "Clarity…",
+        "photo"
+      ],
+      [
+        "effect-bloom",
+        "Bloom…",
+        "photo"
+      ]
+    ]
+  },
+  {
+    "label": "Select",
+    "items": [
+      [
+        "select-all",
+        "Select All Pixels",
+        "raster"
+      ],
+      [
+        "select-clear",
+        "Deselect",
+        "selection"
+      ],
+      [
+        "select-invert",
+        "Invert Selection",
+        "selection"
+      ],
+      [
+        "selection-grow",
+        "Grow Selection…",
+        "selection"
+      ],
+      [
+        "selection-shrink",
+        "Shrink Selection…",
+        "selection"
+      ],
+      [
+        "selection-border",
+        "Selection Border…",
+        "selection"
+      ],
+      [
+        "select-copy",
+        "Copy Selection to Layer",
+        "selection"
+      ],
+      [
+        "select-delete",
+        "Clear Selected Pixels",
+        "selection"
+      ]
+    ]
+  },
+  {
+    "label": "View",
+    "items": [
+      [
+        "fit",
+        "Fit Canvas"
+      ],
+      [
+        "actual",
+        "Actual Pixels"
+      ],
+      [
+        "zoom-in",
+        "Zoom In"
+      ],
+      [
+        "zoom-out",
+        "Zoom Out"
+      ],
+      [
+        "focus",
+        "Toggle Inspector"
+      ],
+      [
+        "toggle-sidebar",
+        "Toggle Sidebar"
+      ],
+      [
+        "selection-outline",
+        "Toggle Selection Overlay",
+        "selection"
+      ],
+      [
+        "layers-toggle",
+        "Toggle Layers"
+      ],
+      [
+        "tools-toggle",
+        "Toggle Tools"
+      ],
+      [
+        "canvas-only",
+        "Canvas Only"
+      ],
+      [
+        "toggle-rulers",
+        "Show / Hide Rulers"
+      ],
+      [
+        "toggle-guides",
+        "Show / Hide Guides"
+      ],
+      [
+        "guide-horizontal",
+        "Add Horizontal Guide…"
+      ],
+      [
+        "guide-vertical",
+        "Add Vertical Guide…"
+      ],
+      [
+        "lock-guides",
+        "Lock / Unlock Guides"
+      ],
+      [
+        "clear-guides",
+        "Clear All Guides"
+      ],
+      [
+        "snap-guides",
+        "Toggle Snap to Guides"
+      ],
+      [
+        "toggle-pixel-grid",
+        "Show / Hide Pixel Grid"
+      ],
+      [
+        "snap-pixel-grid",
+        "Toggle Snap to Pixel Grid"
+      ]
+    ]
+  }
+]

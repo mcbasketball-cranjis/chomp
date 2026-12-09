@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 if (process.platform !== 'darwin') throw new Error('Preparing the Icon Composer asset requires a macOS build host.');
 const archive = path.resolve('assets/chomp.icon.zip');
@@ -43,7 +44,12 @@ try {
   await fs.mkdir(path.dirname(destination), { recursive: true });
   await fs.rm(destination, { recursive: true, force: true });
   await fs.cp(source, destination, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
-  console.log('Prepared layered Icon Composer asset:', destination);
+  const digest=createHash('sha256').update(await fs.readFile(archive)).digest('hex');
+  await fs.writeFile(path.resolve('build/mac-icon-source.sha256'),digest+'\n');
+  console.log('Prepared current layered Icon Composer asset:', destination, digest);
 } finally {
   await fs.rm(temp, { recursive: true, force: true });
 }
+
+// The same native preparation step is used by PR and release packaging.
+await import('./prepare-mac-glass.mjs');

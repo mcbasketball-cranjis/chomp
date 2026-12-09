@@ -281,19 +281,19 @@ export function smoothCoverageContours(coverage, width, height, tolerance = .35,
       const crossings = [];
       if (a !== b) crossings.push({
         edge: 0, key: 'h:' + x + ',' + y,
-        point: [x - 1 + lerp(tl, tr), y - 1]
+        point: [x - .5 + lerp(tl, tr), y - .5]
       });
       if (b !== c) crossings.push({
         edge: 1, key: 'v:' + (x + 1) + ',' + y,
-        point: [x, y - 1 + lerp(tr, br)]
+        point: [x + .5, y - .5 + lerp(tr, br)]
       });
       if (d !== c) crossings.push({
         edge: 2, key: 'h:' + x + ',' + (y + 1),
-        point: [x - 1 + lerp(bl, br), y]
+        point: [x - .5 + lerp(bl, br), y + .5]
       });
       if (a !== d) crossings.push({
         edge: 3, key: 'v:' + x + ',' + y,
-        point: [x - 1, y - 1 + lerp(tl, bl)]
+        point: [x - .5, y - .5 + lerp(tl, bl)]
       });
       if (crossings.length === 2) {
         add(crossings[0], crossings[1]);

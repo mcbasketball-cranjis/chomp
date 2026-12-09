@@ -10,8 +10,8 @@ if (process.platform === 'win32') {
   if (!/provider:\s*github/.test(config) || !/owner:\s*mcbasketball-cranjis/.test(config) || !/repo:\s*chomp/.test(config)) {
     throw new Error('Windows package is missing its GitHub auto-update feed');
   }
-  const latest = JSON.parse(await fs.readFile(path.join(release, 'latest.yml'), 'utf8'));
   const current = JSON.parse(await fs.readFile('package.json', 'utf8')).version;
+  const latest = JSON.parse(await fs.readFile(path.join(release, /-(?:beta|rc)\.\d+$/.test(current)?'beta.yml':'latest.yml'), 'utf8'));
   if (latest.version !== current || !latest.files?.[0]?.sha512 || !latest.files?.[0]?.url?.endsWith('-Setup.exe')) {
     throw new Error('Windows release auto-update metadata is invalid');
   }
@@ -36,8 +36,11 @@ if (process.platform === 'darwin') {
     if (icon.toString('ascii', 0, 4) !== 'icns') throw new Error('Invalid macOS icon.');
   }
 }
-for (const test of ['tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs']) {
-  const result = spawnSync(process.execPath, [test], { stdio: 'inherit', env: { ...process.env, CHOMP_TEST_EXECUTABLE: executable } });
-  if (result.status !== 0) process.exit(result.status || 1);
+for (const test of ['tests/document-desktop.cjs','tests/desktop.cjs', 'tests/vector-desktop.cjs', 'tests/folder-desktop.cjs', 'tests/appearance-size.cjs']) {
+  console.log(`Starting packaged regression: ${test}`);
+  const result = spawnSync(process.execPath, [test], { stdio: 'inherit', timeout: 300000, killSignal: 'SIGKILL', env: { ...process.env, CHOMP_TEST_EXECUTABLE: executable } });
+  if (result.error) throw new Error(`Packaged regression ${test}: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`Packaged regression ${test} failed: ${result.status ?? result.signal}`);
+  console.log(`Completed packaged regression: ${test}`);
 }
 console.log(`Packaged ${process.platform}/${process.arch} app verified.`);

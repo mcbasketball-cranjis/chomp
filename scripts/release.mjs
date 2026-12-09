@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version.');
+if (!/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.[1-9]\d*)?$/.test(version)) throw new Error('Invalid release version.');
+const beta=/-(?:beta|rc)\.\d+$/.test(version);
 const tag = `v${version}`;
 
 function gh(...args) {
@@ -11,7 +12,8 @@ function gh(...args) {
   return result.stdout.trim();
 }
 
-const state = JSON.parse(gh('release', 'view', tag, '--json', 'assets,isDraft,tagName'));
+const state = JSON.parse(gh('release', 'view', tag, '--json', 'assets,isDraft,tagName,isPrerelease'));
+if (state.isPrerelease!==beta) throw new Error('Release channel does not match version.');
 if (state.tagName !== tag) throw new Error('Unexpected release tag.');
 if (!state.isDraft) {
   console.log(`Release ${tag} is already published.`);
@@ -29,13 +31,14 @@ const required = [
   `Chomp-${version}-win-x64-Portable.zip`,
   `Chomp-${version}-win-x64.zip`,
   'Chomp-Windows-Signing-Kit.zip',
-  'latest.yml',
+  'Chomp-document-runtime-source.tar.gz',
+  beta?'beta.yml':'latest.yml',
 ];
 // A configured Partner Center identity makes the MSIX an expected asset on
 // every future release. Without that identity, omit it rather than upload an
 // unusable package with a fabricated publisher.
 const hasStoreIdentity = await fs.access('store/identity.json').then(() => true, () => false);
-if (hasStoreIdentity) {
+if (hasStoreIdentity&&!beta) {
   required.push('Chomp-' + version + '-win-x64-Store-unsigned.msix');
 }
 const assets = new Map((state.assets || []).map(asset => [asset.name, asset]));
@@ -43,7 +46,9 @@ const missing = required.filter(name => !assets.has(name) || (typeof assets.get(
 if (missing.length) throw new Error('Refusing to publish incomplete release. Missing or empty assets: ' + missing.join(', '));
 
 console.log(`Validated ${required.length} required Windows/macOS files (${assets.size} uploaded assets total).`);
-gh('release', 'edit', tag, '--draft=false', '--title', `Chomp ${version}`, '--notes-file', 'RELEASE_NOTES.md');
-const confirmed = JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,url'));
+if (process.argv.includes('--verify-only')) { console.log('All required assets verified; release remains a draft.'); process.exit(0); }
+gh('release', 'edit', tag, '--draft=false', ...(beta?['--prerelease','--latest=false']:['--prerelease=false','--latest=true']), '--title', `Chomp ${version}`, '--notes-file', 'RELEASE_NOTES.md');
+const confirmed = JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,isPrerelease,url'));
+if (confirmed.isPrerelease!==beta) throw new Error('Published channel mismatch.');
 if (confirmed.isDraft) throw new Error('Release remains a draft after publishing request.');
 console.log(`Published Chomp ${version}: ${confirmed.url}`);

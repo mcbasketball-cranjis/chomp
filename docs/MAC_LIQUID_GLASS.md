@@ -1,0 +1,5 @@
+# Native macOS Liquid Glass
+
+Chomp builds its own universal Node-API bridge using the public macOS 26 AppKit NSGlassEffectView. There are no private selectors, external native dependencies or renderer access to native handles. The bridge is built when preparing the native Mac icon with Xcode 26. Both Intel and Apple Silicon packages carry the same universal module. Native glass is placed behind Chromium, and only the titlebar and navigation/sidebar reveal it; the canvas and editing workspaces stay opaque. Unsupported systems and Reduce Transparency use the opaque theme. Windows/Linux are unchanged.
+
+Local development on macOS: select Xcode 26, run `node scripts/prepare-mac-glass.mjs`, then `pnpm build` and `pnpm start`. For manual QA on macOS 26, verify titlebar traffic lights, resize, maximize, sidebar collapse, light/dark appearance, Reduce Transparency (refocus window), and Studio color fidelity. The macOS 15 CI runner validates compilation, packaging and safe fallback but cannot prove the macOS 26 visual effect.

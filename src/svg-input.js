@@ -26,13 +26,14 @@ export async function decodeSvgBitmap(bytes) {
   }
   const viewBox = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
   const hasViewBox = viewBox.length === 4 && viewBox.every(Number.isFinite) && viewBox[2] > 0 && viewBox[3] > 0;
-  const numeric = value => /^\d+(?:\.\d+)?(?:px)?$/i.test(value || '') ? parseFloat(value) : 0;
+  const numeric = value => {const m=String(value||'').trim().match(/^(\d+(?:\.\d+)?)(px|pt|pc|in|cm|mm)?$/i);return m?Number(m[1])*({pt:96/72,pc:16,in:96,cm:96/2.54,mm:96/25.4,px:1}[m[2]?.toLowerCase()]||1):0;};
   let width = numeric(svg.getAttribute('width')) || (hasViewBox ? viewBox[2] : 512);
   let height = numeric(svg.getAttribute('height')) || (hasViewBox ? viewBox[3] : 512);
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) throw new Error('Invalid SVG dimensions.');
   const factor = Math.min(1, 8192 / Math.max(width, height), Math.sqrt(32_000_000 / (width * height)));
   width = Math.max(1, Math.round(width * factor));
   height = Math.max(1, Math.round(height * factor));
+  if(!hasViewBox)svg.setAttribute('viewBox','0 0 '+(numeric(svg.getAttribute('width'))||width)+' '+(numeric(svg.getAttribute('height'))||height));
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String(height));
   if (!svg.hasAttribute('xmlns')) svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');

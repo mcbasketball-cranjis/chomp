@@ -23,15 +23,13 @@ No external tool installation or media upload is required. The existing
 preserved. The video encoder and source terms are documented in
 [Bundled FFmpeg](docs/BUNDLED_FFMPEG.md).
 
-## Image Cleanup
+## Metadata editor
 
-The Image Cleanup workspace reduces mild photographic noise in smooth areas while protecting strong edges and alpha boundaries. It runs in the existing local JavaScript image worker without external libraries, model downloads, or uploads. Adjust the strength and use the comparison slider; the preview reports pixel-level PSNR and percentage of modified pixels **before** export encoding. The processing stage retains dimensions, preserves alpha values, and has a 40 dB PSNR floor. Lossy output, resizing and other optional transformations can change final fidelity. Default PNG export avoids additional lossy compression.
-
-Cleanup also works as an optional toggle in Compress, Convert and Vectorize (raster paths); video and original SVG passthrough are unaffected. Cleanup is disabled in replace-originals mode and has a 24-megapixel processing limit. This is an ordinary image restoration tool, not a SynthID detector or watermark removal guarantee. Chomp's existing re-encoding can discard metadata; edited exports are derivatives and originals should be kept for provenance.
+The Metadata workspace replaces Image Cleanup. It reads recorded EXIF camera and lens information (including iPhone photos in supported containers), capture timestamps, exposure, focal length, ISO and software without rewriting the source. Edit title, description, credit, copyright, keywords and rating per selected JPEG, PNG or WebP image; export a standard XMP sidecar through a native save dialog. This leaves the original image, embedded metadata and provenance intact. Camera and lens corrections can be entered manually even when original EXIF values are missing. These are explicitly labeled user-supplied annotations in a separate Chomp XMP namespace, not replacement EXIF capture fields or verified provenance. Existing sidecars are not overwritten. Import supported fields from an existing XMP sidecar (up to 1 MB) into the selected image's draft. AVIF and HEIC/HEIF support bounded, single-Exif-item ISO-BMFF inspection; HEIC/HEIF files may be added individually or dropped while in Metadata, and are metadata-only with no pixel preview or conversion. Metadata inspection supports files up to 64 MB. The JPEG-only embedded EXIF export creates a new copy with manually entered camera/lens, exposure, date, description, credit and copyright tags. It retains the compressed pixel stream, unrelated segments and existing TIFF offsets; blank fields keep existing values. Recognized possible signed provenance manifests, malformed EXIF and oversized APP1 segments are rejected. The optional iPhone model and camera-category reference selector covers 11 through 18 Pro/Pro Max, including mini, Plus, e, Air and SE variants. It does not claim that edited values authenticate the capture, and exact Apple lens strings or optical settings are not guessed. Title, keywords and rating use XMP sidecars. Other formats are inspection/sidecar only.
 
 ## Image metadata
 
-When a JPEG, PNG or WebP preview is loaded, Chomp inspects recognized source metadata containers locally. A compact banner lists detected EXIF, XMP, text, comments or Photoshop/IPTC data, and flags possible provenance containers when recognized. The information icon works with hover and keyboard focus. No files, metadata values or verification requests are sent anywhere. This is a container-level indication, not a complete metadata inventory or signature validation; AVIF, SVG, video, oversized previews and other unsupported inputs are not scanned. Existing raster re-encoding generally omits source metadata, so no redundant removal toggle is needed. Preserve originals for provenance. The scan does not detect SynthID.
+When a JPEG, PNG or WebP preview is loaded, Chomp inspects recognized source metadata containers locally. A compact banner lists detected EXIF, XMP, text, comments or Photoshop/IPTC data, and flags possible provenance containers when recognized. The information icon works with hover and keyboard focus. No files, metadata values or verification requests are sent anywhere. This is a container-level indication, not a complete metadata inventory or signature validation; AVIF, SVG, video, oversized previews and other unsupported inputs are not scanned. Existing raster re-encoding generally omits source metadata; use the Metadata workspace to inspect original data and export descriptive metadata separately. Preserve originals for provenance. The scan does not detect SynthID.
 
 ## Appearance and size limits
 
@@ -175,3 +173,33 @@ powershell.exe -NoProfile -File ".\Sign-Locally.ps1" -Installed
 ```
 
 The script reuses an existing Chomp/GatorSqoosh local signing key when available. No private key is distributed, trust is not installed, and security policy is not changed. Signing a setup executable does not sign the app inside it. Updates replace executables, so sign new copies again as needed. A self-signed file may still be blocked by SmartScreen or company policy.
+
+### Development preview: document imports, Settings and Chomp Studio (Alpha)
+
+- Integrated Settings includes startup workspace, theme, default quality, PDF import, brush size, canvas background, zoom, update checks and channel. The in-app feedback composer submits name, email, message and optional app/OS context to the existing Pajić inquiry endpoint; no file or log upload.
+- EPS import uses separately installed Inkscape with EPS support; Ghostscript may be required. Import trusted EPS files only.
+- Enable **Extract PDF pictures** to import embedded raster images as PNG with separately installed Poppler `pdfimages`. This does not render PDF pages, combine separate soft masks, extract vector drawings or recursively import documents from folders. Source files remain unchanged; temporary files are removed on clear or normal exit.
+- **Chomp Studio (Alpha)** is a local canvas editor with image layers, rectangles, ellipses, brush, text, move, opacity, layer ordering, hide/delete, undo/redo and multiple export formats. Documents support editable project files and are limited to 4096 pixels per edge. Existing output files are never overwritten.
+
+Studio export presets now include PNG, JPEG, WebP, multi-resolution ICO, and editable SVG for shape/text/brush-only documents. Image layers can include imported ICO artwork. SVG is not a raster-to-vector converter; use Vectorize for that.
+
+ICO is also available as an input and output in the regular image queue; unchanged ICO-to-ICO exports retain their original frames, while new icon exports use PNG-backed multi-size ICO. Icons are excluded from in-place replacement to protect existing resources.
+Studio offers canvas crop/resize, contextual photo and shape properties, non-destructive adjustments, solid background removal, alignment, layer duplication and zoom. Supported SVG shapes import as editable layers; complex SVGs can be rasterized with explicit approval.
+
+Studio now supports editable .chomp projects with embedded PNG image assets, unsaved-change protection, cubic pen and point editing, paint-to-hide/restore masks, and common layer blend modes. SVG import supports common solid-fill paths/shapes, relative and shorthand curves, and common transforms; unsupported SVG features (including gradients, text and complex styles) require explicit raster fallback. Painted masks and common blend modes are preserved in projects and raster export; vector-only SVG export also serializes these as masks and blend styles. Complex SVG imports still require raster fallback. Project files are saved as new files rather than overwriting existing ones.
+
+## Chomp Beta Program
+
+Settings → Updates → Beta program opts into preview offers. Stable is default. Beta builds use `vMAJOR.MINOR.PATCH-beta.N` tags and GitHub prereleases; stable releases remain latest. Installed Windows and Mac apps download and install previews in-app; portable versions use the official installer URL; opting out stops future beta offers without downgrading. A beta build can receive a newer stable version. Microsoft Store installations remain Store-managed. Beta assets are public, not invite-only. Publish a preview only from an explicit matching beta tag after CI passes. Beta releases use beta.yml and do not submit to the Store. Stable releases retain latest.yml and their existing updater.
+
+Native EPS/PDF packaging is gated on approved checksum-locked redistributable helpers for every target. See `docs/DOCUMENT_TOOLS.md`. Development can use external tools; release builds will not publish without the native bundles.
+
+Existing Chomp 2.5.0 installations do not contain the channel selector. The first beta can be installed manually by testers, or a separate stable updater-only bootstrap release can expose the channel selector before 2.6.0. Neither is published by this PR.
+
+The corrected beta updater in 2.5.2 and 2.6.0-beta.2 uses the existing verified macOS ZIP replacement or a release-pinned Windows updater feed. Portable and Microsoft Store installations retain their existing rules. On 2.5.1 select Stable once to receive 2.5.2, then rejoin Beta.
+
+Studio is a first-class workspace in the main shell; it preserves the document when switching tabs. The toolbar exposes tool-specific shortcuts and cursors, and brush/mask controls affect rendered strokes, projects and SVG export.
+
+PDF picture extraction is a batch-level toggle under Options. PDF-only drops and picker selections auto-extract; mixed selections keep PDFs pending until the toggle is enabled. Clear all resets the toggle. EPS-only input defaults to SVG. The standalone document runtime is packaged locally, with actual conversion and packaged UI tests required before release. See `docs/DOCUMENT_RUNTIME.md` for implementation and source requirements.
+
+Settings → About shows the installed version, publisher, local-processing privacy information, open-source credits, full packaged license texts and release/source links. The macOS About Chomp menu opens the same page.

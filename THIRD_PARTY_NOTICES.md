@@ -23,3 +23,7 @@ codec libraries. See [bundled FFmpeg details](docs/BUNDLED_FFMPEG.md),
 and source references shipped with the packaged video engine.
 
 H.264/HEVC/AV1 patent rights can apply separately from source licenses.
+
+## Standalone document conversion helper
+
+The separate file-oriented document CLI uses MuPDF.js 1.28.6 and wghostscript 0.2.0, both under AGPL-3.0-or-later. See `document-runtime/SOURCE.md` and the notices shipped with the independent helper for source/build instructions and upstream licensing. Chomp does not import these libraries into its application process.

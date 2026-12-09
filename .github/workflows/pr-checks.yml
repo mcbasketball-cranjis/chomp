@@ -43,10 +43,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - name: Validate real bundled EPS and PDF conversion
+        run: |
+          pnpm prepare:documents
+          pnpm test:documents:real
       - run: pnpm build
       - run: node node_modules/electron/install.js
       - run: xvfb-run --auto-servernum pnpm test:vector
       - run: xvfb-run --auto-servernum pnpm test:desktop
+      - run: xvfb-run --auto-servernum node tests/document-desktop.cjs
       - name: Test real mixed photo/video bulk compression in one queue
         run: |
           sudo apt-get update -qq
@@ -55,9 +60,18 @@ jobs:
 
       - run: xvfb-run --auto-servernum pnpm test:folders
       - run: xvfb-run --auto-servernum pnpm test:appearance
+      - name: Upload visual audit snapshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: chomp-linux-visual-audit
+          path: test-results/Studio-*.png
+          if-no-files-found: ignore
 
   mac-icon:
-    runs-on: macos-15-intel
+    needs: validate
+    runs-on: macos-26-intel
     timeout-minutes: 40
     # Only ad-hoc signing: no Apple Developer credentials or signing secrets in PR jobs.
     env:
@@ -91,13 +105,26 @@ jobs:
           pnpm dist:mac
           pnpm test:ffmpeg:package
           node scripts/verify-dmg.mjs x64
+          pnpm test:package
           node scripts/test-mac-updater.mjs
+      - name: Archive packaged macOS visual audit
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: chomp-macos26-visual-audit
+          path: |
+            test-results/Studio-*.png
+            test-results/Chomp-*.png
+            test-results/*regression-failure.png
+          if-no-files-found: ignore
       - name: Cross-build and verify Apple Silicon package with native layered icon
         run: |
           pnpm exec electron-builder --mac dmg zip --arm64 --publish never
           node scripts/verify-dmg.mjs arm64
 
   windows-updater:
+    needs: validate
     runs-on: windows-2022
     timeout-minutes: 30
     steps:

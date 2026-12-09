@@ -1,0 +1,4 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {documentSelection}=require('../electron/document-selection.cjs');
+test('PDF-only input enables extraction without a persistent preference',()=>{assert.equal(documentSelection(['a.PDF','b.pdf']).extractPdf,true);assert.equal(documentSelection(['a.pdf','b.png']).extractPdf,false);assert.equal(documentSelection(['a.pdf','b.png'],{extractPdf:true}).extractPdf,true);assert.equal(documentSelection(['a.pdf'],{metadataOnly:true}).metadataOnly,false);assert.equal(documentSelection(['a.eps']).onlyEps,true);assert.equal(documentSelection([]).onlyPdf,false);});
+
+test('Illustrator and EPS-only selections route to vector ingestion without PDF picture extraction',()=>{for(const p of [['logo.ai'],['logo.AI','logo.EPS']]){const s=documentSelection(p,{metadataOnly:true});assert.equal(s.onlyEps,true);assert.equal(s.metadataOnly,false);assert.equal(s.extractPdf,false);}});

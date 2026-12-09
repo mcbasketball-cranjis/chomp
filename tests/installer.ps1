@@ -37,10 +37,6 @@ try {
   $env:CHOMP_TEST_EXECUTABLE = $taskExe
   node scripts/verify-package.mjs
   if ($LASTEXITCODE -ne 0) { throw 'Installed application tests failed.' }
-  if ((Get-Content package.json -Raw | ConvertFrom-Json).version -eq '2.5.2') {
-    node tests/beta-update-smoke.cjs
-    if ($LASTEXITCODE -ne 0) { throw 'Installed beta download test failed.' }
-  }
   $taskShortcut = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\Chomp.lnk'
   if (-not (Test-Path -LiteralPath $taskShortcut)) { throw 'Start menu shortcut was not created.' }
 } finally {

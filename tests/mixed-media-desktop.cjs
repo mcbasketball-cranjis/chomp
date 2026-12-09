@@ -51,7 +51,7 @@ function cmd(file,args){
         };
       },{files,folders,output});
     }
-    async function runBatch({folderMode,folder,output}){
+    async function runBatch({folderMode,folder,output,preset=false}){
       await fs.mkdir(output,{recursive:true});
       await setDialogs({files:folder?[]:[image,video],folders:folder?[folder]:[],output});
       await page.click(folder?'#add-folder':'#add');
@@ -67,9 +67,7 @@ function cmd(file,args){
         await expect(page.locator('#quick-panel')).toBeVisible();
         await page.locator('[name="folder-mode"][value="'+folderMode+'"]').check();
       }
-      await page.selectOption('#format','webp');
-      await page.selectOption('#video-codec','vp9');
-      await page.selectOption('#video-format','webm');
+      if(preset){await expect(page.locator('#format')).toHaveValue('webp');await expect(page.locator('#video-codec')).toHaveValue('vp9');await expect(page.locator('#video-format')).toHaveValue('webm');await expect(page.locator('#target-width')).toHaveValue('128');}else{await page.selectOption('#format','webp');await page.selectOption('#video-codec','vp9');await page.selectOption('#video-format','webm');}
       await page.click('#folder');
       await page.click('#compress');
       await expect(page.locator('#cancel')).toHaveText('Stop',{timeout:10000});
@@ -89,7 +87,7 @@ function cmd(file,args){
         path.join(outDir,encodedVideo)]).trim();
       assert.equal(probeOut,'vp9','Output must contain an actual VP9 stream');
       const webp=await fs.readFile(path.join(outDir,encodedImage));
-      assert.equal(webp.toString('ascii',0,4),'RIFF','Image should be encoded as WebP');
+      assert.equal(webp.toString('ascii',0,4),'RIFF','Image should be encoded as WebP');if(preset){const meta=await require('sharp')(webp).metadata();assert.equal(meta.width,128);assert.equal(meta.height,128);}
       assert.deepEqual(await fs.readFile(image),imageOriginal);
       assert.deepEqual(await fs.readFile(video),videoOriginal);
       console.log('PASS mixed media '+(folderMode||'individual files')+
@@ -102,7 +100,16 @@ function cmd(file,args){
     await fs.mkdir(folder);
     await fs.copyFile(image,path.join(folder,'sample.png'));
     await fs.copyFile(video,path.join(folder,'clip.avi'));
-    await runBatch({folderMode:'copy',folder,output:path.join(work,'output-folder')});
+    // Build a mixed-media recipe before importing its files, navigating
+    // sections out of order to verify this is not a linear wizard.
+    await page.click('#preset-wizard');await expect(page.locator('#pw-body .pw-media input:checked')).toHaveCount(2);
+    await page.getByRole('button',{name:'Encoding & tracing',exact:true}).click();
+    await page.selectOption('#pw-body [data-field="video-codec"]','vp9');await page.selectOption('#pw-body [data-field="video-format"]','webm');
+    await page.getByRole('button',{name:'Dimensions',exact:true}).click();await page.check('#pw-body [data-field="resize"]');await page.selectOption('#pw-body [data-field="resize-mode"]','pad');await page.fill('#pw-body [data-field="target-width"]','128');await page.fill('#pw-body [data-field="target-height"]','128');
+    await page.getByRole('button',{name:'Images & PDF',exact:true}).click();await page.selectOption('#pw-body [data-field="format"]','webp');
+    await page.getByRole('button',{name:'Name & review',exact:true}).click();await page.locator('#pw-body input[type=text]').first().fill('Mixed folder recipe');await page.click('#pw-next');
+    await page.selectOption('#preset-select',{label:'Mixed folder recipe'});
+    await runBatch({folderMode:'copy',folder,output:path.join(work,'output-folder'),preset:true});
     assert.deepEqual(await fs.readFile(path.join(folder,'sample.png')),imageOriginal);
     assert.deepEqual(await fs.readFile(path.join(folder,'clip.avi')),videoOriginal);
     assert.deepEqual(errors,[],'No renderer errors');

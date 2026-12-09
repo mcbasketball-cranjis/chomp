@@ -192,4 +192,4 @@ async function installMacUpdate(stage) {
   }
 }
 
-module.exports = { installedBundle, macInstallMode, stageMacUpdate, installMacUpdate, verifyMacBundle };
+module.exports = { installedBundle, macInstallMode, stageMacUpdate, installMacUpdate, verifyMacBundle, openVerifiedUrl };

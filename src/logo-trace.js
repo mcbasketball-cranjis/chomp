@@ -47,16 +47,16 @@ function lineMatch(rgb, seed, matte) {
 }
 function backgroundStats(image, matte) {
   const {data}=image, n=data.length/4, stride=Math.max(1,Math.ceil(n/24000));
-  let near=0,opaque=0,transparent=0,sampled=0;
+  let near=0,opaque=0,transparent=0,sampled=0,peak=0,strong=0,strongNear=0;for(let p=3;p<data.length;p+=4)peak=Math.max(peak,data[p]);
   for(let i=0;i<n;i+=stride){
     const p=i*4,alpha=data[p+3];sampled++;
-    if(alpha<=8)transparent++;
+    if(alpha<=8)transparent++;if(alpha>=Math.max(9,peak*.8)){strong++;if(colorDistance2(colorAt(data,i),matte)<29*29*3)strongNear++;}
     if(alpha>=240){
       opaque++;
       if(colorDistance2(colorAt(data,i),matte)<29*29*3)near++;
     }
   }
-  return {nearFraction:near/sampled,opaqueFraction:opaque/sampled,transparentFraction:transparent/sampled};
+  return {nearFraction:near/sampled,opaqueFraction:opaque/sampled,strongFraction:strong/sampled,strongNearFraction:strong?strongNear/strong:0,transparentFraction:transparent/sampled};
 }
 function binColors(image, matte, matteAware, detail, colorLimit = 0) {
   const {data}=image,n=data.length/4,stride=Math.max(1,Math.ceil(n/40000));
@@ -71,13 +71,16 @@ function binColors(image, matte, matteAware, detail, colorLimit = 0) {
     if(matteAware && colorDistance2(rgb,matte)<53*53)continue;
     const key=(rgb[0]>>4)*256+(rgb[1]>>4)*16+(rgb[2]>>4);
     let bin=bins.get(key);
-    if(!bin){bin={n:0,r:0,g:0,b:0};bins.set(key,bin);}
+    if(!bin){bin={n:0,core:0,r:0,g:0,b:0};bins.set(key,bin);}
+    const x=i%image.width,y=Math.floor(i/image.width);
+    if(x>0&&x+1<image.width&&y>0&&y+1<image.height &&
+       [i-1,i+1,i-image.width,i+image.width].every(j=>data[j*4+3]>=alpha-12&&colorDistance2(rgb,colorAt(data,j))<=18*18))bin.core++;
     bin.n++;bin.r+=rgb[0];bin.g+=rgb[1];bin.b+=rgb[2];count++;
   }
   if(count<3)return null;
   const candidates=[...bins.values()].map(bin=>({
-    n:bin.n,rgb:[Math.round(bin.r/bin.n),Math.round(bin.g/bin.n),Math.round(bin.b/bin.n)]
-  })).sort((a,b)=>b.n*(matteAware?colorDistance2(b.rgb,matte):65536)-a.n*(matteAware?colorDistance2(a.rgb,matte):65536));
+    n:bin.n,core:bin.core,rgb:[Math.round(bin.r/bin.n),Math.round(bin.g/bin.n),Math.round(bin.b/bin.n)]
+  })).sort((a,b)=>b.core-a.core||b.n-a.n);
   const maxColors=colorLimit ? Math.min(12, colorLimit) : detail==='simple'?3:detail==='detailed'?6:5;
   const seeds=[];
   for(const candidate of candidates){
@@ -85,7 +88,11 @@ function binColors(image, matte, matteAware, detail, colorLimit = 0) {
     const rgb=candidate.rgb;
     if(matteAware && colorDistance2(rgb,matte)<65*65)continue;
     const error=seeds.length?Math.min(...seeds.map(seed=>matteAware?lineMatch(rgb,seed,matte).error:Math.sqrt(colorDistance2(rgb,seed)))):Infinity;
-    if(error>37)seeds.push(rgb);
+    // A frequent, locally flat color is an actual ink, even if it lies
+    // on another ink's matte-to-color line (e.g. two shades of red).
+    const direct=seeds.length?Math.min(...seeds.map(seed=>Math.sqrt(colorDistance2(rgb,seed)))):Infinity;
+    const solid=candidate.core>=Math.max(4,Math.ceil(count*.008))&&candidate.core>=candidate.n*.45;
+    if(direct>30&&(error>37||solid))seeds.push(rgb);
     if(seeds.length>=maxColors)break;
   }
   if(!seeds.length)return null;
@@ -130,7 +137,7 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   const opaqueBackground=corners.opaque&&corners.consistent&&stats.nearFraction>=(overrides.force?.08:.45)&&stats.opaqueFraction>.96;
   // Explicit Logo & text mode accepts lower background coverage, but still
   // requires a coherent matte and a few stable ink colors.
-  const transparentLogo=stats.transparentFraction>(overrides.force?.01:.12)&&stats.opaqueFraction>.015;
+  const transparentLogo=stats.transparentFraction>(overrides.force?.01:.12)&&stats.strongFraction>.015;
   if(!opaqueBackground&&!transparentLogo)return null;
   // The background remover keeps RGB while clearing alpha. On a JPEG the
   // resulting transparent corner may still be white: reuse that matte so
@@ -138,7 +145,7 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   const hintedMatte = Array.isArray(matteHint) && matteHint.length === 3 &&
     matteHint.every(value => Number.isFinite(value) && value >= 0 && value <= 255) ? matteHint : null;
   const recoveredMatte = transparentLogo && (!!hintedMatte ||
-    (corners.consistent && corners.rgb.some(value => value > 30)));
+    (corners.consistent && corners.rgb.some(value => value > 30) && stats.strongNearFraction<.8));
   const matteAware = opaqueBackground || recoveredMatte;
   const matte = opaqueBackground ? corners.rgb :
     recoveredMatte ? (hintedMatte || corners.rgb) : [0,0,0];
@@ -149,12 +156,17 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
   // Keep the actual antialias coverage for each ink. Binary segmentation alone
   // destroys narrow glyph curves, joins adjacent letters and shifts strokes.
   // Use Uint8 arrays to bound memory even for six detailed ink layers.
-  const coverage=matteAware?seeds.map(()=>new Uint8Array(width*height)):null;
+  // Genuine PNG alpha is itself coverage. Previously this path fell back
+  // to a binary outline for transparent artwork, dropping fractional edges.
+  // Leave truly hard-edged source artwork on the existing geometric tracer.
+  let hasFractionalAlpha=false;
+  if(transparentLogo&&!matteAware)for(let i=3;i<data.length;i+=4)if(data[i]>0&&data[i]<maximumAlpha){hasFractionalAlpha=true;break;}
+  const coverage=matteAware||hasFractionalAlpha?seeds.map(()=>new Uint8Array(width*height)):null;
   const support=new Uint32Array(seeds.length);
   let retainedMattePixels=0;
   for(let i=0;i<indices.length;i++){
     const p=i*4,alpha=data[p+3];
-    if(alpha<Math.max(8,maximumAlpha*.34))continue;
+    if(alpha<Math.max(1,maximumAlpha*(coverage ? .08 : .34)))continue;
     const rgb=colorAt(data,i);
     if(matteAware&&colorDistance2(rgb,matte)<32*32) {
       // Edge-only removal intentionally retains enclosed background islands
@@ -169,14 +181,17 @@ export function flatLogoLayers(image, detail='balanced', matteHint=null, overrid
       // Weak but real edge coverage is useful to interpolate the 50% boundary.
       // Do not throw away everything below the hard binary 42% cutoff.
       if(match.coverage<.06)continue;
-      if(match.error<bestError){bestError=match.error;best=c;bestCoverage=match.coverage;}
+      // Prefer a true color match over a projected matte match. Exact
+      // pastel interiors must not become translucent darker ink.
+      const score=match.error+Math.sqrt(colorDistance2(rgb,seeds[c]))*.24;
+      if(score<bestError){bestError=score;best=c;bestCoverage=match.coverage;}
     }
-    if(best>=0 && bestError < (matteAware?45:34)){
+    if(best>=0 && (matteAware?lineMatch(rgb,seeds[best],matte).error:Math.sqrt(colorDistance2(rgb,seeds[best]))) < (matteAware?45:34)){
       if(coverage){
-        const visibleCoverage=clamp(bestCoverage,0,1)*(alpha/255);
+        const visibleCoverage=clamp(bestCoverage,0,1)*(alpha/Math.max(1,maximumAlpha));
         coverage[best][i]=Math.round(visibleCoverage*255);
       }
-      if(bestCoverage>=.42){indices[i]=best;support[best]++;}
+      if(bestCoverage>=.42&&alpha>=maximumAlpha*.42){indices[i]=best;support[best]++;}
     }
   }
   removeSpeckles(indices,width,height,Math.max(2,Math.min(7,Math.round(width*height*.000012))));

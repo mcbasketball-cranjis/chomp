@@ -9,8 +9,9 @@ import avifEncoder from '@jsquash/avif/codec/enc/avif_enc.js';
 import { initEmscriptenModule } from '@jsquash/avif/utils.js';
 import { defaultOptions as avifOptions } from '@jsquash/avif/meta.js';
 import avifWasm from '@jsquash/avif/codec/enc/avif_enc.wasm?url';
+import { encodeIco,icoFrames } from './ico.js';
 import { fitImage } from './fit-size.js';
-import { cleanupImage } from './image-cleanup.js';
+import {resizeGeometry} from './resize-recipe.js';
 import { removeBackgroundColor, traceImageData, tracePreset } from './vectorize.js';
 import { normalizeTraceOptions, tracePixelBudget } from './trace-options.js';
 import { sampleSolidMatte } from './logo-trace.js';
@@ -32,34 +33,27 @@ function validateSvg(bytes) {
   return source;
 }
 
-self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize, maxBytes, traceDetail, traceOptions, traceEditable, removeBackground, bgTolerance, bgMode, bgColor, cleanup, bitmap: decodedBitmap } }) => {
+self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize, resizeRecipe, maxBytes, traceDetail, traceOptions, traceEditable, removeBackground, bgTolerance, bgMode, bgColor, bitmap: decodedBitmap } }) => {
   let bitmap;
   try {
-    if (!['jpg', 'png', 'webp', 'avif', 'svg'].includes(format)) throw new Error('Unsupported output format.');
+    if (!['jpg', 'png', 'webp', 'avif', 'svg', 'ico'].includes(format)) throw new Error('Unsupported output format.');
     if (removeBackground && format === 'jpg') throw new Error('JPEG cannot preserve transparency. Choose PNG, WebP, AVIF, or SVG.');
     const svgSource = sourceFormat === 'svg';
     if (svgSource) validateSvg(bytes);
     const signature = new Uint8Array(bytes.buffer, bytes.byteOffset, Math.min(32, bytes.byteLength));
     const type = svgSource ? 'image/svg+xml' : signature[0] === 0xff && signature[1] === 0xd8 ? 'image/jpeg' : signature[0] === 0x89 && signature[1] === 0x50 ? 'image/png' : String.fromCharCode(...signature.slice(0, 4)) === 'RIFF' ? 'image/webp' : 'image/avif';
-    if (!svgSource && typeof ImageDecoder !== 'undefined' && await ImageDecoder.isTypeSupported(type)) {
+    if (!svgSource && sourceFormat!=='ico' && typeof ImageDecoder !== 'undefined' && await ImageDecoder.isTypeSupported(type)) {
       const decoder = new ImageDecoder({ data: bytes, type });
       try { await decoder.tracks.ready; if (decoder.tracks.selectedTrack?.animated) throw new Error('Animated images are not supported. Choose a still image.'); }
       finally { decoder.close(); }
     }
-    if (svgSource && !decodedBitmap) throw new Error('SVG needs document-side image decoding.');
+    if ((svgSource||sourceFormat==='ico') && !decodedBitmap) throw new Error('SVG needs document-side image decoding.');
     bitmap = decodedBitmap || await createImageBitmap(new Blob([bytes], { type }), { imageOrientation: 'from-image' });
     if (bitmap.width * bitmap.height > 160_000_000) throw new Error('Image exceeds the 160 megapixel limit. Resize it before adding.');
-    const scale = maxSize ? Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height)) : 1;
-    const width = Math.max(1, Math.round(bitmap.width * scale)), height = Math.max(1, Math.round(bitmap.height * scale));
+    const geometry=resizeGeometry(bitmap.width,bitmap.height,maxSize,resizeRecipe),width=geometry.w,height=geometry.h;
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bitmap, 0, 0, width, height); bitmap.close(); bitmap = null;
-    let cleanupMetrics=null;
-    if(cleanup?.enabled && (!svgSource || format!=='svg')){
-      const pixels=ctx.getImageData(0,0,width,height);
-      cleanupMetrics=cleanupImage(pixels,cleanup);
-      ctx.putImageData(pixels,0,0);
-    }
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bitmap,geometry.x,geometry.y,geometry.dw,geometry.dh); bitmap.close(); bitmap = null;
     let removedMatte = null;
     if (removeBackground && (!svgSource || format !== 'svg')) {
       const pixels = ctx.getImageData(0, 0, width, height);
@@ -93,6 +87,9 @@ self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize,
         });
         result = new TextEncoder().encode(text);
       }
+    } else if(format==='ico'){
+      if(sourceFormat==='ico'&&!removeBackground&&!maxSize&&!resizeRecipe){const frames=icoFrames(bytes).sort((a,b)=>b.width*b.height-a.width*a.height);result=bytes;resultWidth=frames[0].width;resultHeight=frames[0].height;}else{result=await encodeIco(canvas);resultWidth=resultHeight=256;}
+      if(maxBytes&&result.length>maxBytes)throw Error('ICO exceeds the selected size limit. Choose another format or a larger limit.');
     } else {
       if (format === 'jpg') {
         ctx.globalCompositeOperation = 'destination-over';
@@ -102,7 +99,7 @@ self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize,
       }
       await init(format);
       let currentCanvas = canvas, pixels = ctx.getImageData(0, 0, width, height);
-      const fitted = await fitImage({ width, height, quality, maxBytes, lossless: format === 'png' }, async (w, h, q) => {
+      const fitted = await fitImage({ width, height, quality, maxBytes, preserveDimensions:!!resizeRecipe&&resizeRecipe.mode!=='fit', lossless: format === 'png' }, async (w, h, q) => {
         if (currentCanvas.width !== w || currentCanvas.height !== h) {
           currentCanvas = new OffscreenCanvas(w, h);
           const context = currentCanvas.getContext('2d', { willReadFrequently: true });
@@ -126,7 +123,7 @@ self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize,
     const small = new OffscreenCanvas(80, 80), preview = small.getContext('2d');
     preview.drawImage(previewCanvas, 0, 0, 80, 80);
     const thumbnail = await (await small.convertToBlob({ type: 'image/webp', quality: .7 })).arrayBuffer();
-    self.postMessage({ bytes: result, thumbnail, width: resultWidth, height: resultHeight, quality: resultQuality, cleanupMetrics }, [result.buffer, thumbnail]);
+    self.postMessage({ bytes: result, thumbnail, width: resultWidth, height: resultHeight, quality: resultQuality }, [result.buffer, thumbnail]);
   } catch (error) { self.postMessage({ error: error.message || 'Could not decode this image.' }); }
   finally { if (bitmap) bitmap.close(); }
 };
