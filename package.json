@@ -34,7 +34,8 @@
     "prepare:documents": "node scripts/prepare-document-runtime.mjs",
     "build:preview:editor": "vite build --mode editor-preview",
     "build:preview:converter": "vite build --mode converter-preview",
-    "build:previews": "pnpm run build:preview:editor && pnpm run build:preview:converter"
+    "build:previews": "pnpm run build:preview:editor && pnpm run build:preview:converter",
+    "test:agent": "node tests/agent-desktop.cjs"
   },
   "dependencies": {
     "@jsquash/avif": "2.1.1",
@@ -164,6 +165,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "scripts/chomp-mcp.cjs",
+        "to": "chomp-agent/chomp-mcp.cjs"
+      },
+      {
+        "from": "docs/AGENT_INTEGRATION.md",
+        "to": "chomp-agent/AGENT_INTEGRATION.md"
       }
     ]
   }
