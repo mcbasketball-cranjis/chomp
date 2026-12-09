@@ -1,7 +1,7 @@
 import {metadataMarkup,defaultMetadataDraft,bindMetadataFields,renderMetadataFields} from './metadata-form.js';
 import {readCameraMetadata} from './camera-metadata.js';
 import {parseSidecar} from './metadata-import.js';
-export function mountArtworkMetadata({api}){
+export function mountArtworkMetadata({api,onVisibilityChange=()=>{}}){
  const dialog=document.createElement('dialog');dialog.className='chomp-dialog studio-metadata-dialog';
  const panel=document.createElement('div');panel.innerHTML=metadataMarkup;
  // The converter and editor coexist in 2.7. Namespace DOM IDs and labels.
@@ -20,5 +20,6 @@ export function mountArtworkMetadata({api}){
  q('metadata-save-embedded').onclick=()=>run(async()=>{const result=await api.editorMetadataSaveEmbedded({id:source.id,fields:{...draft}});if(result)status('Saved '+result.filename+' · Original unchanged.');});
  dialog.querySelector('[data-save]').onclick=()=>run(async()=>{const result=await api.editorMetadataSaveSidecar({id:source.id,fields:{...draft}});if(result)status('Saved '+result.filename+' · Original unchanged.');});
  dialog.querySelector('[data-close]').onclick=()=>{if(!busy)dialog.close();};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- return {open(){if(!dialog.open){render();dialog.showModal();}},close(){if(!busy&&dialog.open)dialog.close();}};
+ dialog.addEventListener('close',onVisibilityChange);
+ return {open(){if(!dialog.open){render();dialog.showModal();onVisibilityChange();}},close(){if(!busy&&dialog.open)dialog.close();}};
 }
