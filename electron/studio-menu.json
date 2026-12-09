@@ -656,7 +656,7 @@
       ],
       [
         "focus",
-        "Toggle Inspector"
+        "Inspector / Properties"
       ],
       [
         "toggle-sidebar",
@@ -669,11 +669,35 @@
       ],
       [
         "layers-toggle",
-        "Toggle Layers"
+        "Layers Panel"
       ],
       [
         "tools-toggle",
-        "Toggle Tools"
+        "Tools Panel"
+      ],
+      [
+        "tabs-toggle",
+        "Document Tabs"
+      ],
+      [
+        "zoom-bar-toggle",
+        "Zoom Controls"
+      ],
+      [
+        "shortcuts-toggle",
+        "Shortcut Hints"
+      ],
+      [
+        "compact-tools-toggle",
+        "Compact Tools"
+      ],
+      [
+        "workspace-reset",
+        "Reset Workspace Layout"
+      ],
+      [
+        "workspace-options",
+        "Workspace Settings…"
       ],
       [
         "canvas-only",

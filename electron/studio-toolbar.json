@@ -55,5 +55,16 @@
     "guideLocked": false,
     "units": "px",
     "dpi": 96
+  },
+  "layoutDefaults": {
+    "layers": true,
+    "inspector": true,
+    "tools": true,
+    "tabs": true,
+    "zoomBar": true,
+    "shortcuts": false,
+    "compactTools": false,
+    "canvasPadding": 24,
+    "panelWidth": 248
   }
 }
