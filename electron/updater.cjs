@@ -6,7 +6,7 @@ const https = require('node:https');
 const path = require('node:path');
 const { REPO, API_URL, LIST_URL, verifiedRelease, verifiedMacRelease, selectChannelRelease, selectMacChannelRelease, selectWindowsChannelRelease, matchesWindowsUpdate } = require('./update-utils.cjs');
 const { macInstallMode, stageMacUpdate, installMacUpdate, openVerifiedUrl } = require('./mac-update.cjs');
-const {selectSplitRelease,chooseProducts,stageProduct,verifyProductFile}=require('./product-transition.cjs');
+const {selectSplitRelease,releasesForTrack,chooseProducts,stageProduct,verifyProductFile}=require('./product-transition.cjs');
 const os=require('node:os');
 const { isStorePackage } = require('./store-package.cjs');
 
@@ -134,7 +134,7 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
         const payload=await latestRelease(LIST_URL);
         const all=Array.isArray(payload)?payload:[payload];
         const legacy=track==='legacy';
-        const releases=legacy?all.filter(r=>/^v2\.7\.\d+(?:-(?:beta|rc)\.\d+)?$/.test(r?.tag_name||'')):all;
+        const releases=releasesForTrack(all,track);
         splitOffer=legacy?null:selectSplitRelease(releases,process.platform,process.arch,app.getVersion(),channel);
         if(splitOffer){let skipped=null;try{skipped=JSON.parse(await fs.promises.readFile(skipFile(),'utf8')).version;}catch{}if(skipped===splitOffer.version){change({status:'split-skipped',availableVersion:splitOffer.version,products:[],error:null});return snapshot();}change({status:'split-offer',availableVersion:splitOffer.version,products:splitOffer.products.map(({id,label,size})=>({id,label,size})),progress:0,error:null});return snapshot();}
         change({products:[]});
