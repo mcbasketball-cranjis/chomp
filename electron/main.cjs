@@ -42,18 +42,34 @@ function handle(name, fn) {
     return fn(...args);
   });
 }
-app.whenReady().then(async () => {
-  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
-  nativeTheme.themeSource = themePreference;
-  nativeTheme.on('updated', updateTheme);
-  protocol.handle('chomp', request => {
+function registerLocalProtocol(){protocol.handle('chomp', request => {
     const url = new URL(request.url);
     if (url.host !== 'app') return new Response('', { status: 403 });
     const base = path.join(app.getAppPath(), 'dist');
     const file = path.resolve(base, '.' + decodeURIComponent(url.pathname));
     if (!file.startsWith(base + path.sep)) return new Response('', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
-  });
+  });}
+const agentIndex=process.argv.indexOf('--chomp-agent');
+if(agentIndex>=0){
+  const {mkdtempSync,rmSync}=require('node:fs'),os=require('node:os');
+  const isolatedProfile=mkdtempSync(path.join(os.tmpdir(),'chomp-agent-profile-'));
+  app.setPath('userData',isolatedProfile);
+  app.setPath('sessionData',isolatedProfile);
+  process.on('exit',()=>{try{rmSync(isolatedProfile,{recursive:true,force:true});}catch{}});
+  app.whenReady().then(async()=>{
+    registerLocalProtocol();
+    session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
+    session.defaultSession.setPermissionCheckHandler(()=>false);
+    if(process.platform==='darwin')app.dock?.hide();
+    try{const code=await require('./agent-runner.cjs').runAgent(process.argv[agentIndex+1],process.argv[agentIndex+2]);app.exit(code);}
+    catch(error){console.error('Chomp agent:',error.message);app.exit(1);}
+  }).catch(error=>{console.error(error.message);app.exit(1);});
+}else app.whenReady().then(async () => {
+  try { const saved = JSON.parse(await fs.readFile(path.join(app.getPath('userData'), 'preferences.json'), 'utf8')); if (['system', 'light', 'dark'].includes(saved.theme)) themePreference = saved.theme; Object.assign(preferences,loadOptions(saved)); preferences.updateChannel=saved.updateChannel==='beta'?'beta':'stable'; } catch {}
+  nativeTheme.themeSource = themePreference;
+  nativeTheme.on('updated', updateTheme);
+  registerLocalProtocol();
   const localFontsAllowed=(wc,permission,url)=>permission==='local-fonts'&&wc===win?.webContents&&typeof url==='string'&&(url==='chomp://app'||url.startsWith('chomp://app/'));
   session.defaultSession.setPermissionRequestHandler((wc,permission,callback,details)=>callback(details?.isMainFrame===true&&localFontsAllowed(wc,permission,details.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((wc,permission,origin,details)=>details?.isMainFrame===true&&localFontsAllowed(wc,permission,details.requestingUrl||origin));
@@ -121,4 +137,4 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('before-quit', () => {updates?.dispose();media.dispose();});
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('window-all-closed', () => { if (agentIndex<0&&process.platform !== 'darwin') app.quit(); });
