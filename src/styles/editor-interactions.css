@@ -56,3 +56,13 @@
 
 /* The original artwork is the only preview. Author canvas display rules must not override hidden. */
 .studio-canvas-edit-panel [hidden],.studio-liquify-bar[hidden],.studio-liquify-protection[hidden],.studio-liquify-ring[hidden]{display:none!important}
+
+/* Explicit positive scroll extents prevent grid/flex alignment from hiding edges. */
+.studio-workspace .studio-board{display:block;flex:1 1 0;overflow:auto;overflow-anchor:none;min-width:0;min-height:0;scroll-behavior:auto;scroll-padding:24px;direction:ltr}
+.studio-workspace .studio-stage{display:block;position:relative;box-sizing:border-box;min-width:0;min-height:0;max-width:none;max-height:none;padding:0;overflow:clip;overflow-anchor:none}
+.studio-workspace .studio-stage>.studio-canvas-wrap{position:absolute;margin:0;max-width:none;max-height:none;flex:none}
+.studio-zoom-controls .studio-zoom-value{display:inline-flex;align-items:center;gap:2px;font-size:11px!important;white-space:nowrap}
+.studio-zoom-controls #s-zoom{width:56px;text-align:right;font-variant-numeric:tabular-nums;padding:3px 4px;appearance:textfield;-moz-appearance:textfield;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:5px}
+.studio-zoom-controls #s-zoom::-webkit-inner-spin-button,.studio-zoom-controls #s-zoom::-webkit-outer-spin-button{appearance:none;margin:0}
+.studio-zoom-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.studio-zoom-controls button[aria-pressed=true]{color:var(--accent-ink);border-color:var(--accent)}
