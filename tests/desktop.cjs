@@ -57,7 +57,7 @@ const work = path.join(root, 'test-results');
     const zoomBoard=page.locator('.studio-board');
     for(const [sx,sy] of [[0,0],[1,0],[0,1],[1,1]]){
       await zoomBoard.evaluate((el,[x,y])=>{el.scrollLeft=x*(el.scrollWidth-el.clientWidth);el.scrollTop=y*(el.scrollHeight-el.clientHeight);},[sx,sy]);
-      await expect.poll(()=>canvas.evaluate((el,[x,y])=>{const r=el.getBoundingClientRect(),px=x?r.right-2:r.left+2,py=y?r.bottom-2:r.top+2;return document.elementFromPoint(px,py)===el;},[sx,sy]),{message:'Canvas corner must remain reachable: '+sx+','+sy}).toBe(true);
+      await expect.poll(()=>canvas.evaluate((el,[x,y])=>{const r=el.getBoundingClientRect(),px=x?r.right-2:r.left+2,py=y?r.bottom-2:r.top+2;const hit=document.elementFromPoint(px,py);return hit===el?'canvas':JSON.stringify({hit:hit?.outerHTML.slice(0,180),canvas:{x:r.x,y:r.y,w:r.width,h:r.height},p:[px,py],board:{scrollLeft:el.closest('.studio-board').scrollLeft,scrollTop:el.closest('.studio-board').scrollTop,rect:el.closest('.studio-board').getBoundingClientRect().toJSON()},stage:el.closest('.studio-stage').getBoundingClientRect().toJSON()});},[sx,sy]),{message:'Canvas corner must remain reachable: '+sx+','+sy}).toBe('canvas');
     }
     await page.click('#s-actual');await expect(page.locator('#s-zoom')).toHaveValue('100');
     await expect.poll(()=>canvas.evaluate(el=>Math.abs(el.getBoundingClientRect().width-el.width))).toBeLessThan(1);
