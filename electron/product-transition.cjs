@@ -8,11 +8,12 @@ const MAX=1024*1024*1024;
 const products=Object.freeze([{id:'converter',label:'Chomp Convert',stem:'Converter'},{id:'editor',label:'Chomp',stem:'Editor'}]);
 const versionPattern=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:beta|rc)\.[1-9]\d*)?$/;
 function assetName(product,version,platform,arch){if(!versionPattern.test(version)||!products.includes(product))return null;const base='Chomp-Split-v1-'+product.stem+'-'+version;if(platform==='darwin'&&['x64','arm64'].includes(arch))return base+'-mac-'+arch+'.pkg';if(platform==='win32'&&arch==='x64')return base+'-win-x64-Setup.exe';return null;}
-function selectSplitRelease(releases,platform,arch,installedVersion,channel='stable'){
+function selectSplitRelease(releases,platform,arch,installedVersion,channel='stable',allowedIds=products.map(p=>p.id)){
+ const allowed=products.filter(p=>allowedIds.includes(p.id));if(!allowed.length)return null;
  const eligible=(Array.isArray(releases)?releases:[]).filter(r=>{const v=String(r?.tag_name||'').slice(1);return r?.tag_name==='v'+v&&versionPattern.test(v)&&r.draft===false&&r.prerelease===/-(?:beta|rc)\./.test(v)&&(!r.prerelease||channel==='beta')&&newer(v,installedVersion);}).sort((a,b)=>newer(a.tag_name,b.tag_name)?-1:newer(b.tag_name,a.tag_name)?1:0);
- const r=eligible[0];if(!r)return null;const version=r.tag_name.slice(1),assets=Array.isArray(r.assets)?r.assets:[],names=products.map(p=>assetName(p,version,platform,arch));if(!names.every(Boolean))return null;
+ const r=eligible[0];if(!r)return null;const version=r.tag_name.slice(1),assets=Array.isArray(r.assets)?r.assets:[],names=allowed.map(p=>assetName(p,version,platform,arch));if(!names.every(Boolean))return null;
  if(!assets.some(a=>names.includes(a.name)))return null;
- const verified=products.map((p,i)=>{const name=names[i],matches=assets.filter(a=>a.name===name);if(matches.length!==1)return null;const a=matches[0],url='https://github.com/'+REPO+'/releases/download/'+encodeURIComponent(r.tag_name)+'/'+encodeURIComponent(name),hash=/^sha256:([a-f0-9]{64})$/i.exec(a.digest||'');if(!hash||a.browser_download_url!==url||a.state!=='uploaded'||!Number.isSafeInteger(a.size)||a.size<1||a.size>MAX)return null;return {id:p.id,label:p.label,name,url,sha256:hash[1].toLowerCase(),size:a.size};});
+ const verified=allowed.map((p,i)=>{const name=names[i],matches=assets.filter(a=>a.name===name);if(matches.length!==1)return null;const a=matches[0],url='https://github.com/'+REPO+'/releases/download/'+encodeURIComponent(r.tag_name)+'/'+encodeURIComponent(name),hash=/^sha256:([a-f0-9]{64})$/i.exec(a.digest||'');if(!hash||a.browser_download_url!==url||a.state!=='uploaded'||!Number.isSafeInteger(a.size)||a.size<1||a.size>MAX)return null;return {id:p.id,label:p.label,name,url,sha256:hash[1].toLowerCase(),size:a.size};});
  if(verified.some(p=>!p))throw Error('The product transition release is incomplete or could not be verified.');return {version,products:verified};
 }
 function releasesForTrack(releases,track){if(!Array.isArray(releases))throw Error('Invalid releases response.');return track==='legacy'?releases.filter(r=>/^v2\.7\.\d+(?:-(?:beta|rc)\.\d+)?$/.test(r?.tag_name||'')):releases;}
