@@ -1557,7 +1557,7 @@ function renderUpdateState(state) {
   if (!state || typeof state !== 'object') return;
   updateState = state;
   renderProductChoice(state);
-  $('product-track').value=state.productTrack||'follow';$('product-track-panel').hidden=state.mode==='store';$('product-track').disabled=!api?.setProductTrack||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
+  $('product-track').value=state.productTrack||'follow';const transitionAvailable=!!state.productTransitionVersion&&['automatic','manual','mac'].includes(state.mode)&&!preview;$('product-track-panel').hidden=!transitionAvailable;$('product-track').disabled=!transitionAvailable||!api?.setProductTrack||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
   $('updates-channel').value=state.channel==='beta'?'beta':'stable';
   $('updates-channel').disabled=!api?.setUpdateChannel||state.mode==='store'||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
   $('updates-channel-panel').hidden=state.mode==='store';
