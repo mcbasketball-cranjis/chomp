@@ -114,3 +114,6 @@
 @media(max-width:1000px){.studio-document-tab{max-width:160px;min-width:100px}.studio-tab-preview{width:24px;height:19px}.studio-tab-select{gap:6px;padding-left:7px}.studio-document-dock{height:38px}}
 @media(prefers-reduced-motion:reduce){.studio-document-tab{transition:none}}
 
+
+/* Explicit hidden state must override the update panel's grid display. */
+#product-track-panel[hidden]{display:none!important}
