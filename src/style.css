@@ -933,3 +933,10 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 .studio-layout-fields{display:flex;flex-direction:column;gap:10px}
 .studio-layout-fields label{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .studio-layout-fields input[type=number]{width:80px}
+
+/* Keep tool rows equal-sized in either platform's icon-only rail. */
+.studio-workspace.studio-mac-layout .studio-tools .studio-tool-grid:not(.studio-toolbar-labels) button:is([data-tool],[data-toolbar-command]){height:34px;min-height:34px;max-height:34px;flex:0 0 34px}
+.studio-workspace.studio-mac-layout.studio-compact-tools .studio-tools .studio-tool-grid:not(.studio-toolbar-labels) button:is([data-tool],[data-toolbar-command]){height:28px;min-height:28px;max-height:28px;flex:0 0 28px}
+.studio-workspace.studio-mac-layout.studio-focus>.studio-options{max-height:140px;overflow:auto;min-width:0;flex:none}
+.studio-workspace.studio-mac-layout.studio-focus>.studio-options:not(:has(> :is(#s-draw-controls,#s-mask-controls,#s-pen-controls):not([hidden]))){display:none}
+.studio-workspace:not(.studio-mac-layout) .studio-side-stack .studio-layers{flex:1;min-height:0;overflow:auto;align-content:start}
