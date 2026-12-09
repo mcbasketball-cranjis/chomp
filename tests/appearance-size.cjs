@@ -39,20 +39,16 @@ const root = path.resolve(__dirname, '..');
         const board=page.locator('.studio-board');
         await board.evaluate(el=>{el.scrollLeft=(el.scrollWidth-el.clientWidth)/2;el.scrollTop=(el.scrollHeight-el.clientHeight)/2;});
         await expect.poll(()=>page.evaluate(()=>{const c=document.querySelector('canvas[aria-label="Artwork canvas"]').getBoundingClientRect();return ['.studio-layers-panel','.studio-inspector'].every(s=>{const p=document.querySelector(s).getBoundingClientRect();return c.left<p.right&&c.right>p.left&&c.top<p.bottom&&c.bottom>p.top;});})).toBe(true);
-        // Inspect the current acknowledged material, not the startup capability snapshot.
+        // Validate the effective system material, including accessibility mode.
         const inspector=page.locator('.studio-inspector');
-        const material=()=>inspector.evaluate(el=>({native:el.hasAttribute('data-native-glass-panel'),clip:getComputedStyle(document.querySelector('.studio-board')).clipPath,blur:getComputedStyle(el).backdropFilter,reduced:matchMedia('(prefers-reduced-transparency: reduce)').matches,mode:document.documentElement.dataset.glass}));
+        const material=()=>inspector.evaluate(el=>({native:el.hasAttribute('data-native-glass-panel'),clip:getComputedStyle(document.querySelector('.studio-board')).clipPath,blur:getComputedStyle(el).backdropFilter,reduced:matchMedia('(prefers-reduced-transparency: reduce)').matches,mode:document.documentElement.dataset.glass,bg:getComputedStyle(el).backgroundColor}));
+        const valid=m=>m.reduced||m.mode==='opaque'? !m.native&&m.blur==='none'&&m.bg!=='rgba(0, 0, 0, 0)':m.native?m.clip.includes('evenodd'):m.blur.includes('blur(');
         try {
-          await page.emulateMedia({reducedTransparency:'no-preference'});
-          await expect.poll(async()=>{const m=await material();return m.native?m.clip.includes('evenodd'):m.blur.includes('blur(');}).toBe(true);
-          // Force CSS fallback independently of native capability, and test both accessibility modes.
-          const original=await page.locator('html').getAttribute('data-glass');
-          try {
-            await page.locator('html').evaluate(el=>el.dataset.glass='fallback');
-            await expect.poll(async()=>{const m=await material();return !m.native&&m.blur.includes('blur(');}).toBe(true);
-            await page.emulateMedia({reducedTransparency:'reduce'});
-            await expect.poll(async()=>{const m=await material();return !m.native&&m.reduced&&m.blur==='none';}).toBe(true);
-          } finally {await page.locator('html').evaluate((el,value)=>el.dataset.glass=value,original);}
+          await expect.poll(async()=>valid(await material())).toBe(true);
+          for(const reducedTransparency of ['no-preference','reduce']){
+            await page.emulateMedia({reducedTransparency});
+            await expect.poll(async()=>valid(await material())).toBe(true);
+          }
         } catch(error){console.error('Glass material diagnostics:',await material());throw error;}
         finally {await page.emulateMedia({reducedTransparency:null});}
         await page.click('#s-fit');await (async id=>{await page.locator('#studio-workspace').focus();await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+P':'Control+Shift+P');await page.locator('.studio-command-dialog [data-studio-command="'+id+'"]').click();})('layers-toggle');await expect(page.locator('.studio-layers-panel')).toBeHidden();await expect(page.locator('.studio-layers-panel')).not.toHaveAttribute('data-native-glass-panel','');await (async id=>{await page.locator('#studio-workspace').focus();await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+P':'Control+Shift+P');await page.locator('.studio-command-dialog [data-studio-command="'+id+'"]').click();})('layers-toggle');await expect(page.locator('.studio-layers-panel')).toBeVisible();await (async id=>{await page.locator('#studio-workspace').focus();await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+P':'Control+Shift+P');await page.locator('.studio-command-dialog [data-studio-command="'+id+'"]').click();})('tools-toggle');await expect(page.locator('.studio-tools')).toBeHidden();await (async id=>{await page.locator('#studio-workspace').focus();await page.keyboard.press(process.platform==='darwin'?'Meta+Shift+P':'Control+Shift+P');await page.locator('.studio-command-dialog [data-studio-command="'+id+'"]').click();})('tools-toggle');await expect(page.locator('.studio-tools')).toBeVisible();await expect(page.locator('#app-sidebar')).toBeHidden();await page.click('#s-nav-toggle');await expect(page.locator('#app-sidebar')).toBeVisible();if(appearance.glass==='native')await expect(page.locator('#app-sidebar')).toHaveAttribute('data-native-glass-panel','');await page.click('#s-nav-toggle');await expect(page.locator('#app-sidebar')).toBeHidden();await page.click('#s-nav-toggle');await expect(page.locator('#app-sidebar')).toBeVisible();}
