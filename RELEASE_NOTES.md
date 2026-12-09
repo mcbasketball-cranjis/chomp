@@ -8,4 +8,4 @@ Maintenance update to the first Chomp 2.6.0 release candidate.
 - Fixed toolbar sizing, horizontal clipping and nested scrollbar behavior on Windows and macOS.
 - Added document ingestion and toolbar geometry regression coverage.
 
-Internal version 2.6.0-beta.14 is distributed through the existing beta channel. Existing beta.12 and beta.13 installations can discover it automatically. The separate original -rc.1 build is not downgraded. Stable and Store channels are unaffected.
+This RC1.1 distribution uses internal version 2.6.0-rc.2 so the already-installed RC-aware updater ranks it above the original 2.6.0-rc.1 and both beta transport builds. No feature changes relative to the RC1.1 beta transport release. The existing 2.6.0-beta.14 release remains available as the automatic migration path for older beta-only clients. Select the Beta program in Settings → Updates to receive previews. Stable and Microsoft Store distribution remain unaffected.

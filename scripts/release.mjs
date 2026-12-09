@@ -5,7 +5,7 @@ const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
 if (!/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.[1-9]\d*)?$/.test(version)) throw new Error('Invalid release version.');
 const beta=/-(?:beta|rc)\.\d+$/.test(version);
 const tag = `v${version}`;
-const title=version==='2.6.0-beta.14'?'Chomp 2.6.0 RC1.1':`Chomp ${version}`;
+const title=version==='2.6.0-rc.2'?'Chomp 2.6.0 RC1.1':`Chomp ${version}`;
 
 function gh(...args) {
   const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });

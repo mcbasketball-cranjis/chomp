@@ -16,7 +16,7 @@ const work = path.join(root, 'test-results');
     const updateState = await page.evaluate(() => window.desktop.getUpdateState());
     const installedVersion = require('../package.json').version;
     assert.equal(updateState.version, installedVersion);
-    const compatibleRC = installedVersion === '2.6.0-beta.14';
+    const compatibleRC = installedVersion === '2.6.0-rc.2';
     const displayVersion = compatibleRC ? '2.6.0 RC1.1' : installedVersion;
     assert.ok(['manual', 'automatic', 'unavailable', 'mac', 'mac-move'].includes(updateState.mode));
     await page.click('#updates-open');await page.click('[data-settings-section="about"]');

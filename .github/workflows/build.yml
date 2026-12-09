@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/2.6.0-beta.14']
+    branches: [main, 'release/2.6.0-rc.2']
     tags: ['v*']
 permissions:
   contents: read
@@ -89,7 +89,7 @@ jobs:
             echo "Resuming draft $tag."
           else
             title="Chomp $version"
-            if [[ "$version" == "2.6.0-beta.14" ]]; then title="Chomp 2.6.0 RC1.1"; fi
+            if [[ "$version" == "2.6.0-rc.2" ]]; then title="Chomp 2.6.0 RC1.1"; fi
             args=(--draft --target "$GITHUB_SHA" --title "$title" --notes-file RELEASE_NOTES.md)
             if [[ "$channel" == "beta" ]]; then args+=(--prerelease --latest=false); fi
             gh release create "$tag" "${args[@]}"
@@ -97,7 +97,7 @@ jobs:
           echo "skip=false" >> "$GITHUB_OUTPUT"
   rc1-source:
     needs: prepare-release
-    if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14' && needs.prepare-release.outputs.skip != 'true'
+    if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.2' && needs.prepare-release.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -135,7 +135,7 @@ jobs:
           tar -tzf chomp-rc1-source.tar.gz > chomp-files.txt
           grep -q 'document-runtime/convert.mjs' chomp-files.txt
           grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
-          sed -i -e 's/2\.6\.0-beta\.10/2.6.0-beta.14/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
+          sed -i -e 's/2\.6\.0-beta\.10/2.6.0-rc.2/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
           grep -F "$GITHUB_SHA" README.txt
           sha256sum *.tar.gz *.json *.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
@@ -144,8 +144,8 @@ jobs:
           tar -czf Chomp-document-runtime-source.tar.gz chomp-corresponding-source
           sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
           sha256sum --check Chomp-document-runtime-source.sha256
-          test "$(gh release view v2.6.0-beta.14 --json isDraft --jq .isDraft)" = true
-          gh release upload v2.6.0-beta.14 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
+          test "$(gh release view v2.6.0-rc.2 --json isDraft --jq .isDraft)" = true
+          gh release upload v2.6.0-rc.2 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
           echo 'Verified source attached to RC1 draft before packaging.'
   beta-validate:
     needs: prepare-release
@@ -231,7 +231,7 @@ jobs:
           if-no-files-found: ignore
   build:
     needs: [prepare-release, native-desktop-preflight, beta-validate, rc1-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-beta.14' || needs.rc1-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-rc.2' || needs.rc1-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -384,7 +384,7 @@ jobs:
           done
   release:
     needs: [prepare-release, build, video-smoke, beta-validate, rc1-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-beta.14' || needs.rc1-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-rc.2' || needs.rc1-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -395,7 +395,7 @@ jobs:
           node-version: 24
       # Do not distribute the AGPL document helper without its reviewed corresponding source.
       - name: Attach verified document runtime corresponding source
-        if: needs.prepare-release.outputs.tag != 'v2.6.0-beta.14'
+        if: needs.prepare-release.outputs.tag != 'v2.6.0-rc.2'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -414,18 +414,18 @@ jobs:
           tar -tzf "$archive" >/dev/null
           gh release upload "$RELEASE_TAG" "$archive" --clobber
       - name: Confirm RC1 source attachments
-        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14'
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.2'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release view v2.6.0-beta.14 --json assets --jq '.assets[].name' > /tmp/rc1-assets.txt
+          gh release view v2.6.0-rc.2 --json assets --jq '.assets[].name' > /tmp/rc1-assets.txt
           grep -Fx Chomp-document-runtime-source.tar.gz /tmp/rc1-assets.txt
           grep -Fx Chomp-document-runtime-source.sha256 /tmp/rc1-assets.txt
       - name: Verify draft updater metadata and required assets
-        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14'
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.2'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -434,17 +434,18 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/compat"
           mkdir -p "$work"
-          tag=v2.6.0-beta.14
+          tag=v2.6.0-rc.2
           id="$(gh release view "$tag" --json databaseId --jq .databaseId)"
           printf '%s' "$id" > "$work/release-id"
           gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
-          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=80b2f49bfa716c24f59c35ab97766f8c692c8a3b" --jq .content | base64 --decode > "$work/legacy.cjs"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=8009ac17d0a750354a5ad410a980ec0306f5a7db" --jq .content | base64 --decode > "$work/legacy.cjs"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=80b2f49bfa716c24f59c35ab97766f8c692c8a3b" --jq .content | base64 --decode > "$work/beta12.cjs"
           gh release download "$tag" --pattern beta.yml --dir "$work"
           cat > "$work/verify.cjs" <<'NODE'
           const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
           const dir=__dirname,legacy=require('./legacy.cjs');
           const r=JSON.parse(fs.readFileSync(path.join(dir,'release.json'),'utf8'));
-          const version='2.6.0-beta.14',tag='v'+version,current='2.6.0-beta.12',repo=legacy.REPO;
+          const version='2.6.0-rc.2',tag='v'+version,current='2.6.0-beta.12',repo=legacy.REPO;
           const base='https://github.com/'+repo+'/releases/download/';
           const projected=process.argv[2]==='draft';
           assert.equal(r.tag_name,tag);assert.equal(r.draft,projected);assert.equal(r.prerelease,true);
@@ -474,7 +475,25 @@ jobs:
           const manifestAsset=r.assets.find(a=>a.name==='beta.yml');
           assert.equal(manifestBytes.length,manifestAsset.size);
           assert.equal('sha256:'+crypto.createHash('sha256').update(manifestBytes).digest('hex'),manifestAsset.digest.toLowerCase());
-          const releases=[{...r,draft:false}];
+          const publicFeed=JSON.parse(fs.readFileSync(path.join(dir,'public-feed.json'),'utf8'));
+          assert.ok(Array.isArray(publicFeed),'Public update feed must be a list');
+          if(!projected)assert.ok(publicFeed.some(x=>x.tag_name===tag&&!x.draft&&x.prerelease),'New release not yet visible to anonymous clients');
+          const releases=projected?[{...r,draft:false},...publicFeed.filter(x=>x.tag_name!==tag)]:publicFeed;
+          const beta12=require('./beta12.cjs');
+          for(const arch of ['arm64','x64']){
+            assert.equal(beta12.selectMacChannelRelease(releases,arch,current,'beta')?.version,'2.6.0-beta.14','Original Beta 12 bridge must remain discoverable');
+          }
+          assert.equal(beta12.selectWindowsChannelRelease(releases,'x64',current,'beta')?.version,'2.6.0-beta.14');
+          for(const installed of ['2.6.0-beta.13','2.6.0-beta.14','2.6.0-rc.1']){
+            for(const arch of ['arm64','x64']){
+              assert.equal(legacy.selectMacChannelRelease(releases,arch,installed,'beta')?.version,version,'Full feed: Mac '+arch+' from '+installed);
+              assert.equal(legacy.selectMacChannelRelease(releases,arch,installed,'stable')?.version??null,null,'Stable Mac exclusion');
+            }
+            assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',installed,'beta')?.version,version,'Full feed: Windows from '+installed);
+            assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',installed,'stable')?.version??null,null,'Stable Windows exclusion');
+          }
+          for(const arch of ['arm64','x64'])assert.equal(legacy.selectMacChannelRelease(releases,arch,version,'beta'),null,'No downgrade from current RC');
+          assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',version,'beta'),null,'No downgrade from current RC');
           for(const arch of ['arm64','x64']){
             assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'beta')?.version,version,'Mac '+arch+' not eligible');
             assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'stable'),null);
@@ -483,21 +502,22 @@ jobs:
           assert.equal(win?.version,version);assert.equal(win.channel,'beta');
           assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',current,'stable'),null);
           assert.equal(legacy.matchesWindowsUpdate(JSON.parse(manifestBytes),win),true);
-          const prior='2.6.0-beta.13';
+          const prior='2.6.0-rc.1';
           for(const arch of ['arm64','x64'])assert.equal(legacy.selectMacChannelRelease(releases,arch,prior,'beta')?.version,version);
           assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',prior,'beta')?.version,version);
-          console.log('PASS: Beta 12 and RC1 updater compatibility, real sizes and digests, Windows manifest.');
+          console.log('PASS: RC-aware installed updater compatibility, real sizes and digests, Windows manifest.');
           NODE
+          curl --fail --silent --show-error --max-time 20 --retry 1 -H 'User-Agent: Chomp-Updater/2.6.0-rc.1' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases?per_page=100" -o "$work/public-feed.json"
           node "$work/verify.cjs" draft
           node scripts/release.mjs --verify-only
       - name: Publish all verified packages
-        if: needs.prepare-release.outputs.tag != 'v2.6.0-beta.14'
+        if: needs.prepare-release.outputs.tag != 'v2.6.0-rc.2'
         run: node scripts/release.mjs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       - name: Publish RC1 maintenance update and verify live metadata
-        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14'
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.2'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -507,13 +527,13 @@ jobs:
           node scripts/release.mjs
           work="$RUNNER_TEMP/compat"
           id="$(cat "$work/release-id")"
-          for attempt in 1 2 3 4 5; do
-            if gh api "repos/$GH_REPO/releases/$id" > "$work/release.json" && node "$work/verify.cjs" published; then
-              test "$(gh api "repos/$GH_REPO/commits/v2.6.0-beta.14" --jq .sha)" = "$GITHUB_SHA"
-              gh release view v2.6.0-beta.14 --json url,isDraft,isPrerelease
+          for attempt in 1 2 3 4 5 6 7; do
+            if gh api "repos/$GH_REPO/releases/$id" > "$work/release.json" && curl --fail --silent --show-error --max-time 20 --retry 1 -H 'User-Agent: Chomp-Updater/2.6.0-rc.1' -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$GH_REPO/releases?per_page=100" -o "$work/public-feed.json" && node "$work/verify.cjs" published; then
+              test "$(gh api "repos/$GH_REPO/commits/v2.6.0-rc.2" --jq .sha)" = "$GITHUB_SHA"
+              gh release view v2.6.0-rc.2 --json url,isDraft,isPrerelease
               exit 0
             fi
-            sleep 5
+            sleep 15
           done
           echo "::error::Live metadata failed compatibility verification; restoring draft."
           gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=true -F prerelease=true > /dev/null
