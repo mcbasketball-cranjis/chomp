@@ -32,6 +32,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test tests/agent-contract.test.cjs
       - run: pnpm run build
+      - run: node node_modules/electron/install.js
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm run test:agent
       - if: runner.os != 'Linux'
