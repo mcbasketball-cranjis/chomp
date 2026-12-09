@@ -12,7 +12,7 @@ function registerClipboard(handle,{clipboard,ClipboardItem,nativeImage,convertPd
   const text=payload?.text,png=payload?.png;if(typeof text!=='string'||text.length>MAX_TEXT||typeof png!=='string'||png.length>MAX_IMAGE||!png.startsWith('data:image/png;base64,'))throw Error('Invalid Studio clipboard payload.');
   const bytes=Buffer.from(png.slice(22),'base64');if(bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||!bytes.readUInt32BE(16)||!bytes.readUInt32BE(20)||bytes.readUInt32BE(16)*bytes.readUInt32BE(20)>16e6)throw Error('Clipboard image exceeds Studio limits.');
   const image=nativeImage.createFromBuffer(bytes);if(image.isEmpty())throw Error('Invalid Studio clipboard image.');
-  const write=async()=>{const data={'text/plain':text,'image/png':new Blob([new Uint8Array(bytes)],{type:'image/png'})};if(svgText(text))data['image/svg+xml']=new Blob([text],{type:'image/svg+xml'});if(typeof ClipboardItem==='function')await clipboard.write([new ClipboardItem(data)]);else await clipboard.write({text,image});return true;};
+  const write=async()=>{const data={'text/plain':text,'image/png':new Blob([new Uint8Array(bytes)],{type:'image/png'})};if(svgText(text)){const svg=new Blob([text],{type:'image/svg+xml'}),format=process.platform==='darwin'?'public.svg-image':'image/svg+xml';data['electron application/osclipboard;format="'+format+'"']=svg;data['web image/svg+xml']=svg;}if(typeof ClipboardItem==='function')await clipboard.write([new ClipboardItem(data)]);else await clipboard.write({text,image});return true;};
   pending=pending.catch(()=>{}).then(write);return pending;
  });
  handle('studio-read-clipboard',async()=>{
@@ -23,7 +23,7 @@ function registerClipboard(handle,{clipboard,ClipboardItem,nativeImage,convertPd
      try{const blob=await item.getType(type);if(!blob||typeof blob.arrayBuffer!=='function')continue;
       if(kind==='file'){if(blob.size<=MAX_TEXT&&!fileUris)fileUris=decodeSvg(await blob.arrayBuffer());continue;}
       if(kind==='pdf'){if(!pdf&&blob.size<=MAX_IMAGE){const bytes=Buffer.from(await blob.arrayBuffer());if(bytes.subarray(0,5).toString()==='%PDF-')pdf=bytes;}continue;}
-      if(kind==='text/plain'||kind==='text/html'||kind==='svg'){if(blob.size>MAX_TEXT){if(kind==='svg')vectorError='SVG clipboard exceeds the editable import limit.';continue;}const value=decodeSvg(await blob.arrayBuffer());if(kind==='text/plain'&&!text)text=value;else if(kind==='text/html'&&!html)html=value;else if(svgText(value)&&!svg)svg=value;}
+      if(kind==='text/plain'||kind==='text/html'||kind==='svg'){if(blob.size>MAX_TEXT){if(kind==='svg')vectorError='SVG clipboard exceeds the editable import limit.';continue;}const value=decodeSvg(await blob.arrayBuffer());if(kind==='text/plain'&&!text)text=value;else if(kind==='text/html'&&!html)html=value;else if(svgText(value)&&!svg)svg=value;else if(kind==='svg'&&!svg)vectorError='Native SVG clipboard data could not be decoded.';}
       else if(!png&&blob.size<=MAX_IMAGE){const bytes=Buffer.from(await blob.arrayBuffer()),image=nativeImage.createFromBuffer(bytes);if(image.isEmpty())continue;const {width,height}=image.getSize();if(width*height>16e6){vectorError='Clipboard raster preview exceeds Studio limits.';continue;}const encoded=image.toPNG();if(encoded.length<=MAX_IMAGE)png=new Uint8Array(encoded);}
      }catch(error){if(kind==='svg'||kind==='pdf')vectorError=error.message;}
    }}
