@@ -33,7 +33,7 @@ function validateSvg(bytes) {
   return source;
 }
 
-self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize, resizeRecipe, maxBytes, traceDetail, traceOptions, traceEditable, removeBackground, bgTolerance, bgMode, bgColor, bitmap: decodedBitmap } }) => {
+self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize, resizeRecipe, maxBytes, traceDetail, traceOptions, traceEditable, removeBackground, bgTolerance, bgMode, bgColor, bitmap: decodedBitmap, includeThumbnail=true } }) => {
   let bitmap;
   try {
     if (!['jpg', 'png', 'webp', 'avif', 'svg', 'ico'].includes(format)) throw new Error('Unsupported output format.');
@@ -120,6 +120,7 @@ self.onmessage = async ({ data: { bytes, format, sourceFormat, quality, maxSize,
       resultWidth = fitted.width; resultHeight = fitted.height; resultQuality = fitted.quality;
       previewCanvas = currentCanvas;
     }
+    if(!includeThumbnail){self.postMessage({bytes:result,width:resultWidth,height:resultHeight,quality:resultQuality},[result.buffer]);return;}
     const small = new OffscreenCanvas(80, 80), preview = small.getContext('2d');
     preview.drawImage(previewCanvas, 0, 0, 80, 80);
     const thumbnail = await (await small.convertToBlob({ type: 'image/webp', quality: .7 })).arrayBuffer();
