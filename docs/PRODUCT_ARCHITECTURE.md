@@ -24,3 +24,8 @@ Shared: decoding/encoding, vector paths/tracing, metadata parsing and writing, d
 - Run existing full desktop tests on both operating systems, plus service contract tests. Then exercise each standalone composition separately with real packaging before publishing.
 
 No user-facing product split is activated by this refactor.
+
+## Renderer and build preparation
+The unified entry now composes `mountConverter()` and `mountStudio()`. The converter has an independent shell and renderer; the editor and converter both use `metadata-form.js`. The editor can independently select an original via a single-source native registry and reuse metadata write handlers. This feature saves separate XMP/JPEG outputs; it does not yet attach editable metadata to a project or export.
+
+Run `pnpm build:previews` to produce isolated browser development previews under `dist-preview/editor` and `dist-preview/converter`. They intentionally have no native IPC bridge, installer, production updates, or store entitlements. The default build still produces `dist/index.html` and packages only the unified app. CSS has been partitioned into ordered domain modules while preserving the existing cascade; further pruning of legacy mixed rules is required before standalone production builds.
