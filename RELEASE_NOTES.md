@@ -1,22 +1,23 @@
-# Chomp 2.6.1
+# Chomp 2.7 Beta 1
 
-A maintenance update to Chomp 2.6 focused on a cleaner, more flexible Studio workspace.
+The first preview of the last major unified Chomp release before the planned 3.0 product separation. Studio is now a beta workspace.
 
-## Studio interface
-- Removed redundant panel toggles from the header and redesigned similar-looking canvas-fit, transform and sidebar icons.
-- Layers and Inspector can now be closed independently from their own headers and restored through View on Windows and macOS.
-- Tool options remain accessible when the macOS Inspector is closed.
-- Shapes now occupies a single, consistently sized toolbar button. Right-click, Shift+F10 or the Down arrow to choose a shape, or use the existing tool options.
-- Added compact icon-only tool buttons.
+## Studio
+- Direct canvas transformation, perspective and mesh warping, and redesigned Liquify with contextual brush controls, asynchronous previews, frozen regions and stroke history.
+- Live composition editing for adjustments, curves, selective color, effects, gradients, layer styles, text paths and vector tracing.
+- Improved selection outlines and tool selection, transformable selected pixels, draggable document tabs and editable vector support.
+- Native clipboard compatibility for current Electron, including image, SVG, selected pixel and editable-layer workflows.
 
-## Workspace customization
-- View menu toggles for Layers, Inspector, tools, document tabs, zoom controls, shortcut hints and compact tools.
-- Workspace Settings and Settings > Studio now offer persistent panel visibility, adjustable panel width and canvas margins.
-- Reset Workspace Layout restores defaults without changing project artwork or guides.
-- Windows retains its right-side layout with separate Layers and Inspector panes.
+## Settings and updates
+- Redesigned macOS settings overlay, expanded workspace settings and persistent product-track preferences.
+- Prepare for the future free converter migration while retaining the option to remain on the unified 2.7 series. Paid-editor entitlement and automatic migration are not yet enabled.
 
-## Reliability
-- Expanded desktop and preference regression coverage for independent panel visibility, shape-button geometry and persisted layout settings.
-- Stable-channel update discovery and package integrity verification for 2.6.0, 2.5.2 and previous 2.6 previews.
+## Local agent interface
+- Versioned local command protocol and two MCP tools for image optimization, vectorization, video conversion, editable project creation and editing, SVG and raster export.
+- Batch execution through Chomp's local engines; compact results and no Chomp-side AI inference charges. One-time MCP configuration is required.
 
-Existing supported installed builds can receive 2.6.1 through the normal in-app updater. Microsoft Store distribution follows its separate certification process.
+## Architecture
+- Separate native services, scoped product capabilities, shared renderer and metadata tools, and isolated development preview builds for Chomp and Chomp Convert.
+- The desktop app remains unified; independent production packaging and the future project format are not part of this beta.
+
+This is a prerelease. Stable-channel users remain on 2.6.1. Use the beta channel or the published beta installers to try it; back up important editable projects before testing.
