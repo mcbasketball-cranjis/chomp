@@ -1,7 +1,7 @@
 'use strict';
 const MAX_TEXT=2e6,MAX_IMAGE=64*1024*1024;
 const svgText=s=>typeof s==='string'&&s.length<=MAX_TEXT&&/<svg[\s>][\s\S]*?(?:<\/svg\s*>|\/\s*>)/i.test(s)&&!/<!DOCTYPE|<!ENTITY/i.test(s);
-const clipboardKind=type=>{const t=type.toLowerCase().trim(),raw=t.match(/^electron application\/osclipboard;\s*format="([^"]+)"$/)?.[1]||t.replace(/^web /,'');if(['image/svg+xml','image/svg','application/svg+xml','public.svg-image','public.svg','svg','svg image','com.adobe.svg'].includes(raw))return 'svg';if(['application/pdf','public.pdf','pdf','adobe pdf','com.adobe.pdf'].includes(raw))return 'pdf';if(['text/plain','text/html','image/png','image/jpeg','image/webp','image/bmp','image/tiff'].includes(t))return t;return null;};
+const clipboardKind=type=>{const t=type.toLowerCase().trim(),raw=t.match(/^electron application\/osclipboard;\s*format="([^"]+)"$/)?.[1]||t.replace(/^web /,'').split(';')[0].trim();if(['image/svg+xml','image/svg','application/svg+xml','public.svg-image','public.svg','svg','svg image','com.adobe.svg'].includes(raw))return 'svg';if(['application/pdf','public.pdf','pdf','adobe pdf','com.adobe.pdf'].includes(raw))return 'pdf';if(['text/plain','text/html','image/png','image/jpeg','image/webp','image/bmp','image/tiff'].includes(t))return t;return null;};
 function decodeSvg(bytes){const b=Buffer.from(bytes);let s;if(b[0]===255&&b[1]===254)s=b.subarray(2).toString('utf16le');else if(b[0]===254&&b[1]===255){const copy=Buffer.from(b.subarray(2));if(copy.length%2)return '';s=copy.swap16().toString('utf16le');}else s=b.toString('utf8');return s.replace(/^\uFEFF/,'').replace(/\0+$/,'');}
 function registerClipboard(handle,{clipboard,ClipboardItem,nativeImage,convertPdf}){
  let pending=Promise.resolve();
