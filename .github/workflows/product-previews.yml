@@ -1,0 +1,34 @@
+name: Product composition previews
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'electron/**'
+      - 'scripts/product-profiles.mjs'
+      - '*preview.html'
+      - 'vite.config.js'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'tests/product*.test.cjs'
+      - '.github/workflows/product-previews.yml'
+concurrency:
+  group: product-previews-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  previews:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/product-boundaries.test.cjs tests/product-preview.test.cjs
+      - run: pnpm run build:previews
+      - run: |
+          test -f dist-preview/editor/editor-preview.html
+          test -f dist-preview/converter/converter-preview.html
+          test ! -d release
