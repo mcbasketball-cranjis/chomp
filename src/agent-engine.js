@@ -1,3 +1,5 @@
+import {createStudioRenderer} from './studio-renderer.js';
+import {exportRaster} from './studio-raster-export.js';
 import {decodeSvgBitmap} from './svg-input.js';
 import {decodeIco} from './ico.js';
 import {importVectorSvg} from './studio-svg.js';
@@ -33,6 +35,7 @@ async function execute(job,input){
   const p=decodeProject(input);
   if(job.op==='studio.inspect')return {meta:{...projectInfo(p),items:p.layers.map((l,i)=>({i,type:l.type,name:l.name,x:l.x,y:l.y,w:l.w,h:l.h,opacity:l.opacity,...(l.hidden?{hidden:true}:{}),...(l.locked?{locked:true}:{})}))}};
   if(job.op==='studio.edit'){for(const {layer,set} of job.edits){const target=p.layers[layer];if(!target||target.locked)throw Error('Layer missing or locked: '+layer);Object.assign(target,structuredClone(set));}return {bytes:encodeProject(p),meta:projectInfo(p)};}
+  if(job.op==='studio.export-raster'){const canvas=document.createElement('canvas');canvas.width=p.width;canvas.height=p.height;const images=new Map();try{for(const asset of p.assets){const bytes=Uint8Array.from(atob(asset.png.slice(22)),c=>c.charCodeAt(0));const im=await createImageBitmap(new Blob([bytes],{type:'image/png'}));if(im.width!==asset.width||im.height!==asset.height){im.close();throw Error('Project asset dimensions mismatch.');}images.set(asset.id,im);}await document.fonts.ready;createStudioRenderer({canvas,getImage:l=>images.get(l.image)}).renderComposition(p.layers);const scale=job.maxEdge?Math.min(1,job.maxEdge/Math.max(p.width,p.height)):1;const result=await exportRaster(canvas,{format:job.format,width:job.width??Math.max(1,Math.round(p.width*scale)),height:job.height??Math.max(1,Math.round(p.height*scale)),quality:job.quality,dpi:p.documentInfo?.dpi});return {bytes:result.bytes,meta:{width:result.width,height:result.height,layers:p.layers.length}};}finally{for(const im of images.values())im.close();}}
   if(job.op==='studio.export-svg'){validateProject(p);if(p.layers.some(l=>!l.hidden&&l.type==='image'))throw Error('SVG export requires vector-only visible artwork.');return {bytes:enc.encode(vectorSvg(p.layers,p.width,p.height)),meta:projectInfo(p)};}
  }
  const result=await convert(input,job);return {bytes:result.bytes,meta:{width:result.width,height:result.height}};
