@@ -138,7 +138,8 @@ function createUpdateService({ send, canRestart, initialChannel='stable' }) {
         const releases=releasesForTrack(all,track);
         // Discover the verified transition independently of the saved legacy choice.
         // Existing legacy users can reconsider it only when it is actually available.
-        const transition=selectSplitRelease(all,process.platform,process.arch,app.getVersion(),channel,['converter']);
+        let transition=null;
+        try{transition=selectSplitRelease(all,process.platform,process.arch,app.getVersion(),channel,['converter']);}catch(error){console.warn('Ignoring unverified product transition:',error.message);}
         splitOffer=legacy?null:transition;
         change({productTransitionVersion:transition?.version||null});
         if(splitOffer){let skipped=null;try{skipped=JSON.parse(await fs.promises.readFile(skipFile(),'utf8')).version;}catch{}if(skipped===splitOffer.version){change({status:'split-skipped',availableVersion:splitOffer.version,products:[],error:null});return snapshot();}change({status:'split-offer',availableVersion:splitOffer.version,products:splitOffer.products.map(({id,label,size})=>({id,label,size})),progress:0,error:null});return snapshot();}
