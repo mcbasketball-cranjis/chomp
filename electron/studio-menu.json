@@ -112,6 +112,10 @@
         "trim-image",
         "Trim Transparent Edges",
         "artwork"
+      ],
+      [
+        "image-metadata",
+        "Image Metadata…"
       ]
     ]
   },
