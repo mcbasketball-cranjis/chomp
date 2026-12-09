@@ -23,6 +23,8 @@ The agent should enumerate inputs using its own workspace tools, provide new abs
 {"jobs":[{"op":"web","input":"/project/images/hero.jpg","output":"/project/optimized/hero.webp"},{"op":"vectorize","input":"/project/images/logo.png","output":"/project/optimized/logo.svg","traceMode":"logo","detail":"detailed"}]}
 ```
 
+For a folder of photos with the same settings, pass the options once: `{"batch":{"op":"web","inputs":["/project/images/hero.jpg","/project/images/team.png"],"outputDir":"/project/optimized","maxEdge":1600}}`. Same-name collisions are rejected; use explicit jobs to customize names. A sequence of Studio jobs can consume earlier outputs from the same call.
+
 Results contain only status, output path, size and dimensions; no thumbnails, base64, pixel dumps, generated SVG source or model interpretation. Per-job errors do not stop subsequent jobs. Inspect includes concise layer indices and geometry for targeted project edits.
 
 ## Direct command protocol (without MCP)
