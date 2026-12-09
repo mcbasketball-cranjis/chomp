@@ -1,7 +1,7 @@
 // Actual AppKit glass is acknowledged by the main process before making
 // the Chromium material transparent. Controls stay real DOM elements.
-// Material changes do not change layout: docked sidebars and the edge-to-edge
-// inspector keep their reserved grid tracks; each gets exactly one native surface.
+// Floating controls overlap the full artwork scrollport. The native mirror
+// uses the same scroll geometry; CSS fallback blurs the actual DOM artwork.
 const selectors=['.studio-file-group','.studio-header-actions','.studio-layers-panel','.studio-inspector','.studio-tools'];
 const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
 const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden'&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
@@ -11,11 +11,11 @@ export function mountGlassPanels({api,workspace,canvas,board,header}) {
  if(!api?.setGlassPanels||!/Mac/.test(navigator.platform))return {layout(){},artwork(){}};
  const root=document.documentElement,preview=document.createElement('canvas'),elements=[...selectors.map(s=>workspace.querySelector(s)),document.getElementById('app-sidebar')].filter(Boolean);
  let scheduled=0,inflight=false,again=false,revision=0,sentRevision=-1,lastImage=0,imageTimer=0,lastGeometry='',native=false;
- const enabled=()=>root.dataset.platform==='darwin'&&root.dataset.glass==='native'&&!workspace.hidden&&!workspace.classList.contains('studio-canvas-only')&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-transparency: reduce)').matches;
+ const enabled=()=>root.dataset.platform==='darwin'&&root.dataset.glass==='native'&&!workspace.hidden&&!workspace.classList.contains('studio-canvas-only')&&!workspace.classList.contains('studio-live-edit')&&!document.querySelector('dialog[open]')&&!matchMedia('(prefers-reduced-transparency: reduce)').matches;
  function clearVisual(){workspace.removeAttribute('data-native-panels');for(const el of elements)el.removeAttribute('data-native-glass-panel');board.style.removeProperty('--native-board-clip');header.style.removeProperty('--native-header-clip');}
  function schedule(){if(inflight){again=true;return;}if(!scheduled)scheduled=requestAnimationFrame(sync);}
  function artwork(){revision++;schedule();}
- function makeImage(){const z=Math.min(1,1024/Math.max(canvas.width,canvas.height));preview.width=Math.max(1,Math.round(canvas.width*z));preview.height=Math.max(1,Math.round(canvas.height*z));const c=preview.getContext('2d');c.fillStyle='#eeeeee';c.fillRect(0,0,preview.width,preview.height);const tile=Math.max(2,10*z);c.fillStyle='#d5d5d5';for(let y=0;y<preview.height;y+=tile)for(let x=0;x<preview.width;x+=tile)if((Math.round(x/tile)+Math.round(y/tile))%2)c.fillRect(x,y,tile,tile);c.drawImage(canvas,0,0,preview.width,preview.height);return preview.toDataURL('image/png');}
+ function makeImage(){const z=Math.min(1,1024/Math.max(canvas.width,canvas.height));preview.width=Math.max(1,Math.round(canvas.width*z));preview.height=Math.max(1,Math.round(canvas.height*z));const c=preview.getContext('2d');const checker=workspace.dataset.checker;c.fillStyle=checker==='dark'?'#30353b':checker==='light'?'#ffffff':'#ffffff';c.fillRect(0,0,preview.width,preview.height);if(checker!=='dark'&&checker!=='light'){const tile=Math.max(2,10*z);c.fillStyle='#dddddd';for(let y=0;y<preview.height;y+=tile)for(let x=0;x<preview.width;x+=tile)if((Math.round(x/tile)+Math.round(y/tile))%2)c.fillRect(x,y,tile,tile);}c.drawImage(canvas,0,0,preview.width,preview.height);return preview.toDataURL('image/png');}
  async function sync(){scheduled=0;if(inflight){again=true;return;}inflight=true;try{
    if(!enabled()||!visible(board)||!visible(canvas)){clearVisual();if(native||lastGeometry){await api.setGlassPanels(null);native=false;lastGeometry='';sentRevision=-1;}return;}
    const active=elements.filter(visible),panels=active.map(el=>{const r=rect(el);return {...r,radius:Math.min(40,parseFloat(getComputedStyle(el).borderTopLeftRadius)||0)};});
@@ -34,6 +34,6 @@ export function mountGlassPanels({api,workspace,canvas,board,header}) {
    board.style.setProperty('--native-board-clip',cutoutPath(bounds,panels));header.style.setProperty('--native-header-clip',cutoutPath(rect(header),panels));for(const el of elements)el.toggleAttribute('data-native-glass-panel',active.includes(el));workspace.dataset.nativePanels='true';
  }catch{clearVisual();try{await api.setGlassPanels(null);}catch{}native=false;lastGeometry='';sentRevision=-1;}finally{inflight=false;if(again){again=false;schedule();}}}
  const observer=new ResizeObserver(schedule);for(const el of [workspace,board,header,canvas,...elements])observer.observe(el);
- const mutation=new MutationObserver(schedule);mutation.observe(root,{attributes:true,attributeFilter:['data-glass','data-theme','data-platform','data-sidebar','data-active-workspace']});mutation.observe(workspace,{attributes:true,attributeFilter:['class','hidden']});for(const el of elements)mutation.observe(el,{attributes:true,attributeFilter:['hidden','class']});const dialogs=new MutationObserver(records=>{if(records.some(r=>r.target instanceof HTMLDialogElement))schedule();});dialogs.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+ const mutation=new MutationObserver(schedule);mutation.observe(root,{attributes:true,attributeFilter:['data-glass','data-theme','data-platform','data-sidebar','data-active-workspace']});mutation.observe(workspace,{attributes:true,attributeFilter:['class','hidden','data-checker']});for(const el of elements)mutation.observe(el,{attributes:true,attributeFilter:['hidden','class']});const dialogs=new MutationObserver(records=>{if(records.some(r=>r.target instanceof HTMLDialogElement))schedule();});dialogs.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  board.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);matchMedia('(prefers-reduced-transparency: reduce)').addEventListener('change',schedule);schedule();return {layout:schedule,artwork};
 }
