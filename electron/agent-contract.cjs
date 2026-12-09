@@ -8,12 +8,13 @@ const absolute=x=>typeof x==='string'&&x.length>0&&x.length<=4096&&path.isAbsolu
 function fail(message){throw Error(message);}
 function validateJob(job){
  if(!plain(job)||!operations.includes(job.op)||!absolute(job.input))fail('Invalid operation or absolute input path.');
+ if(job.op==='studio.inspect'&&job.output!==undefined)fail('Inspect does not write an output.');
  if(job.op!=='studio.inspect'&&!absolute(job.output))fail('An absolute output path is required.');
  if(job.output&&path.resolve(job.input)===path.resolve(job.output))fail('Input and output must be different.');
  const common=['op','input','output','format','quality','maxEdge','maxBytes','detail','traceMode','traceOptions','removeBackground','bgTolerance','bgMode','bgColor','vector','edits'];
  if(Object.keys(job).some(k=>!common.includes(k)))fail('Unknown job field.');
  const f=job.op==='web'?(job.format||'webp'):job.op==='vectorize'?'svg':job.op==='convert'?job.format:job.op==='studio.export-svg'?'svg':job.op==='studio.inspect'?null:'chomp';
- if(f&&f!=='chomp'&&!formats.includes(f))fail('Unsupported format.');
+ if((job.op==='convert'||job.op==='web'||job.op==='vectorize')&&!formats.includes(f))fail('Unsupported format.');
  if(job.op==='web'&&!['jpg','png','webp','avif'].includes(f))fail('Web output must be a raster format.');
  if(job.op==='convert'&&!job.format)fail('Choose output format.');
  if(f&&path.extname(job.output).toLowerCase()!=='.'+f&&!(f==='jpg'&&/\.jpeg$/i.test(job.output)))fail('Output extension does not match the operation.');
