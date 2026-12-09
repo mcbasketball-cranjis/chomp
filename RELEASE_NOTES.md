@@ -10,4 +10,4 @@ The first release candidate for Chomp 2.6.0.
 - Strengthened macOS Icon Composer packaging checks and moved Mac regression coverage to macOS 26.
 - Release candidate versions are treated as opt-in previews; stable and Store distribution are unaffected.
 
-Existing Beta 12 clients may require a manual first RC1 installation because the earlier updater only recognized beta version suffixes. RC1 supports release-candidate updates and the eventual stable version.
+This is RC1, distributed under the internal version 2.6.0-beta.13 so existing beta clients can discover and install it using their existing in-app updater. No manual migration is required for supported installed beta clients. The earlier 2.6.0-rc.1 package remains valid for users who already installed it; it is not downgraded. Stable and Store distribution remain unchanged.

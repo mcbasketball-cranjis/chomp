@@ -15,5 +15,5 @@ export function bindAbout(root,api){
  for(const el of root.querySelectorAll('[data-about-link]'))el.onclick=async()=>{try{await api.aboutLink(el.dataset.aboutLink);q('about-status').textContent='';}catch(e){q('about-status').textContent=e.message;}};
  for(const el of root.querySelectorAll('[data-about-document]'))el.onclick=async()=>{const reader=q('about-reader');reader.hidden=false;q('about-reader-title').textContent=el.closest('.about-component')?.querySelector('strong')?.textContent||el.textContent;q('about-reader-text').textContent='Loading…';reader.scrollIntoView({block:'nearest'});try{q('about-reader-text').textContent=await api.aboutDocument(el.dataset.aboutDocument);}catch(e){q('about-reader-text').textContent=e.message;}};
  q('about-reader-close').onclick=()=>{q('about-reader').hidden=true;};
- return p=>{q('about-version').textContent='Version '+p.version+' · '+(p.version.includes('-rc.')?'Release candidate':p.version.includes('-beta.')?'Beta preview':'Stable');};
+ return p=>{q('about-version').textContent='Version '+(p.version==='2.6.0-beta.13'?'2.6.0 RC1':p.version)+' · '+((p.version==='2.6.0-beta.13'||p.version.includes('-rc.'))?'Release candidate':p.version.includes('-beta.')?'Beta preview':'Stable');};
 }

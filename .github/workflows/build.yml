@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'release/2.6.0-rc.1']
+    branches: [main, 'release/2.6.0-beta.13']
     tags: ['v*']
 permissions:
   contents: read
@@ -88,14 +88,16 @@ jobs:
             fi
             echo "Resuming draft $tag."
           else
-            args=(--draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md)
+            title="Chomp $version"
+            if [[ "$version" == "2.6.0-beta.13" ]]; then title="Chomp 2.6.0 RC1"; fi
+            args=(--draft --target "$GITHUB_SHA" --title "$title" --notes-file RELEASE_NOTES.md)
             if [[ "$channel" == "beta" ]]; then args+=(--prerelease --latest=false); fi
             gh release create "$tag" "${args[@]}"
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
   rc1-source:
     needs: prepare-release
-    if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.1' && needs.prepare-release.outputs.skip != 'true'
+    if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.13' && needs.prepare-release.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -133,7 +135,7 @@ jobs:
           tar -tzf chomp-rc1-source.tar.gz > chomp-files.txt
           grep -q 'document-runtime/convert.mjs' chomp-files.txt
           grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
-          sed -i -e 's/2\.6\.0-beta\.10/2.6.0-rc.1/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
+          sed -i -e 's/2\.6\.0-beta\.10/2.6.0-beta.13/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
           grep -F "$GITHUB_SHA" README.txt
           sha256sum *.tar.gz *.json *.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
@@ -142,8 +144,8 @@ jobs:
           tar -czf Chomp-document-runtime-source.tar.gz chomp-corresponding-source
           sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
           sha256sum --check Chomp-document-runtime-source.sha256
-          test "$(gh release view v2.6.0-rc.1 --json isDraft --jq .isDraft)" = true
-          gh release upload v2.6.0-rc.1 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
+          test "$(gh release view v2.6.0-beta.13 --json isDraft --jq .isDraft)" = true
+          gh release upload v2.6.0-beta.13 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
           echo 'Verified source attached to RC1 draft before packaging.'
   beta-validate:
     needs: prepare-release
@@ -229,7 +231,7 @@ jobs:
           if-no-files-found: ignore
   build:
     needs: [prepare-release, native-desktop-preflight, beta-validate, rc1-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-rc.1' || needs.rc1-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-beta.13' || needs.rc1-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -382,7 +384,7 @@ jobs:
           done
   release:
     needs: [prepare-release, build, video-smoke, beta-validate, rc1-source]
-    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-rc.1' || needs.rc1-source.result == 'success')
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-beta.13' || needs.rc1-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -393,7 +395,7 @@ jobs:
           node-version: 24
       # Do not distribute the AGPL document helper without its reviewed corresponding source.
       - name: Attach verified document runtime corresponding source
-        if: needs.prepare-release.outputs.tag != 'v2.6.0-rc.1'
+        if: needs.prepare-release.outputs.tag != 'v2.6.0-beta.13'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -412,19 +414,53 @@ jobs:
           tar -tzf "$archive" >/dev/null
           gh release upload "$RELEASE_TAG" "$archive" --clobber
       - name: Confirm RC1 source attachments
-        if: needs.prepare-release.outputs.tag == 'v2.6.0-rc.1'
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.13'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release view v2.6.0-rc.1 --json assets --jq '.assets[].name' > /tmp/rc1-assets.txt
+          gh release view v2.6.0-beta.13 --json assets --jq '.assets[].name' > /tmp/rc1-assets.txt
           grep -Fx Chomp-document-runtime-source.tar.gz /tmp/rc1-assets.txt
           grep -Fx Chomp-document-runtime-source.sha256 /tmp/rc1-assets.txt
+      - name: Verify actual draft assets against the shipped Beta 12 updater
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.13'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          tag=v2.6.0-beta.13
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=80b2f49bfa716c24f59c35ab97766f8c692c8a3b" --jq .content | base64 --decode > "$work/legacy.cjs"
+          id="$(gh release view "$tag" --json databaseId --jq .databaseId)"
+          gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
+          gh release download "$tag" --pattern beta.yml --dir "$work"
+          node - "$work" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+          const dir=process.argv[2],legacy=require(path.join(dir,'legacy.cjs'));
+          const r=JSON.parse(fs.readFileSync(path.join(dir,'release.json'),'utf8'));
+          const version='2.6.0-beta.13',current='2.6.0-beta.12';
+          assert.equal(r.tag_name,'v'+version);assert.equal(r.draft,true);assert.equal(r.prerelease,true);
+          assert.ok(!r.assets.some(a=>a.name==='latest.yml'));
+          const published={...r,draft:false};const releases=[published];
+          for(const arch of ['arm64','x64']){
+            assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'beta')?.version,version);
+            assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'stable'),null);
+          }
+          const win=legacy.selectWindowsChannelRelease(releases,'x64',current,'beta');
+          assert.equal(win?.version,version);assert.equal(win.channel,'beta');
+          assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',current,'stable'),null);
+          const manifest=JSON.parse(fs.readFileSync(path.join(dir,'beta.yml'),'utf8'));
+          assert.equal(legacy.matchesWindowsUpdate(manifest,win),true);
+          console.log('Shipped Beta 12 updater accepts RC1 on both Mac architectures and Windows, but not stable.');
+          NODE
       # The release stays a draft until every expected Mac/Windows asset exists.
       - name: Verify all package uploads and publish Chomp
-        run: node scripts/release.mjs --verify-only
+        run: node scripts/release.mjs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

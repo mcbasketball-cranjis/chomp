@@ -5,6 +5,7 @@ const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
 if (!/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.[1-9]\d*)?$/.test(version)) throw new Error('Invalid release version.');
 const beta=/-(?:beta|rc)\.\d+$/.test(version);
 const tag = `v${version}`;
+const title=version==='2.6.0-beta.13'?'Chomp 2.6.0 RC1':`Chomp ${version}`;
 
 function gh(...args) {
   const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
@@ -47,7 +48,7 @@ if (missing.length) throw new Error('Refusing to publish incomplete release. Mis
 
 console.log(`Validated ${required.length} required Windows/macOS files (${assets.size} uploaded assets total).`);
 if (process.argv.includes('--verify-only')) { console.log('All required assets verified; release remains a draft for visual approval.'); process.exit(0); }
-gh('release', 'edit', tag, '--draft=false', ...(beta?['--prerelease','--latest=false']:['--prerelease=false','--latest=true']), '--title', `Chomp ${version}`, '--notes-file', 'RELEASE_NOTES.md');
+gh('release', 'edit', tag, '--draft=false', ...(beta?['--prerelease','--latest=false']:['--prerelease=false','--latest=true']), '--title', title, '--notes-file', 'RELEASE_NOTES.md');
 const confirmed = JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,isPrerelease,url'));
 if (confirmed.isPrerelease!==beta) throw new Error('Published channel mismatch.');
 if (confirmed.isDraft) throw new Error('Release remains a draft after publishing request.');

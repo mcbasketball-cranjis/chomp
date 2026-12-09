@@ -1817,8 +1817,8 @@ function renderUpdateState(state) {
   $('updates-channel').value=state.channel==='beta'?'beta':'stable';
   $('updates-channel').disabled=!api?.setUpdateChannel||state.mode==='store'||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
   $('updates-channel-panel').hidden=state.mode==='store';
-  $('app-version').textContent = 'v' + state.version;
-  $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
+  $('app-version').textContent = state.version==='2.6.0-beta.13'?'v2.6.0 RC1':'v' + state.version;
+  $('updates-version').textContent = 'Chomp ' + (state.version==='2.6.0-beta.13'?'2.6.0 RC1':state.version) + (state.channel==='beta'?' · Beta channel':'');
   const available = ['available', 'downloading', 'ready','split-offer','split-downloading','split-ready'].includes(state.status);
   $('update-indicator').hidden = !available;$('update-indicator').textContent=['ready','split-ready'].includes(state.status)?'Ready':['downloading','split-downloading'].includes(state.status)?'Updating':'Update';$('update-indicator').title=available?'Chomp '+state.availableVersion+' available':'';$('updates-open').setAttribute('aria-label',available?'Settings — update '+state.availableVersion+' available':'Settings');
   const messages = {
