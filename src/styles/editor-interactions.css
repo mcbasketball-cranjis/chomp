@@ -1,0 +1,18 @@
+/* Studio beta marker, canvas-first warp and drag-reordered documents. */
+.studio-beta-mark{display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;width:19px;height:19px;padding:0;border:0;border-radius:5px}
+.studio-mac-layout .studio-header h2 .studio-beta-mark{display:inline-flex}
+.studio-document-tab{position:relative}.studio-tab-select[draggable=true]{cursor:grab}.studio-document-tab.tab-dragging{opacity:.45}.studio-document-tab.tab-drop-before::before,.studio-document-tab.tab-drop-after::after{content:"";position:absolute;top:3px;bottom:3px;width:3px;border-radius:3px;background:var(--accent);z-index:5;pointer-events:none}.studio-document-tab.tab-drop-before::before{left:0}.studio-document-tab.tab-drop-after::after{right:0}
+.studio-selection-picker{position:absolute;z-index:30;display:grid;gap:3px;min-width:160px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003}
+.studio-selection-picker button{display:flex;align-items:center;gap:9px;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;color:var(--ink);padding:8px}.studio-selection-picker button:hover,.studio-selection-picker button[aria-pressed=true]{background:var(--soft);border-color:var(--line)}
+.studio-warp-bar{position:absolute;z-index:12;top:48px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 20px);padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 5px 20px #0002}.studio-warp-bar label{display:flex;align-items:center;gap:5px;white-space:nowrap}.studio-warp-bar button,.studio-warp-bar select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--ink)}.studio-warp-bar .primary{background:var(--accent);color:#102824}
+.studio-workspace #s-pixel-overlay{image-rendering:pixelated}
+
+.studio-metadata-dialog{width:min(570px,92vw)}.studio-metadata-dialog .extras-body{max-height:72vh;overflow:auto}
+#studio-metadata-controls{display:grid;gap:8px}
+#studio-metadata-controls input[type=text],#studio-metadata-controls textarea,#studio-metadata-controls select{width:100%;min-width:0;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;font:inherit}
+#studio-metadata-controls .field-label{display:block;margin-top:6px}
+#studio-metadata-controls .advanced-fields{display:grid;gap:7px}
+:root[data-product-preview=editor] .app-shell{grid-template-columns:minmax(0,1fr)}
+:root[data-product-preview=editor] .studio-workspace{grid-column:1}
+:root[data-product-preview=editor] .titlebar{display:flex;justify-content:space-between}
+:root[data-product-preview=editor] #sidebar-toggle,:root[data-product-preview=editor] #s-nav-toggle{display:none!important}
