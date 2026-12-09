@@ -11,3 +11,5 @@ test('agent contract has deterministic web defaults and rejects unsafe or ambigu
  assert.throws(()=>validateRequest({version:2,jobs:[{op:'web',input,output}]}));
  assert.throws(()=>validateJob({op:'studio.edit',input:path.join(root,'a.chomp'),output:path.join(root,'b.chomp'),edits:[{layer:0,set:{image:4}}]}),/Unsupported layer property/);
 });
+
+test('agent video and raster export validate requested formats and dimensions',()=>{const video={op:'video',input:path.join(root,'in.mov'),output:path.join(root,'out.webm'),format:'webm',codec:'vp9'};assert.equal(validateJob(video).preset,'balanced');assert.throws(()=>validateJob({...video,codec:'h264'}));assert.throws(()=>validateJob({...video,output:path.join(root,'out.mp4')}));const raster={op:'studio.export-raster',input:path.join(root,'a.chomp'),output:path.join(root,'a.png')};assert.equal(validateJob(raster).format,'png');assert.throws(()=>validateJob({...raster,width:200}));assert.throws(()=>validateJob({...raster,width:4097,height:1}));});
