@@ -33,3 +33,18 @@
 .studio-liquify-ring::after{content:"";width:5px;height:5px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid white;box-shadow:0 0 0 1px #141414;border-radius:50%}
 .studio-liquify-ring[data-brush=freeze]{border-color:#74c7ff}.studio-liquify-ring[data-brush=thaw]{border-color:#ffc57f}
 .studio-liquify-active .studio-board canvas{touch-action:none}
+
+/* A live edit panel reserves space beside the actual artwork, never covers it. */
+.studio-workspace .studio-viewport.studio-canvas-editing{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,260px);grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;column-gap:6px}
+.studio-canvas-editing>.studio-document-dock{grid-column:1/-1;grid-row:1}
+.studio-canvas-editing>.studio-board{grid-column:1;grid-row:2;min-width:0;min-height:0}
+.studio-canvas-editing>.studio-zoom-controls{grid-column:1;grid-row:3;min-width:0}
+.studio-viewport .studio-canvas-edit-panel[open]{position:relative;inset:auto;grid-column:2;grid-row:2/4;margin:0;width:100%;height:100%;max-height:none;min-height:0;max-width:none;display:flex;flex-direction:column;box-shadow:none;border-radius:8px;background:var(--surface);overflow:hidden;z-index:8}
+.studio-canvas-edit-panel>header{padding:9px 10px;flex:none;gap:6px}.studio-canvas-edit-panel>header h2{font-size:14px}
+.studio-canvas-edit-panel .extras-body{min-height:0;max-height:none;overflow:auto;padding:10px;gap:8px;display:flex;flex-direction:column}
+.studio-canvas-edit-panel .studio-adjust-row{grid-template-columns:minmax(65px,1fr) minmax(45px,1fr) auto;gap:5px;font-size:11px}
+.studio-canvas-edit-panel input[type=range]{min-width:0;width:100%}.studio-canvas-edit-panel .studio-fields{grid-template-columns:1fr 1fr}
+.studio-canvas-edit-panel .studio-curves-graph{width:100%;height:auto;touch-action:none}
+.studio-canvas-edit-panel .studio-adjust-bar{flex-wrap:wrap}
+.studio-canvas-edit-panel .gradient-stop{grid-template-columns:36px minmax(35px,1fr) auto;gap:3px}
+@media(max-width:1100px){.studio-workspace .studio-viewport.studio-canvas-editing{grid-template-columns:minmax(0,1fr) 190px}}
