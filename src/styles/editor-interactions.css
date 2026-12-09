@@ -16,3 +16,20 @@
 :root[data-product-preview=editor] .studio-workspace{grid-column:1}
 :root[data-product-preview=editor] .titlebar{display:flex;justify-content:space-between}
 :root[data-product-preview=editor] #sidebar-toggle,:root[data-product-preview=editor] #s-nav-toggle{display:none!important}
+
+/* Canvas-first Liquify: contextual controls stay outside the artwork viewport. */
+.studio-liquify-bar{flex:none;display:grid;gap:5px;order:-1;padding:7px 9px;margin:0 0 4px;background:var(--surface);border:1px solid var(--line);border-radius:9px;color:var(--ink);font-size:11px;z-index:12;min-width:0}
+.studio-liquify-bar .liquify-primary,.studio-liquify-bar .liquify-secondary,.studio-liquify-bar .liquify-brushes{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.studio-liquify-bar .liquify-primary>strong{margin-right:4px;font-size:12px}
+.studio-liquify-bar label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.studio-liquify-bar input[type=range]{width:74px;min-width:40px;accent-color:var(--accent)}
+.studio-liquify-bar output{min-width:35px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.studio-liquify-bar button,.studio-liquify-bar select{font:inherit;padding:5px 7px;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;white-space:nowrap}
+.studio-liquify-bar button[aria-pressed=true]{background:var(--soft);color:var(--accent-ink);border-color:var(--accent)}
+.studio-liquify-bar button.primary{background:var(--accent);color:#102824;font-weight:600}
+.studio-liquify-active .studio-viewport{min-height:0}
+.studio-liquify-protection{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;background:transparent!important}
+.studio-liquify-ring{position:absolute;border:1px solid white;box-shadow:0 0 0 1px #141414, inset 0 0 0 1px #141414;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:6}
+.studio-liquify-ring::after{content:"";width:5px;height:5px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid white;box-shadow:0 0 0 1px #141414;border-radius:50%}
+.studio-liquify-ring[data-brush=freeze]{border-color:#74c7ff}.studio-liquify-ring[data-brush=thaw]{border-color:#ffc57f}
+.studio-liquify-active .studio-board canvas{touch-action:none}
