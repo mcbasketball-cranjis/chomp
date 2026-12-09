@@ -2,7 +2,7 @@ name: Build, test, and release
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'release/2.6.0-beta.14']
     tags: ['v*']
 permissions:
   contents: read
@@ -49,12 +49,16 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(beta|rc)\.[1-9][0-9]*$ ]]; then
             channel=beta
-            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
-              echo "Beta publishing requires an explicit version tag." >&2
+            if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "release/$version" ]]; then
+              echo "Beta publishing requires a matching version tag or release branch." >&2
               exit 1
             fi
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             channel=stable
+            if [[ "$GITHUB_REF_TYPE" != "tag" && "$GITHUB_REF_NAME" != "main" ]]; then
+              echo 'Stable publication is forbidden from a beta branch.' >&2
+              exit 1
+            fi
           else
             echo "Unsupported release version." >&2
             exit 1
@@ -84,11 +88,92 @@ jobs:
             fi
             echo "Resuming draft $tag."
           else
-            args=(--draft --target "$GITHUB_SHA" --title "Chomp $version" --notes-file RELEASE_NOTES.md)
+            title="Chomp $version"
+            if [[ "$version" == "2.6.0-beta.14" ]]; then title="Chomp 2.6.0 RC1.1"; fi
+            args=(--draft --target "$GITHUB_SHA" --title "$title" --notes-file RELEASE_NOTES.md)
             if [[ "$channel" == "beta" ]]; then args+=(--prerelease --latest=false); fi
             gh release create "$tag" "${args[@]}"
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
+  rc1-source:
+    needs: prepare-release
+    if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14' && needs.prepare-release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged upstream source and assemble exact RC1 corresponding source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          old=28f602e739577a5af80143aece5a20e6980a1815
+          # The exact new converter source is included in the archive; pinned upstream engines and staging must remain unchanged.
+          git diff --exit-code "$old" "$GITHUB_SHA" -- scripts/prepare-document-runtime.mjs document-runtime document-tools.lock.json pnpm-lock.yaml ':(exclude)document-runtime/convert.mjs'
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          gh release download v2.6.0-beta.10 --pattern 'Chomp-document-runtime-source.tar.gz' --dir "$work"
+          printf '%s  %s\n' 289b1061a5e63a9318b4263b7e59e72556f66bf21fccd2bd83ac6b6c9a1b3191 Chomp-document-runtime-source.tar.gz | sha256sum --check -
+          tar -xzf Chomp-document-runtime-source.tar.gz
+          cd chomp-corresponding-source
+          sha256sum --check SHA256SUMS
+          test -s wghostscript-0.2.0-source.tar.gz
+          test -s ghostpdl-10.08.0-source.tar.gz
+          test -s ghostpdl-pinned-source.tar.gz
+          test -s mupdf-1.28.6-source.tar.gz
+          # Replace the old application/wrapper source; upstream archives are unchanged.
+          rm chomp-beta10-source.tar.gz chomp-files.txt
+          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-rc1/ -o "$PWD/chomp-rc1-source.tar.gz" "$GITHUB_SHA"
+          tar -tzf chomp-rc1-source.tar.gz > chomp-files.txt
+          grep -q 'document-runtime/convert.mjs' chomp-files.txt
+          grep -q 'scripts/prepare-document-runtime.mjs' chomp-files.txt
+          sed -i -e 's/2\.6\.0-beta\.10/2.6.0-beta.14/g' -e "s/$old/$GITHUB_SHA/g" -e 's/exact previously built release commit/exact release commit/g' README.txt
+          grep -F "$GITHUB_SHA" README.txt
+          sha256sum *.tar.gz *.json *.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cd "$work"
+          rm Chomp-document-runtime-source.tar.gz
+          tar -czf Chomp-document-runtime-source.tar.gz chomp-corresponding-source
+          sha256sum Chomp-document-runtime-source.tar.gz > Chomp-document-runtime-source.sha256
+          sha256sum --check Chomp-document-runtime-source.sha256
+          test "$(gh release view v2.6.0-beta.14 --json isDraft --jq .isDraft)" = true
+          gh release upload v2.6.0-beta.14 Chomp-document-runtime-source.tar.gz Chomp-document-runtime-source.sha256 --clobber
+          echo 'Verified source attached to RC1 draft before packaging.'
+  beta-validate:
+    needs: prepare-release
+    if: needs.prepare-release.outputs.channel == 'beta' && needs.prepare-release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pnpm prepare:documents
+      - run: pnpm test:documents:real
+      - run: pnpm build
+      - run: node node_modules/electron/install.js
+      - run: xvfb-run --auto-servernum pnpm test:vector
+      - run: xvfb-run --auto-servernum pnpm test:desktop
+      - run: xvfb-run --auto-servernum node tests/document-desktop.cjs
+      - run: xvfb-run --auto-servernum node tests/mixed-media-desktop.cjs
+      - run: xvfb-run --auto-servernum pnpm test:folders
+      - run: xvfb-run --auto-servernum pnpm test:appearance
   native-desktop-preflight:
     needs: prepare-release
     if: needs.prepare-release.outputs.skip != 'true'
@@ -145,8 +230,8 @@ jobs:
           path: test-results/*regression-failure.png
           if-no-files-found: ignore
   build:
-    needs: [prepare-release, native-desktop-preflight]
-    if: needs.prepare-release.outputs.skip != 'true'
+    needs: [prepare-release, native-desktop-preflight, beta-validate, rc1-source]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.native-desktop-preflight.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-beta.14' || needs.rc1-source.result == 'success')
     permissions:
       contents: write
     timeout-minutes: 50
@@ -298,8 +383,8 @@ jobs:
             echo "::endgroup::"
           done
   release:
-    needs: [prepare-release, build, video-smoke]
-    if: needs.prepare-release.outputs.skip != 'true'
+    needs: [prepare-release, build, video-smoke, beta-validate, rc1-source]
+    if: always() && needs.prepare-release.result == 'success' && needs.prepare-release.outputs.skip != 'true' && needs.build.result == 'success' && needs.video-smoke.result == 'success' && (needs.prepare-release.outputs.channel == 'stable' || needs.beta-validate.result == 'success') && (needs.prepare-release.outputs.tag != 'v2.6.0-beta.14' || needs.rc1-source.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -310,6 +395,7 @@ jobs:
           node-version: 24
       # Do not distribute the AGPL document helper without its reviewed corresponding source.
       - name: Attach verified document runtime corresponding source
+        if: needs.prepare-release.outputs.tag != 'v2.6.0-beta.14'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -327,12 +413,111 @@ jobs:
           printf '%s  %s\n' "$DOCUMENT_SOURCE_SHA256" "$archive" | sha256sum --check -
           tar -tzf "$archive" >/dev/null
           gh release upload "$RELEASE_TAG" "$archive" --clobber
-      # The release stays a draft until every expected Mac/Windows asset exists.
-      - name: Verify all package uploads and publish Chomp
+      - name: Confirm RC1 source attachments
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view v2.6.0-beta.14 --json assets --jq '.assets[].name' > /tmp/rc1-assets.txt
+          grep -Fx Chomp-document-runtime-source.tar.gz /tmp/rc1-assets.txt
+          grep -Fx Chomp-document-runtime-source.sha256 /tmp/rc1-assets.txt
+      - name: Verify draft updater metadata and required assets
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/compat"
+          mkdir -p "$work"
+          tag=v2.6.0-beta.14
+          id="$(gh release view "$tag" --json databaseId --jq .databaseId)"
+          printf '%s' "$id" > "$work/release-id"
+          gh api "repos/$GH_REPO/releases/$id" > "$work/release.json"
+          gh api "repos/$GH_REPO/contents/electron/update-utils.cjs?ref=80b2f49bfa716c24f59c35ab97766f8c692c8a3b" --jq .content | base64 --decode > "$work/legacy.cjs"
+          gh release download "$tag" --pattern beta.yml --dir "$work"
+          cat > "$work/verify.cjs" <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+          const dir=__dirname,legacy=require('./legacy.cjs');
+          const r=JSON.parse(fs.readFileSync(path.join(dir,'release.json'),'utf8'));
+          const version='2.6.0-beta.14',tag='v'+version,current='2.6.0-beta.12',repo=legacy.REPO;
+          const base='https://github.com/'+repo+'/releases/download/';
+          const projected=process.argv[2]==='draft';
+          assert.equal(r.tag_name,tag);assert.equal(r.draft,projected);assert.equal(r.prerelease,true);
+          assert.ok(!r.assets.some(a=>a.name==='latest.yml'));
+          const names=['Chomp-'+version+'-mac-arm64.zip','Chomp-'+version+'-mac-x64.zip','Chomp-'+version+'-win-x64-Setup.exe','beta.yml'];
+          for(const name of names){
+            const found=r.assets.filter(a=>a.name===name);assert.equal(found.length,1,'Missing or duplicate '+name);
+            const a=found[0],expected=base+tag+'/'+name;
+            console.log(JSON.stringify({name:a.name,size:a.size,state:a.state,digest:a.digest,url:a.browser_download_url}));
+            assert.equal(a.state,'uploaded');assert.equal(a.url,'https://api.github.com/repos/'+repo+'/releases/assets/'+a.id);
+            assert.match(a.digest||'',/^sha256:[a-f0-9]{64}$/i,'Missing GitHub SHA-256 digest: '+name);
+            assert.ok(Number.isSafeInteger(a.size)&&a.size>0);
+            if(name.includes('-mac-'))assert.ok(a.size>=1024*1024&&a.size<=512*1024*1024,'Legacy Mac size cap exceeded: '+name);
+            if(a.browser_download_url!==expected){
+              assert.ok(projected,'Published asset URL mismatch: '+name);
+              const u=new URL(a.browser_download_url);assert.equal(u.origin,'https://github.com');
+              assert.ok(u.pathname.startsWith('/'+repo+'/releases/download/'));
+              const parts=u.pathname.slice(('/'+repo+'/releases/download/').length).split('/');
+              assert.equal(parts.length,2);assert.match(parts[0],/^untagged-[A-Za-z0-9_-]+$/);assert.equal(decodeURIComponent(parts[1]),name);assert.equal(u.search+u.hash,'');
+              // Draft release URLs use a temporary untagged identifier. Only
+              // project the public URL; actual size/digest remain unchanged.
+              console.log('Projecting draft-only URL to final tagged URL: '+name);
+              a.browser_download_url=expected;
+            }
+          }
+          const manifestBytes=fs.readFileSync(path.join(dir,'beta.yml'));
+          const manifestAsset=r.assets.find(a=>a.name==='beta.yml');
+          assert.equal(manifestBytes.length,manifestAsset.size);
+          assert.equal('sha256:'+crypto.createHash('sha256').update(manifestBytes).digest('hex'),manifestAsset.digest.toLowerCase());
+          const releases=[{...r,draft:false}];
+          for(const arch of ['arm64','x64']){
+            assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'beta')?.version,version,'Mac '+arch+' not eligible');
+            assert.equal(legacy.selectMacChannelRelease(releases,arch,current,'stable'),null);
+          }
+          const win=legacy.selectWindowsChannelRelease(releases,'x64',current,'beta');
+          assert.equal(win?.version,version);assert.equal(win.channel,'beta');
+          assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',current,'stable'),null);
+          assert.equal(legacy.matchesWindowsUpdate(JSON.parse(manifestBytes),win),true);
+          const prior='2.6.0-beta.13';
+          for(const arch of ['arm64','x64'])assert.equal(legacy.selectMacChannelRelease(releases,arch,prior,'beta')?.version,version);
+          assert.equal(legacy.selectWindowsChannelRelease(releases,'x64',prior,'beta')?.version,version);
+          console.log('PASS: Beta 12 and RC1 updater compatibility, real sizes and digests, Windows manifest.');
+          NODE
+          node "$work/verify.cjs" draft
+          node scripts/release.mjs --verify-only
+      - name: Publish all verified packages
+        if: needs.prepare-release.outputs.tag != 'v2.6.0-beta.14'
         run: node scripts/release.mjs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      - name: Publish RC1 maintenance update and verify live metadata
+        if: needs.prepare-release.outputs.tag == 'v2.6.0-beta.14'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node scripts/release.mjs
+          work="$RUNNER_TEMP/compat"
+          id="$(cat "$work/release-id")"
+          for attempt in 1 2 3 4 5; do
+            if gh api "repos/$GH_REPO/releases/$id" > "$work/release.json" && node "$work/verify.cjs" published; then
+              test "$(gh api "repos/$GH_REPO/commits/v2.6.0-beta.14" --jq .sha)" = "$GITHUB_SHA"
+              gh release view v2.6.0-beta.14 --json url,isDraft,isPrerelease
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Live metadata failed compatibility verification; restoring draft."
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=true -F prerelease=true > /dev/null
+          exit 1
 
   store-submit:
     name: Submit new MSIX release to Microsoft Store
