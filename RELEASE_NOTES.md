@@ -1,22 +1,25 @@
-# Chomp 2.6.1
+# Chomp 2.7 Beta 2
 
-A maintenance update to Chomp 2.6 focused on a cleaner, more flexible Studio workspace.
+A Studio-focused follow-up to Beta 1, with improvements to everyday editing and the underlying rendering engine.
 
-## Studio interface
-- Removed redundant panel toggles from the header and redesigned similar-looking canvas-fit, transform and sidebar icons.
-- Layers and Inspector can now be closed independently from their own headers and restored through View on Windows and macOS.
-- Tool options remain accessible when the macOS Inspector is closed.
-- Shapes now occupies a single, consistently sized toolbar button. Right-click, Shift+F10 or the Down arrow to choose a shape, or use the existing tool options.
-- Added compact icon-only tool buttons.
+## Canvas and layers
+- Actual-percentage zoom, cursor-anchored magnification, dedicated Fit and 100% controls, expanded scrolling space and improved panning.
+- Horizontal live document-tab reordering, animated neighboring tabs, edge scrolling and Escape to cancel.
+- Contextual layer menus with type-aware editing, arrangement, styles, adjustments and layer management.
+- Image Metadata moved from the toolbar into Image → Image Metadata.
 
-## Workspace customization
-- View menu toggles for Layers, Inspector, tools, document tabs, zoom controls, shortcut hints and compact tools.
-- Workspace Settings and Settings > Studio now offer persistent panel visibility, adjustable panel width and canvas margins.
-- Reset Workspace Layout restores defaults without changing project artwork or guides.
-- Windows retains its right-side layout with separate Layers and Inspector panes.
+## Rendering and selections
+- Transparent working margins for blur, bloom and spatial effects prevent rectangular cutoffs around tightly cropped artwork.
+- Improved mask, outline and off-canvas shadow extents in the shared renderer and SVG export.
+- Persistent selection indicator and visible selection boundaries during whole-layer effect previews.
+- Warp and Liquify now run before spatial effects; existing projects combining them may render differently.
+- Particularly large effect stacks may use reduced internal rendering resolution.
 
-## Reliability
-- Expanded desktop and preference regression coverage for independent panel visibility, shape-button geometry and persisted layout settings.
-- Stable-channel update discovery and package integrity verification for 2.6.0, 2.5.2 and previous 2.6 previews.
+## Clipboard
+- Prioritize native SVG and PDF artwork over raster previews, support additional native formats, copied local vector files and embedded SVG.
+- Expand editable SVG import support. Unsupported SVG features still require explicit rasterization.
 
-Existing supported installed builds can receive 2.6.1 through the normal in-app updater. Microsoft Store distribution follows its separate certification process.
+## Validation
+- Added native clipboard, zoom-corner, live tab sorting, layer context menu and pixel-level effect regression coverage.
+
+This is a prerelease for the beta channel. Stable users remain on 2.6.1. Back up important projects before testing.

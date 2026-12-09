@@ -1,0 +1,43 @@
+/* Collapsed navigation keeps workspaces and Settings reachable. */
+#sidebar-toggle{display:grid;place-items:center;width:27px;height:27px;flex:none;padding:4px;border:0;border-radius:6px;color:var(--muted);background:transparent;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag}
+#sidebar-toggle svg{width:19px;height:19px}#sidebar-toggle:hover{background:var(--raised);color:var(--ink)}
+#sidebar-toggle:focus-visible{outline:2px solid var(--accent)}
+:root[data-sidebar=collapsed] .app-shell{grid-template-columns:58px minmax(0,1fr)}
+:root[data-sidebar=collapsed] .sidebar{padding:12px 7px;overflow-x:hidden}
+:root[data-sidebar=collapsed] .sidebar-brand{justify-content:center;padding:0 0 18px}
+:root[data-sidebar=collapsed] .sidebar-brand strong,:root[data-sidebar=collapsed] .sidebar-caption,:root[data-sidebar=collapsed] .files-heading,:root[data-sidebar=collapsed] .queue,:root[data-sidebar=collapsed] .sidebar-buttons,:root[data-sidebar=collapsed] .queue-footer,:root[data-sidebar=collapsed] .tool-nav button span,:root[data-sidebar=collapsed] .tool-nav button small,:root[data-sidebar=collapsed] .sidebar-updates button span,:root[data-sidebar=collapsed] #app-version{display:none!important}
+:root[data-sidebar=collapsed] .tool-nav button,:root[data-sidebar=collapsed] .sidebar-updates button{width:42px;height:40px;padding:0;display:grid;place-items:center;gap:0}
+:root[data-sidebar=collapsed] .sidebar-divider{margin:12px 3px}
+:root[data-sidebar=collapsed] .sidebar-updates{padding:9px 0 0}
+:root[data-sidebar=collapsed] .sidebar-updates button{position:relative}
+:root[data-sidebar=collapsed] .sidebar-updates #update-indicator:not([hidden]){display:block!important;position:absolute;right:5px;top:4px;width:7px;height:7px;border-radius:50%;padding:0;font-size:0;background:var(--accent)}
+:root[data-platform=darwin] [data-brand-image]:not([src]){display:none!important}
+.studio-board canvas[data-quick-pick=true]{cursor:crosshair!important}
+
+.update-product-choice{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}.update-product-choice h3,.update-product-choice p{margin:0}.update-product-choice p{font-size:12px;color:var(--muted)}.update-product-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.update-product-row label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.update-product-row small{color:var(--muted)}.update-product-actions{display:flex;flex-wrap:wrap;gap:8px}
+
+.studio-board canvas[data-quick-pick=true]{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 20l2-6L17 3l4 4L10 18zM13 7l4 4' fill='none' stroke='white' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M4 20l2-6L17 3l4 4L10 18zM13 7l4 4' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 4 20,crosshair!important}
+
+/* AppKit provides the real glass material behind Chromium. Transparent regions
+   reveal that native view; pixels in the editing workspace remain opaque. */
+:root[data-platform=darwin][data-glass=native]{
+  font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:transparent;
+  --glass-ink:#222;--glass-muted:#42454b;--glass-line:#ffffff70;--glass-wash:#ffffff14;
+  --glass-active:#ffffff9c;--glass-hover:#ffffff45;
+}
+:root[data-platform=darwin][data-glass=native][data-theme=dark]{
+  --glass-ink:#f4f4f6;--glass-muted:#d3d3d8;--glass-line:#ffffff24;--glass-wash:#15171b35;
+  --glass-active:#ffffff26;--glass-hover:#ffffff18;
+}
+:root[data-platform=darwin][data-glass=native] body,:root[data-platform=darwin][data-glass=native] #app,:root[data-platform=darwin][data-glass=native] .app-shell{background:transparent}
+:root[data-platform=darwin][data-glass=native] .titlebar{background:var(--glass-wash);color:var(--glass-ink);border-bottom-color:var(--glass-line)}
+:root[data-platform=darwin][data-glass=native] .sidebar{background:var(--glass-wash);color:var(--glass-ink);border-right-color:var(--glass-line);border-radius:0 0 0 12px}
+:root[data-platform=darwin][data-glass=native] .sidebar .sidebar-caption,:root[data-platform=darwin][data-glass=native] .sidebar .tool-nav button,:root[data-platform=darwin][data-glass=native] .sidebar .sidebar-updates button,:root[data-platform=darwin][data-glass=native] .sidebar .sidebar-updates button svg,:root[data-platform=darwin][data-glass=native] #sidebar-toggle{color:var(--glass-muted)}
+:root[data-platform=darwin][data-glass=native] .sidebar .tool-nav button:hover,:root[data-platform=darwin][data-glass=native] .sidebar .sidebar-updates button:hover,:root[data-platform=darwin][data-glass=native] #sidebar-toggle:hover{background:var(--glass-hover)}
+:root[data-platform=darwin][data-glass=native] .sidebar .tool-nav button.active,:root[data-platform=darwin][data-glass=native] .sidebar .sidebar-updates button.active{background:var(--glass-active);color:var(--glass-ink);border-color:var(--glass-line);border-radius:11px}
+:root[data-platform=darwin][data-glass=native] .sidebar .sidebar-divider,:root[data-platform=darwin][data-glass=native] .sidebar-updates{border-color:var(--glass-line)}
+:root[data-platform=darwin][data-glass=native] .main-content,:root[data-platform=darwin][data-glass=native] .studio-workspace,:root[data-platform=darwin][data-glass=native] #settings-workspace{background:var(--bg)}
+@media(prefers-reduced-transparency:reduce){:root[data-platform=darwin][data-glass=native] .sidebar,:root[data-platform=darwin][data-glass=native] .titlebar{background:var(--surface);color:var(--ink)}}
+
+.studio-color-loupe{position:fixed;width:188px;height:188px;z-index:2000;pointer-events:none;border-radius:28px;filter:drop-shadow(0 6px 11px #0006)}.studio-color-loupe canvas{display:block;width:188px;height:188px;background:none;image-rendering:auto}.studio-color-loupe.native-loupe{visibility:hidden}
+

@@ -112,12 +112,26 @@
         "trim-image",
         "Trim Transparent Edges",
         "artwork"
+      ],
+      [
+        "image-metadata",
+        "Image Metadata…"
       ]
     ]
   },
   {
     "label": "Layer",
     "items": [
+      [
+        "rename-layer",
+        "Rename Layer…",
+        "unlocked"
+      ],
+      [
+        "layer-properties",
+        "Layer Properties",
+        "layer"
+      ],
       [
         "layer-top",
         "Bring to Front",
@@ -212,6 +226,11 @@
         "clip-layer",
         "Toggle Clipping to Layer Below",
         "clip"
+      ],
+      [
+        "clear-layer-mask",
+        "Clear Layer Mask",
+        "unlocked"
       ]
     ]
   },

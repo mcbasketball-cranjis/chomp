@@ -1,0 +1,196 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const {createDocumentImporter,retryFileOperation}=require('./document-import.cjs');
+const {documentSelection}=require('./document-selection.cjs');
+const {supported,videoSupported,saveUnique}=require('./files.cjs');
+const {VIDEO_LIMIT,processVideo}=require('./video.cjs');
+const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf}=require('./ffmpeg.cjs');
+const {scanFolder,prepareBatch,saveFolderImage,verifyFile,fingerprint,formatFor,contained}=require('./folders.cjs');
+const {registerMetadataHandlers}=require('./metadata-service.cjs');
+// One media session per application process. No renderer or editor dependencies.
+function createMediaService({app,dialog,shell,getWindow,operations}){
+const documentImporter=createDocumentImporter(),pendingDocuments=new Map();
+const inputs = new Map();
+const roots = new Map();
+let outputFolder = null;
+let activeBatch = null;
+let preparing = false;
+let cancelPreparation = false;
+let lastPaths = [];
+let videoEnginePromise = null;
+async function videoEngine() {
+  if (!videoEnginePromise) videoEnginePromise=(async()=>{
+    const candidate=app.isPackaged ? bundledPaths(process.resourcesPath) : {
+      executable:process.env.CHOMP_FFMPEG_BINARY || (process.platform==='win32'?'ffmpeg.exe':'ffmpeg'),
+      probe:process.env.CHOMP_FFPROBE_BINARY || (process.platform==='win32'?'ffprobe.exe':'ffprobe')
+    };
+    return detectFFmpeg(candidate,{requireLGPL:app.isPackaged});
+  })();
+  return videoEnginePromise;
+}
+let activeVideoJob = null;
+
+async function register(paths, metadataOnly=false,extractPdf=false) {
+  const selection=documentSelection(paths,{metadataOnly,extractPdf});metadataOnly=selection.metadataOnly;
+  if(documentImporter.busy)throw Error('Document import is active.');
+  if (activeBatch || preparing) throw new Error('Finish the current batch first.');
+  const result = [];
+  let skipped = 0, ignored = 0;
+  const addedRoots = [], warnings = [],pending=[],resolvedPending=[];
+  function addEntry(entry, root) {
+    const id = randomUUID();
+    const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.metadataOnly ? 'metadata' : entry.video ? 'video' : 'image' });
+    inputs.set(id, input);
+    result.push({ id, name: path.basename(entry.path), size: entry.snapshot.size, key: entry.documentKey||entry.path, relative: entry.relative, rootId: root?.id, format: input.format, kind: input.kind });
+  }
+  for (const file of paths) {
+    try {
+      const stat = await fs.lstat(file);
+      if (stat.isSymbolicLink()) { skipped++; continue; }
+      if (stat.isDirectory()) {
+        const canonical = await fs.realpath(file);
+        if ([...roots.values()].some(root => contained(root.path, canonical) || contained(canonical, root.path))) { warnings.push(`${path.basename(file)} overlaps a folder already in the queue. Clear the queue to select a different root.`); continue; }
+        const root = await scanFolder(file);
+        roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos });
+        for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
+        skipped += root.skipped; ignored += root.ignored;
+      } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf|ai)$/i.test(file)){
+        if(/\.pdf$/i.test(file)&&!selection.extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
+        const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
+        for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
+        for(const generated of outputs){
+          const generatedPath=await fs.realpath(generated),info=await fs.lstat(generatedPath);
+          addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);if(/\.(pdf|ai)$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
+        }
+        if(!outputs.length)warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');
+      } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
+        addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
+      } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
+        (videoSupported.test(file) && stat.size <= VIDEO_LIMIT))) {
+        addEntry({ path: await fs.realpath(file), relative: path.basename(file), snapshot: fingerprint(stat), video: videoSupported.test(file) });
+      } else ignored++;
+    } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); }
+  }
+  return { files: result, skipped, ignored, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
+}
+
+function registerHandlers(handle){
+  handle('pick-images', async (metadataOnly,extractPdf) => {
+    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['ico','eps','pdf','ai']),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true,extractPdf===true);
+  });
+  handle('pick-folders', async () => {
+    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add folders', properties: ['openDirectory', 'multiSelections'] });
+    return register(pick.canceled ? [] : pick.filePaths);
+  });
+  handle('drop-images', (paths,metadataOnly,extractPdf) => {
+    if (!Array.isArray(paths) || paths.length > 10000 || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list.');
+    return register(paths,metadataOnly===true,extractPdf===true);
+  });
+  handle('extract-pending-pdfs',async ids=>{if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)))throw Error('Invalid PDF selection.');const paths=ids.map(id=>pendingDocuments.get(id));const result=await register(paths,false,true);return result;});
+  handle('read-image', async id => {
+    if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
+    const entry = inputs.get(id);
+    await retryFileOperation(()=>verifyFile(entry));
+    const data = new Uint8Array(await retryFileOperation(()=>fs.readFile(entry.path)));
+    await retryFileOperation(()=>verifyFile(entry)); entry.readSnapshot = { ...entry.snapshot };
+    return data;
+  });
+  registerMetadataHandlers(handle,{dialog,getWindow,operations,lookup:id=>inputs.get(id),verifyFile,isBusy:()=>!!(activeBatch||preparing)});
+  handle('forget-images', ids => {
+    if (activeBatch || preparing) return;
+    for (const id of ids) inputs.delete(id);
+    // Removing the final image in a folder must also release its folder root,
+    // otherwise importing that folder again incorrectly reports an overlap.
+    const referenced = new Set([...inputs.values()].map(input => input.rootId).filter(Boolean));
+    for (const id of roots.keys()) if (!referenced.has(id)) roots.delete(id);
+  });
+  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); await documentImporter.clear(); });
+  handle('begin-batch', async ({ ids, mode, maxBytes }) => {
+    if (activeBatch || preparing) throw new Error('A batch is already running.');
+    if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');
+    const selected = new Set(ids.map(id => inputs.get(id).rootId).filter(Boolean));
+    if (!['copy', 'images', 'replace', 'files'].includes(mode)) throw new Error('Invalid output mode.');
+    if (maxBytes != null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) throw new Error('Size limit must be between 1 KB and 512 MB.');
+    if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || (inputs.get(id).kind === 'video'||inputs.get(id).format==='ico'))) throw new Error('In-place video and icon compression is disabled to protect the source. Use Duplicate folder or Media only.');
+    if (mode !== 'replace' && !outputFolder) throw new Error('Choose an output folder first.');
+    preparing = true; cancelPreparation = false;
+    try {
+      const selectedRoots = [...selected].map(id => roots.get(id));
+      const plan = mode === 'files' ? { mode, destinations: new Map(), paths: [outputFolder] } : await prepareBatch(selectedRoots, outputFolder, mode, () => cancelPreparation);
+      activeBatch = { ...plan, id: randomUUID(), ids: new Set(ids), maxBytes };
+      lastPaths = plan.paths.length ? plan.paths : [outputFolder];
+      return { id: activeBatch.id, paths: lastPaths };
+    } finally { preparing = false; }
+  });
+  handle('stop-preparation', () => { cancelPreparation = true; });
+  handle('end-batch', id => { if (activeBatch?.id === id) activeBatch = null; });
+  handle('pick-output', async () => {
+    if (operations.writes || activeBatch || preparing) throw new Error('Finish the current batch first.');
+    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Choose output folder', properties: ['openDirectory', 'createDirectory'] });
+    if (!pick.canceled) outputFolder = pick.filePaths[0];
+    return outputFolder;
+  });
+  handle('save-image', async ({ id, batchId, format, bytes }) => {
+    if (!activeBatch || activeBatch.id !== batchId || !activeBatch.ids.has(id) || !inputs.has(id)) throw new Error('Invalid batch.');
+    if (!(bytes instanceof Uint8Array) || bytes.length > 600 * 1024 * 1024) throw new Error('Invalid image data.');
+    if (activeBatch.maxBytes && bytes.length > activeBatch.maxBytes) throw new Error('Image exceeds the selected size limit. Original was not replaced.');
+    operations.writes++;
+    try {
+      const entry = inputs.get(id);
+      if (entry.rootId && activeBatch.mode !== 'files') return await saveFolderImage(activeBatch, roots.get(entry.rootId), entry, format, bytes);
+      await verifyFile(entry, entry.readSnapshot || entry.snapshot);
+      return await saveUnique(outputFolder, path.basename(entry.path), format, bytes);
+    }
+    finally { operations.writes--; }
+  });
+  handle('get-video-engine', async () => {
+    const engine=await videoEngine();
+    return engine ? { available:true,version:engine.version,codecs:engine.codecs,formats:engine.formats,
+      bundled:app.isPackaged } :
+      {available:false,codecs:{},formats:[],message:'This build does not include a working video engine.'};
+  });
+  handle('compress-video', async ({ id, batchId, format, preset, codec }) => {
+    if (!activeBatch || activeBatch.id !== batchId || !activeBatch.ids.has(id) ||
+        !inputs.has(id) || inputs.get(id).kind !== 'video')
+      throw new Error('Invalid video batch.');
+    const engine=await videoEngine();
+    if(!engine)throw new Error('Chomp could not start its bundled video engine.');
+    if(activeVideoJob)throw new Error('Another video is already compressing.');
+    if(activeBatch.mode==='replace')throw new Error('Videos cannot be replaced in place.');
+    const entry=inputs.get(id),root=entry.rootId && roots.get(entry.rootId);
+    let directory=outputFolder,copiedOriginal=null,copySnapshot=null;
+    if(root && activeBatch.mode!=='files'){
+      const destination=activeBatch.destinations.get(root.id);
+      if(!destination)throw new Error('Video source folder is not in this batch.');
+      directory=path.join(destination,path.dirname(entry.relative));
+      await fs.mkdir(directory,{recursive:true});
+      if(!contained(destination,await fs.realpath(directory)))throw new Error('Invalid output directory.');
+      if(activeBatch.mode==='copy'){
+        copiedOriginal=path.join(destination,entry.relative);
+        copySnapshot=activeBatch.copySnapshots.get(copiedOriginal);
+      }
+    }
+    operations.writes++;
+    try{
+      const duration=await durationOf(engine.probe,entry.path);
+      return await processVideo({
+        entry,directory,format,preset,codec,
+        copiedOriginal,copySnapshot,verifySource:()=>verifyFile(entry),
+        encodeVideo:(source,target,options,onProgress)=>
+          transcodeFFmpeg({...engine,duration},source,target,options,onProgress),
+        onJob:job=>{activeVideoJob=job;},
+        onProgress:percent=>{
+          if(getWindow() && !getWindow().isDestroyed() && !getWindow().webContents.isDestroyed())
+            getWindow().webContents.send('video-progress',{id,percent});
+        }
+      });
+    }finally{activeVideoJob=null;operations.writes--;}
+  });
+  handle('stop-video',()=>{if(activeVideoJob)activeVideoJob.cancel();});
+  handle('show-output', async () => { for (const folder of lastPaths.length ? lastPaths : [outputFolder].filter(Boolean)) { const error = await shell.openPath(folder); if (error) throw new Error(error); } });
+
+}
+return {registerHandlers,get busy(){return !!(activeBatch||preparing||documentImporter.busy)},dispose:()=>documentImporter.dispose()};
+}
+module.exports={createMediaService};

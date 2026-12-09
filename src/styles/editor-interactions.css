@@ -1,0 +1,87 @@
+/* Studio beta marker, canvas-first warp and drag-reordered documents. */
+.studio-beta-mark{display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;width:19px;height:19px;padding:0;border:0;border-radius:5px}
+.studio-mac-layout .studio-header h2 .studio-beta-mark{display:inline-flex}
+.studio-document-tab{position:relative}.studio-tab-select{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}.studio-document-tabs.is-reordering,.studio-document-tabs.is-reordering *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}.studio-document-tabs.is-reordering .studio-document-tab{transition:none;will-change:transform}.studio-document-tabs .studio-document-tab.tab-dragging{z-index:8;background:var(--surface);color:var(--ink);box-shadow:0 2px 10px #0003;opacity:1;border-radius:6px;pointer-events:none}.studio-document-tabs.is-reordering{scroll-behavior:auto;overscroll-behavior-x:contain;overflow-anchor:none}.studio-document-tabs.is-reordering .studio-tab-close{pointer-events:none}
+.studio-selection-picker{position:absolute;z-index:30;display:grid;gap:3px;min-width:160px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003}
+.studio-selection-picker button{display:flex;align-items:center;gap:9px;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;color:var(--ink);padding:8px}.studio-selection-picker button:hover,.studio-selection-picker button[aria-pressed=true]{background:var(--soft);border-color:var(--line)}
+.studio-warp-bar{position:absolute;z-index:12;top:48px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 20px);padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 5px 20px #0002}.studio-warp-bar label{display:flex;align-items:center;gap:5px;white-space:nowrap}.studio-warp-bar button,.studio-warp-bar select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--raised);color:var(--ink)}.studio-warp-bar .primary{background:var(--accent);color:#102824}
+.studio-workspace #s-pixel-overlay{image-rendering:pixelated}
+
+.studio-metadata-dialog{width:min(570px,92vw)}.studio-metadata-dialog .extras-body{max-height:72vh;overflow:auto}
+#studio-metadata-controls{display:grid;gap:8px}
+#studio-metadata-controls input[type=text],#studio-metadata-controls textarea,#studio-metadata-controls select{width:100%;min-width:0;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px;font:inherit}
+#studio-metadata-controls .field-label{display:block;margin-top:6px}
+#studio-metadata-controls .advanced-fields{display:grid;gap:7px}
+:root[data-product-preview=editor] .app-shell{grid-template-columns:minmax(0,1fr)}
+:root[data-product-preview=editor] .studio-workspace{grid-column:1}
+:root[data-product-preview=editor] .titlebar{display:flex;justify-content:space-between}
+:root[data-product-preview=editor] #sidebar-toggle,:root[data-product-preview=editor] #s-nav-toggle{display:none!important}
+
+/* Canvas-first Liquify: contextual controls stay outside the artwork viewport. */
+.studio-liquify-bar{flex:none;display:grid;gap:5px;order:-1;padding:7px 9px;margin:0 0 4px;background:var(--surface);border:1px solid var(--line);border-radius:9px;color:var(--ink);font-size:11px;z-index:12;min-width:0}
+.studio-liquify-bar .liquify-primary,.studio-liquify-bar .liquify-secondary,.studio-liquify-bar .liquify-brushes{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.studio-liquify-bar .liquify-primary>strong{margin-right:4px;font-size:12px}
+.studio-liquify-bar label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.studio-liquify-bar input[type=range]{width:74px;min-width:40px;accent-color:var(--accent)}
+.studio-liquify-bar output{min-width:35px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.studio-liquify-bar button,.studio-liquify-bar select{font:inherit;padding:5px 7px;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;white-space:nowrap}
+.studio-liquify-bar button[aria-pressed=true]{background:var(--soft);color:var(--accent-ink);border-color:var(--accent)}
+.studio-liquify-bar button.primary{background:var(--accent);color:#102824;font-weight:600}
+.studio-liquify-active .studio-viewport{min-height:0}
+.studio-liquify-protection{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;background:transparent!important}
+.studio-liquify-ring{position:absolute;border:1px solid white;box-shadow:0 0 0 1px #141414, inset 0 0 0 1px #141414;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:6}
+.studio-liquify-ring::after{content:"";width:5px;height:5px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid white;box-shadow:0 0 0 1px #141414;border-radius:50%}
+.studio-liquify-ring[data-brush=freeze]{border-color:#74c7ff}.studio-liquify-ring[data-brush=thaw]{border-color:#ffc57f}
+.studio-liquify-active .studio-board canvas{touch-action:none}
+
+/* A live edit panel reserves space beside the actual artwork, never covers it. */
+.studio-workspace .studio-viewport.studio-canvas-editing{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,260px);grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;column-gap:6px}
+.studio-canvas-editing>.studio-document-dock{grid-column:1/-1;grid-row:1}
+.studio-canvas-editing>.studio-board{grid-column:1;grid-row:2;min-width:0;min-height:0}
+.studio-canvas-editing>.studio-zoom-controls{grid-column:1;grid-row:3;min-width:0}
+.studio-viewport .studio-canvas-edit-panel[open]{position:relative;inset:auto;grid-column:2;grid-row:2/4;margin:0;width:100%;height:100%;max-height:none;min-height:0;max-width:none;display:flex;flex-direction:column;box-shadow:none;border-radius:8px;background:var(--surface);overflow:hidden;z-index:8}
+.studio-canvas-edit-panel>header{padding:9px 10px;flex:none;gap:6px}.studio-canvas-edit-panel>header h2{font-size:14px}
+.studio-canvas-edit-panel .extras-body{min-height:0;max-height:none;overflow:auto;padding:10px;gap:8px;display:flex;flex-direction:column}
+.studio-canvas-edit-panel .studio-adjust-row{grid-template-columns:minmax(65px,1fr) minmax(45px,1fr) auto;gap:5px;font-size:11px}
+.studio-canvas-edit-panel input[type=range]{min-width:0;width:100%}.studio-canvas-edit-panel .studio-fields{grid-template-columns:1fr 1fr}
+.studio-canvas-edit-panel .studio-curves-graph{width:100%;height:auto;touch-action:none}
+.studio-canvas-edit-panel .studio-adjust-bar{flex-wrap:wrap}
+.studio-canvas-edit-panel .gradient-stop{grid-template-columns:36px minmax(35px,1fr) auto;gap:3px}
+@media(max-width:1100px){.studio-workspace .studio-viewport.studio-canvas-editing{grid-template-columns:minmax(0,1fr) 190px}}
+
+/* Maximize the canvas while a contextual editing panel is active; restore user layout on exit. */
+.studio-workspace.studio-live-edit .studio-tools,.studio-workspace.studio-live-edit .studio-inspector,.studio-workspace.studio-live-edit .studio-layers-panel,.studio-workspace.studio-live-edit .studio-side-stack,.studio-workspace.studio-live-edit .studio-options{display:none!important}
+.studio-workspace.studio-live-edit:not(.studio-mac-layout) .studio-body,.studio-workspace.studio-live-edit.studio-mac-layout .studio-body{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+.studio-workspace.studio-live-edit .studio-body .studio-viewport{grid-column:1!important;grid-row:1;min-width:0}
+
+/* The original artwork is the only preview. Author canvas display rules must not override hidden. */
+.studio-canvas-edit-panel [hidden],.studio-liquify-bar[hidden],.studio-liquify-protection[hidden],.studio-liquify-ring[hidden]{display:none!important}
+
+/* Explicit positive scroll extents prevent grid/flex alignment from hiding edges. */
+.studio-workspace .studio-board{display:block;flex:1 1 0;overflow:auto;overflow-anchor:none;min-width:0;min-height:0;scroll-behavior:auto;scroll-padding:24px;direction:ltr}
+.studio-workspace .studio-stage{display:block;position:relative;box-sizing:border-box;min-width:0;min-height:0;max-width:none;max-height:none;padding:0;overflow:clip;overflow-anchor:none}
+.studio-workspace .studio-stage>.studio-canvas-wrap{position:absolute;margin:0;max-width:none;max-height:none;flex:none}
+.studio-zoom-controls .studio-zoom-value{display:inline-flex;align-items:center;gap:2px;font-size:11px!important;white-space:nowrap}
+.studio-zoom-controls #s-zoom{width:56px;text-align:right;font-variant-numeric:tabular-nums;padding:3px 4px;appearance:textfield;-moz-appearance:textfield;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:5px}
+.studio-zoom-controls #s-zoom::-webkit-inner-spin-button,.studio-zoom-controls #s-zoom::-webkit-outer-spin-button{appearance:none;margin:0}
+.studio-zoom-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.studio-zoom-controls button[aria-pressed=true]{color:var(--accent-ink);border-color:var(--accent)}
+
+.studio-layer-menu{min-width:218px;max-width:min(310px,calc(100vw - 8px));max-height:calc(100vh - 8px);overscroll-behavior:contain}
+.studio-layer-menu-heading{padding:5px 10px 7px;color:var(--muted);font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-layer-menu [role=separator]{height:1px;background:var(--line);margin:4px 6px}
+.studio-layer-menu button[data-layer-submenu]{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.studio-layer-menu button[data-layer-submenu] span{color:var(--muted);font-size:16px;line-height:1}
+.studio-layer-menu .studio-layer-menu-danger:not(:disabled){color:#d04444}
+.studio-layer-menu .studio-layer-menu-back{font-weight:650;border-bottom:1px solid var(--line)}
+.studio-layer-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.studio-rename-layer-dialog form label{display:grid;gap:6px}
+.studio-rename-layer-dialog input{width:100%;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:8px}
+
+.studio-selection-indicator:not([hidden]){font-size:11px;color:var(--accent-ink);padding:3px 6px;border:1px solid var(--line);border-radius:4px;white-space:nowrap}.studio-selection-indicator[hidden]{display:none!important}.studio-effect-scope{margin:4px 10px 6px;font-size:11px;line-height:1.4;flex:none;color:var(--muted)}
+
+/* The scrollport owns all whitespace; no inherited padding, grid alignment or
+ * canvas max-size can change the measured artwork geometry. */
+.studio-workspace .studio-viewport>.studio-board{padding:0;align-items:initial;justify-content:initial;place-items:initial}
+.studio-workspace .studio-stage>.studio-canvas-wrap>canvas[aria-label="Artwork canvas"]{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:fill}
+.studio-workspace .studio-reference-guides,.studio-workspace .studio-pixel-grid,.studio-workspace #s-pixel-overlay,.studio-workspace #s-handles{pointer-events:none}

@@ -1,0 +1,54 @@
+name: Local agent integration
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'electron/**'
+      - 'agent.html'
+      - 'scripts/chomp-mcp.cjs'
+      - 'vite.config.js'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'tests/agent*'
+      - 'tests/*clipboard*'
+      - '.github/workflows/agent-integration.yml'
+concurrency:
+  group: agent-integration-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  agent:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/script-syntax.test.cjs tests/agent-contract.test.cjs tests/studio-clipboard.test.cjs
+      - run: pnpm prepare:documents
+      - run: pnpm run build
+      - run: node node_modules/electron/install.js
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sandbox=$(node -p "require('node:path').join(require('node:path').dirname(require('electron')), 'chrome-sandbox')")
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm run test:agent
+        env:
+          CHOMP_TEST_AGENT_VIDEO: '1'
+      - if: runner.os != 'Linux'
+        run: pnpm run test:agent
+
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm run test:clipboard
+      - if: runner.os != 'Linux'
+        run: pnpm run test:clipboard

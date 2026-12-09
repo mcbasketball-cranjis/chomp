@@ -48,7 +48,7 @@ export function parseVectorPath(d) {
     }
     if(commands.length>12000)throw new Error('Too many vector path commands.');
   }
-  if(commands[0]?.type!=='M' || commands.some((c,j)=>j>0&&c.type==='M'&&commands[j-1].type!=='Z'))
+  if(commands[0]?.type!=='M')
     throw new Error('Invalid path structure.');
   return commands;
 }
@@ -218,7 +218,7 @@ export function deleteVectorPathPoint(d,index) {
   let start=index;
   while(start>=0&&commands[start].type!=='M')start--;
   let end=index;
-  while(end<commands.length&&commands[end].type!=='Z')end++;
+  while(end<commands.length&&commands[end].type!=='Z'&&commands[end].type!=='M')end++;
   // Preserve at least three vertices so a closed letter region remains valid.
   const anchors=commands.slice(start,Math.min(commands.length,end+1))
     .filter(c=>['M','L','C'].includes(c.type)).length;

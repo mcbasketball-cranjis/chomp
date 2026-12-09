@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
+  editorMetadataPick:()=>ipcRenderer.invoke('editor-metadata-pick'),
+  editorMetadataRead:id=>ipcRenderer.invoke('editor-metadata-read',id),
+  editorMetadataOpenSidecar:id=>ipcRenderer.invoke('editor-metadata-open-metadata-sidecar',id),
+  editorMetadataSaveEmbedded:payload=>ipcRenderer.invoke('editor-metadata-save-metadata-embedded',payload),
+  editorMetadataSaveSidecar:payload=>ipcRenderer.invoke('editor-metadata-save-metadata-sidecar',payload),
   getBrandIcon:()=>ipcRenderer.invoke('get-brand-icon'),
   getUpdateState: () => ipcRenderer.invoke('get-update-state'),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
@@ -8,6 +13,7 @@ contextBridge.exposeInMainWorld('desktop', {
   downloadSplitProducts:ids=>ipcRenderer.invoke('download-split-products',ids),
   openSplitProduct:id=>ipcRenderer.invoke('open-split-product',id),
   skipSplitUpdate:()=>ipcRenderer.invoke('skip-split-update'),
+  setProductTrack:value=>ipcRenderer.invoke('set-product-track',value),
   onUpdateStatus: callback => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on('update-status', listener);

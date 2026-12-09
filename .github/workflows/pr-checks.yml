@@ -138,10 +138,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
-      - name: Build and validate native MSIX with reserved Partner Center identity
+      - name: Build and validate native MSIX with reserved Partner Center identity (stable only)
         run: |
-          pnpm dist:store
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = node -p "require('./package.json').version"
+          if ($version -match '^\d+\.\d+\.\d+-(beta|rc)\.\d+$') {
+            Write-Host "Prerelease $version is not a Microsoft Store distribution; NSIS and portable packaging remain mandatory."
+          } elseif ($version -match '^\d+\.\d+\.\d+$') {
+            pnpm dist:store
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            throw "Unsupported version: $version"
+          }
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Build NSIS and portable packages with update metadata
