@@ -893,3 +893,13 @@ html[data-active-workspace="metadata"] .comparison-line,html[data-active-workspa
 
 .studio-workspace .studio-body>.studio-tools,.studio-workspace .studio-body>.studio-inspector,.studio-workspace.studio-mac-layout .studio-body>.studio-layers-panel,.studio-workspace.studio-mac-layout .studio-body>.studio-tools,.studio-workspace.studio-mac-layout .studio-body>.studio-inspector{grid-row:1}
 .studio-workspace.studio-mac-layout.studio-canvas-only .studio-body{grid-template-rows:minmax(0,1fr)}
+
+/* Retouching: compact tool options and cancellable processing, no fixed row. */
+.studio-workspace #s-heal-controls:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
+.studio-workspace #s-heal-controls label{min-width:0;gap:6px;align-items:center}
+.studio-workspace #s-heal-controls output{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.studio-workspace #s-heal-controls input[type=range]{min-width:45px;max-width:100%}
+.studio-heal-progress{position:absolute;z-index:7;bottom:102px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 12px;max-width:calc(100% - 20px);background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 3px 14px #0003;color:var(--ink);font-size:12px}
+.studio-heal-progress[hidden]{display:none!important}
+.studio-heal-progress progress{width:84px;min-width:35px;accent-color:var(--accent)}
+.studio-heal-progress button{background:var(--raised);border:1px solid var(--line);border-radius:5px;color:var(--ink);padding:4px 7px}
