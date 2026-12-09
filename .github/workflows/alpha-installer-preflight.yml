@@ -56,4 +56,38 @@ jobs:
           '
           export CHOMP_TEST_EXECUTABLE="$(node -p 'const p=require("node:path"); const brand=require("./package.json").build.productName; process.platform==="win32"?p.resolve("release/win-unpacked",brand+".exe"):p.resolve("release",process.arch==="arm64"?"mac-arm64":"mac",brand+".app","Contents","MacOS",brand)')"
           node tests/convert-alpha-desktop.cjs
+      - name: Build and verify Beta 4 migration installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          arch="$(node -p 'process.arch')"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            source="release/Chomp-Convert-$version-win-x64-Setup.exe"
+            migration="release/Chomp-Split-v1-Converter-$version-win-x64-Setup.exe"
+            cp "$source" "$migration"
+            cmp "$source" "$migration"
+          else
+            directory=mac
+            if [[ "$arch" == arm64 ]]; then directory=mac-arm64; fi
+            app="release/$directory/Chomp Convert.app"
+            migration="release/Chomp-Split-v1-Converter-$version-mac-$arch.pkg"
+            test -d "$app"
+            pkgbuild --component "$app" --install-location /Applications "$migration"
+            pkgutil --payload-files "$migration" > "$RUNNER_TEMP/chomp-pkg-payload.txt"
+            grep -F 'Chomp Convert.app/Contents/MacOS/Chomp Convert' "$RUNNER_TEMP/chomp-pkg-payload.txt"
+          fi
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            import crypto from "node:crypto";
+            import path from "node:path";
+            const file=process.argv[1],version=JSON.parse(fs.readFileSync("package.json","utf8")).version;
+            const basename=path.basename(file),suffix=process.platform==="win32"?"win-x64-Setup.exe":"mac-"+process.arch+".pkg";
+            assert.equal(basename,"Chomp-Split-v1-Converter-"+version+"-"+suffix);
+            const hash=crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+            const size=fs.statSync(file).size;
+            assert.ok(size>1024*1024&&size<=1024*1024*1024,"Migration installer size outside Beta 4 limits");
+            console.log(basename,size,hash);
+          ' "$migration"
       # No release, binaries, signing credentials or updater feeds are published.
