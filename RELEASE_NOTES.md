@@ -1,13 +1,9 @@
-# Chomp Convert 3.0 Alpha 3
+# Chomp Convert 3.0 Alpha 4
 
-- Restore standalone Alpha-channel update discovery, verified downloads, and installation. Only matching Chomp Convert releases and architecture-specific assets are accepted.
-- macOS uses the converter-specific bundle replacement helper; Windows launches the verified Setup installer. Active processing must finish before installation.
-- Correct the misleading installed-app message and remove the inapplicable legacy channel controls.
-- Alpha 1/2 require a one-time manual upgrade; subsequent converter alphas can be installed from the app.
+- Complete folder copy is the default: optimize selected media, retain documents and other regular files unchanged, and preserve subfolders and document-only roots.
+- Distinguish preserved content from genuine import failures, with searchable details and accurate completion counts.
+- Keep folder preservation active when adding loose media to a folder batch.
+- PDF, EPS and AI artwork extraction is opt-in rather than automatically triggered by individual document imports.
+- Retain the standalone Alpha updater introduced in Alpha 3.
 
-Apple Silicon is cross-built with static verification; native launch testing remains unavailable. Windows and Intel macOS retain packaged launch tests. Automatic legacy updater feeds remain disabled by design; the standalone updater uses exact GitHub asset digests.
-
-## Next development changes
-- Folder contents are preserved by default, with distinct passthrough and import-issue reporting.
-- Document artwork extraction is opt-in; no automatic extraction for PDF-only selections.
-- Complete folder copies retain every selected root, including roots with no optimizable media.
+Alpha 1/2 users require a one-time manual install. Alpha 3 users can check for this update in the application. Symbolic links and special filesystem entries are not copied. Apple Silicon is cross-built with architecture, signature and archive verification; native ARM64 launch testing remains unavailable. Windows and Intel macOS retain packaged runtime tests. This is a free testing prerelease, not a stable release.
