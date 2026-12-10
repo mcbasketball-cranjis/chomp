@@ -61,9 +61,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The macos-26 arm64 queue cancelled twice without allocating a runner.
-        os: [windows-2022, macos-26-intel, macos-15]
+        # Independent native ARM64 runner images; one verified ARM64 artifact is required below.
+        os: [windows-2022, macos-26-intel, macos-15, xcode-27]
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-15' || matrix.os == 'xcode-27' }}
     timeout-minutes: 45
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -88,6 +89,15 @@ jobs:
           xcodebuild -version
           sdk="$(xcrun --sdk macosx --show-sdk-version)"
           [[ "$sdk" == 26.* ]]
+      - name: Verify Xcode 27 ARM64 fallback
+        if: matrix.os == 'xcode-27'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          [[ "${sdk%%.*}" -ge 26 ]]
       - run: pnpm install --frozen-lockfile
       - name: Collect production dependency license notices
         shell: bash
@@ -220,16 +230,35 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   publish:
-    if: github.ref == 'refs/heads/alpha-release/3.0.0-alpha.2' && github.repository == 'mcbasketball-cranjis/chomp'
+    # A cancelled alternate runner must not block a fully tested artifact from the other.
+    if: ${{ always() && !cancelled() && needs.corresponding-source.result == 'success' && github.ref == 'refs/heads/alpha-release/3.0.0-alpha.2' && github.repository == 'mcbasketball-cranjis/chomp' }}
     needs: [corresponding-source, installer-preflight]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: alpha-assets
-          merge-multiple: true
+      - name: Assemble only complete tested platform artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/alpha-release/3.0.0-alpha.2" --jq .object.sha)" = "$GITHUB_SHA"
+          mkdir -p alpha-assets
+          # No artifacts are uploaded until each platform passes its full packaged smoke test.
+          gh run download "$GITHUB_RUN_ID" --name reviewed-source --dir alpha-assets
+          gh run download "$GITHUB_RUN_ID" --name alpha-windows-2022 --dir alpha-assets
+          gh run download "$GITHUB_RUN_ID" --name alpha-macos-26-intel --dir alpha-assets
+          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name' > "$RUNNER_TEMP/alpha-artifacts.txt"
+          arm_artifact=''
+          for candidate in alpha-macos-15 alpha-xcode-27; do
+            if grep -Fxq "$candidate" "$RUNNER_TEMP/alpha-artifacts.txt"; then arm_artifact="$candidate"; break; fi
+          done
+          if [[ -z "$arm_artifact" ]]; then echo 'No fully validated native ARM64 artifact was produced; refusing publication.' >&2; exit 1; fi
+          echo "Selected verified ARM64 artifact: $arm_artifact"
+          gh run download "$GITHUB_RUN_ID" --name "$arm_artifact" --dir alpha-assets
       - name: Publish verified alpha only, never as latest
         shell: bash
         env:
