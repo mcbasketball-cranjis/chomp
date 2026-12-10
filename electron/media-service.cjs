@@ -55,7 +55,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
         skipped += root.skipped; for(const e of root.exclusions) exclusions.push({...e,root:root.name}); for(const e of root.preserved) preserved.push({...e,root:root.name,rootId:root.id});
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf|ai)$/i.test(file)){
-        if(!extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'PDF exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
+        if(!extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': Document exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'Document exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
         const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
         for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
@@ -71,7 +71,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
       } else { ignored++; exclusions.push({name:path.basename(file),reason:exclusionReason(file,stat,{metadataOnly})}); }
     } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); exclusions.push({name:path.basename(file),reason:'Could not add: '+error.message}); }
   }
-  return { files: result, skipped, ignored, exclusions, preserved, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:false,autoEps:false };
+  return { files: result, skipped, ignored, exclusions, preserved, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:extractPdf&&selection.onlyPdf,autoEps:extractPdf&&selection.onlyEps };
 }
 
 function registerHandlers(handle){

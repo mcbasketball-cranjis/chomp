@@ -54,7 +54,7 @@ function renderImportReport(reset=false){
 }
 function mountImportReport(){
  importReport=document.createElement('dialog');importReport.className='import-report';importReport.setAttribute('aria-labelledby','import-report-title');
- importReport.innerHTML='<header><h2 id="import-report-title">Folder and import details</h2><button type="button" class="button secondary" data-close>Close</button></header><p>Other regular files are not conversion targets. Duplicate folder keeps them unchanged, including documents and unsupported media. Only actual import issues are marked Not added. Symbolic links and special files are not copied.</p><label>Find a file or reason <input type="search" data-search placeholder="Search filenames or reasons"></label><p data-report-count role="status"></p><ul data-list></ul><button type="button" class="button secondary" data-more>Show more</button>';
+ importReport.innerHTML='<header><h2 id="import-report-title">Folder and import details</h2><button type="button" class="button secondary" data-close>Close</button></header><p>Other regular files are not conversion targets. Complete folder copy keeps them unchanged, including documents and unsupported media. Only actual import issues are marked Not added. Symbolic links and special files are not copied.</p><label>Find a file or reason <input type="search" data-search placeholder="Search filenames or reasons"></label><p data-report-count role="status"></p><ul data-list></ul><button type="button" class="button secondary" data-more>Show more</button>';
  document.body.append(importReport);
  const open=()=>{const search=importReport.querySelector('[data-search]');search.value='';renderImportReport(true);importReport.showModal();};
  importReport.querySelector('[data-close]').onclick=()=>importReport.close();
@@ -98,7 +98,7 @@ if (api) { api.getAppearance().then(applyAppearance).catch(error => notice(error
 else { applyAppearance({ dark: matchMedia('(prefers-color-scheme: dark)').matches, platform: 'browser', preference: 'system' }); }
 let pendingPdfs=[];
 let activeRecipe=null;let items = [], folderRoots = [], output = null, running = false, stopped = false, worker = null, scanning = false;
-// Folder actions only apply when every queued item came from a folder import.
+// Folder manifests stay active even when loose media or document-only roots are added.
 const isFolderBatch = () => !!folderRoots.length;
 const mode = () => isFolderBatch() ? document.querySelector('[name="folder-mode"]:checked').value : 'files';
 const urls = new Set();
@@ -1006,9 +1006,9 @@ function setWorkspace(next,keepRecipe=false){
   $('document-options').hidden=!['compress','convert','vectorize'].includes(next);
   if(next!=='vectorize')closeVectorEditor();
   // Replacing in place must keep the original file format. Switching to a
-  // conversion workspace uses images-only export instead of overwriting.
+  // conversion workspace uses a complete copy instead of overwriting.
   if(next!=='compress'&&mode()==='replace')
-    document.querySelector('[name="folder-mode"][value="images"]').checked=true;
+    document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   workspaceMode=next;document.documentElement.dataset.activeWorkspace=next;renderMetadataEditor();
   const [title,settingsTitle]=workspaceCopy[next];
   $('workspace-title').textContent=title;$('settings-title').textContent=settingsTitle;
