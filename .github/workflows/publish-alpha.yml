@@ -161,12 +161,12 @@ jobs:
             app="release/mac-arm64/Chomp Convert.app"
             executable="$app/Contents/MacOS/Chomp Convert"
             test -f "$executable"
-            /usr/bin/lipo -verify_arch arm64 "$executable"
-            /usr/bin/lipo -verify_arch arm64 "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework"
+            /usr/bin/lipo "$executable" -verify_arch arm64
+            /usr/bin/lipo "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" -verify_arch arm64
             /usr/bin/codesign --verify --strict "$executable"
             /usr/bin/codesign --verify --strict "$app"
             for tool in ffmpeg ffprobe; do
-              /usr/bin/lipo -verify_arch arm64 "$app/Contents/Resources/ffmpeg/darwin-arm64/bin/$tool"
+              /usr/bin/lipo "$app/Contents/Resources/ffmpeg/darwin-arm64/bin/$tool" -verify_arch arm64
             done
             test -s "$app/Contents/Resources/app.asar"
             version="$(node -p 'require("./package.json").version')"
