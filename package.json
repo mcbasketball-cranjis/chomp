@@ -93,10 +93,6 @@
       "entitlementsInherit": "build/entitlements.mac.inherit.plist",
       "extraResources": [
         {
-          "from": "build/chomp-glass.node",
-          "to": "chomp-glass.node"
-        },
-        {
           "from": "assets/icon-source.png",
           "to": "mac-brand/chompicon.png"
         },

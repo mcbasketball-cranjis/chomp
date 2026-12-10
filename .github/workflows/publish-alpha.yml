@@ -107,7 +107,7 @@ jobs:
             
             fs.writeFileSync(path.join(destination,"inventory.json"),JSON.stringify(records,null,2));
           ' "$RUNNER_TEMP/chomp-dependencies.json"
-      - run: node --test tests/window-material-lifecycle.test.cjs tests/mac-glass.test.cjs
+      - run: node --test tests/window-material-lifecycle.test.cjs tests/mac-glass.test.cjs tests/convert-window.test.cjs
       - run: node node_modules/electron/install.js
       - name: Build local Windows installers (no publish)
         if: runner.os == 'Windows'
@@ -142,6 +142,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p crash-diagnostics
+          sleep 8
           for dir in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
             if [[ -d "$dir" ]]; then
               find "$dir" -maxdepth 1 -type f \( -iname '*Chomp*' -o -iname '*Electron*' \) -mmin -30 -exec cp '{}' crash-diagnostics/ \; || true

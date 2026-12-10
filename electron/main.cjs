@@ -10,8 +10,8 @@ function createUpdateService(){
 }
 app.setName('Chomp Convert');
 app.setPath('userData',process.env.CHOMP_TEST_PROFILE||path.join(app.getPath('appData'),'Chomp Convert 3'));
-const {createMacGlass}=require('./mac-glass.cjs');
-let macGlass=null,glassActive=false,materialLifecycle=null,lastBackground=null;
+const {convertWindowMaterial,convertBrandIcon}=require('./convert-window.cjs');
+let materialLifecycle=null,lastBackground=null;
 const {createWindowMaterialLifecycle}=require('./window-material-lifecycle.cjs');
 const traceStartup=message=>{if(process.env.CHOMP_STARTUP_DIAGNOSTICS==='1')console.error('[Chomp startup]',message);};
 const {createFeedbackService}=require('./feedback.cjs');
@@ -34,7 +34,7 @@ function persistPreferences(){
   preferenceWrites=preferenceWrites.catch(()=>{}).then(()=>fs.writeFile(preferencePath(),contents));
   return preferenceWrites;
 }
-const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform, glass:glassActive?'native':'opaque' });
+const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform, glass:'opaque' });
 function updateTheme() {
   if (!win || win.isDestroyed()) return;
   if(process.platform==='darwin'){materialLifecycle?.request();return;}
@@ -44,10 +44,7 @@ function applyWindowMaterial(){
   if(!win||win.isDestroyed())return;
   const dark=nativeTheme.shouldUseDarkColors;
   traceStartup('material begin');
-  glassActive=macGlass?.apply(win)===true;
-  traceStartup('native material returned '+glassActive);
-  if(!glassActive)macGlass?.setPanels(win,null);
-  const background=glassActive?'#00000000':dark?'#101e25':'#f1f8f7';
+  const background=convertWindowMaterial(dark).backgroundColor;
   if(lastBackground!==background){win.setBackgroundColor(background);lastBackground=background;}
   traceStartup('background ready');
   if (process.platform === 'win32') win.setTitleBarOverlay({ color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 });
@@ -102,7 +99,7 @@ if(agentIndex>=0){
   handle('skip-split-update',()=>updates.skipSplit());
   handle('set-product-track',value=>updates.setProductTrack(value));
   handle('get-appearance', () => themeState());
-  handle('get-brand-icon',async()=>{if(process.platform!=='darwin')return null;if(app.isPackaged){try{const icon=await app.getFileIcon(path.resolve(process.execPath,'../../..'),{size:'large'});if(!icon.isEmpty())return icon.toDataURL();}catch{}}const filename=app.isPackaged?path.join(process.resourcesPath,'mac-brand','chompicon.png'):path.join(app.getAppPath(),'assets','icon-source.png');try{const image=nativeImage.createFromBuffer(await fs.readFile(filename));return image.isEmpty()?null:image.toDataURL();}catch{return null;}});
+  handle('get-brand-icon',()=>convertBrandIcon({app,resourcesPath:process.resourcesPath,readFile:fs.readFile,nativeImage}));
   handle('set-appearance', async theme => {
     if (!['system', 'light', 'dark'].includes(theme)) throw new Error('Invalid theme.');
     themePreference = theme; nativeTheme.themeSource = theme;
@@ -118,15 +115,15 @@ if(agentIndex>=0){
   handle('set-preference',async (key,value)=>{preferences[key]=validateOption(key,value);await persistPreferences();if(key==='autoUpdateChecks'){updates.dispose();if(value)updates.start();}return {...preferences,theme:themePreference,version:app.getVersion()};});
   handle('studio-dirty',value=>{studioDirty=value===true;});
   handle('studio-menu-state',value=>{studioMenuState=Object.fromEntries(['active','layer','unlocked','photo','vector','text','path','shape','group','range','clip','raster','selection','artwork','undo','redo','paste',...studioLayoutCommands.map(id=>'checked-'+id)].map(key=>[key,value?.[key]===true]));refreshStudioMenu();});
-  handle('studio-glass-panels',payload=>{if(!glassActive||!payload){macGlass?.setPanels(win,null);return false;}return macGlass?.setPanels(win,payload)===true;});
-  handle('studio-color-loupe',payload=>{if(!glassActive||!win?.isFocused()){macGlass?.setLoupe(win,null);return false;}return macGlass?.setLoupe(win,payload)===true;});
+  // Convert does not expose editor-native panels; retain a harmless compatibility response.
+  handle('studio-glass-panels',()=>false);
+  handle('studio-color-loupe',()=>false);
   media.registerHandlers(handle);
   function createWindow() {
     const dark = nativeTheme.shouldUseDarkColors;
-    materialLifecycle?.dispose();macGlass=createMacGlass({app});glassActive=false;
-    lastBackground=macGlass.supported?'#00000000':dark?'#101e25':'#f1f8f7';
-    traceStartup('construct window; native support='+macGlass.supported);
-    win = new BrowserWindow({ show:false, width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor:lastBackground, ...(macGlass.supported?{transparent:true}:{}), title: 'Chomp Convert', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
+    materialLifecycle?.dispose();const material=convertWindowMaterial(dark);lastBackground=material.backgroundColor;
+    traceStartup('construct opaque converter window');
+    win = new BrowserWindow({ show:false, width: 1240, height: 940, minWidth: 960, minHeight: 720, ...material, title: 'Chomp Convert', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
     // Let macOS use the native Icon Composer asset in the packaged app.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
