@@ -11,7 +11,9 @@ function createUpdateService(){
 app.setName('Chomp Convert');
 app.setPath('userData',process.env.CHOMP_TEST_PROFILE||path.join(app.getPath('appData'),'Chomp Convert 3'));
 const {createMacGlass}=require('./mac-glass.cjs');
-let macGlass=null,glassActive=false;
+let macGlass=null,glassActive=false,materialLifecycle=null,lastBackground=null;
+const {createWindowMaterialLifecycle}=require('./window-material-lifecycle.cjs');
+const traceStartup=message=>{if(process.env.CHOMP_STARTUP_DIAGNOSTICS==='1')console.error('[Chomp startup]',message);};
 const {createFeedbackService}=require('./feedback.cjs');
 const {defaults,loadOptions,validateOption}=require('./preferences.cjs');
 protocol.registerSchemesAsPrivileged([{ scheme: 'chomp', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
@@ -35,8 +37,19 @@ function persistPreferences(){
 const themeState = () => ({ preference: themePreference, dark: nativeTheme.shouldUseDarkColors, platform: process.platform, glass:glassActive?'native':'opaque' });
 function updateTheme() {
   if (!win || win.isDestroyed()) return;
-  const dark = nativeTheme.shouldUseDarkColors;
-  glassActive=macGlass?.apply(win)===true;if(!glassActive)macGlass?.setPanels(win,null);win.setBackgroundColor(glassActive?'#00000000':dark ? '#101e25' : '#f1f8f7');
+  if(process.platform==='darwin'){materialLifecycle?.request();return;}
+  applyWindowMaterial();
+}
+function applyWindowMaterial(){
+  if(!win||win.isDestroyed())return;
+  const dark=nativeTheme.shouldUseDarkColors;
+  traceStartup('material begin');
+  glassActive=macGlass?.apply(win)===true;
+  traceStartup('native material returned '+glassActive);
+  if(!glassActive)macGlass?.setPanels(win,null);
+  const background=glassActive?'#00000000':dark?'#101e25':'#f1f8f7';
+  if(lastBackground!==background){win.setBackgroundColor(background);lastBackground=background;}
+  traceStartup('background ready');
   if (process.platform === 'win32') win.setTitleBarOverlay({ color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 });
   win.webContents.send('theme-changed', themeState());
 }
@@ -110,15 +123,22 @@ if(agentIndex>=0){
   media.registerHandlers(handle);
   function createWindow() {
     const dark = nativeTheme.shouldUseDarkColors;
-    macGlass=createMacGlass({app});glassActive=false;
-    win = new BrowserWindow({ width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor: dark ? '#101e25' : '#f1f8f7', ...(macGlass.supported?{transparent:true}:{}), title: 'Chomp Convert', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
+    materialLifecycle?.dispose();macGlass=createMacGlass({app});glassActive=false;
+    lastBackground=macGlass.supported?'#00000000':dark?'#101e25':'#f1f8f7';
+    traceStartup('construct window; native support='+macGlass.supported);
+    win = new BrowserWindow({ show:false, width: 1240, height: 940, minWidth: 960, minHeight: 720, backgroundColor:lastBackground, ...(macGlass.supported?{transparent:true}:{}), title: 'Chomp Convert', ...(process.platform!=='darwin'?{icon:path.join(app.getAppPath(),'dist','icon.png')}:{}), titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: dark ? '#10242c' : '#e9f6f2', symbolColor: dark ? '#d8f6ed' : '#164e4d', height: 40 } } : {}), autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
     // Let macOS use the native Icon Composer asset in the packaged app.
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
     win.on('close', event => { if (operations.writes || media.busy){event.preventDefault();return;} if(studioDirty&&dialog.showMessageBoxSync(win,{type:'warning',buttons:['Keep editing','Discard and quit'],defaultId:0,cancelId:0,message:'Your Studio project has unsaved editable changes.'})!==1)event.preventDefault();else studioDirty=false; });
-    win.loadURL('chomp://app/index.html');
-    win.webContents.once('did-finish-load', () => {if(macGlass.supported){win.setWindowButtonVisibility(true);updateTheme();}win.webContents.send('update-status', updates.getState());});
-    win.on('focus',()=>{if(macGlass.supported)updateTheme();});win.on('blur',()=>macGlass?.setLoupe(win,null));win.on('resize',()=>macGlass?.setLoupe(win,null));
+    const window=win;
+    const lifecycle=createWindowMaterialLifecycle({apply:()=>{if(window===win&&!window.isDestroyed())applyWindowMaterial();}});materialLifecycle=lifecycle;
+    window.once('ready-to-show',()=>{if(window.isDestroyed())return;traceStartup('ready to show');window.show();lifecycle.shown();});
+    window.webContents.once('did-finish-load',()=>{if(window.isDestroyed())return;traceStartup('renderer loaded');lifecycle.loaded();window.webContents.send('update-status',updates.getState());});
+    window.on('focus',()=>lifecycle.request());window.on('closed',()=>lifecycle.dispose());
+    window.webContents.on('render-process-gone',(_event,details)=>console.error('Chomp renderer exited:',JSON.stringify(details)));
+    window.webContents.on('did-fail-load',(_event,code,description,url,main)=>{if(main)console.error('Chomp renderer load failure:',code,description,url);});
+    window.loadURL('chomp://app/index.html').catch(e=>console.error('Chomp startup:',e.message));
   }
   if(process.platform==='darwin'){
     const application={label:app.name,submenu:[{label:'About Chomp Convert',click:()=>win?.webContents.send('open-settings','about')},{type:'separator'},{label:'Settings…',accelerator:'Cmd+,',click:()=>win?.webContents.send('open-settings','general')},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]};

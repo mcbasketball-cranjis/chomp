@@ -33,12 +33,12 @@ static napi_value Apply(napi_env env, napi_callback_info info) {
   }
   void *pointer=nullptr; std::memcpy(&pointer,data,sizeof(pointer));
   if (!pointer) return NapiBool(env,false);
-  @autoreleasepool {
+  @try { @autoreleasepool {
     if (@available(macOS 26.0, *)) {
       NSView *handle=(__bridge NSView *)pointer;
       NSWindow *window=handle.window;
       NSView *container=window.contentView;
-      if (!window || !container) return NapiBool(env,false);
+      if (!window || !container || !window.isVisible || !handle.superview || NSIsEmptyRect(container.bounds)) return NapiBool(env,false);
       NSView *existing=objc_getAssociatedObject(container,&GlassKey);
       if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency) {
         [existing removeFromSuperview]; objc_setAssociatedObject(container,&GlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -56,6 +56,9 @@ static napi_value Apply(napi_env env, napi_callback_info info) {
       window.opaque=NO; window.backgroundColor=NSColor.clearColor;
       return NapiBool(env,true);
     }
+  }} @catch(NSException *exception) {
+    NSLog(@"Chomp native glass exception: %@",exception.name);
+    return NapiBool(env,false);
   }
   return NapiBool(env,false);
 }

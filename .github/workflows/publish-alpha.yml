@@ -107,6 +107,7 @@ jobs:
             
             fs.writeFileSync(path.join(destination,"inventory.json"),JSON.stringify(records,null,2));
           ' "$RUNNER_TEMP/chomp-dependencies.json"
+      - run: node --test tests/window-material-lifecycle.test.cjs tests/mac-glass.test.cjs
       - run: node node_modules/electron/install.js
       - name: Build local Windows installers (no publish)
         if: runner.os == 'Windows'
@@ -135,7 +136,26 @@ jobs:
             assert.ok(!names.some(name=>/^(latest|beta|alpha)(-mac)?\.yml$/i.test(name)),"Unexpected updater feed");
           '
           export CHOMP_TEST_EXECUTABLE="$(node -p 'const p=require("node:path"); const brand=require("./package.json").build.productName; process.platform==="win32"?p.resolve("release/win-unpacked",brand+".exe"):p.resolve("release",process.arch==="arm64"?"mac-arm64":"mac",brand+".app","Contents","MacOS",brand)')"
-          node tests/convert-alpha-desktop.cjs
+          CHOMP_STARTUP_DIAGNOSTICS=1 ELECTRON_ENABLE_LOGGING=1 node tests/convert-alpha-desktop.cjs
+      - name: Collect macOS startup crash reports
+        if: failure() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p crash-diagnostics
+          for dir in "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports; do
+            if [[ -d "$dir" ]]; then
+              find "$dir" -maxdepth 1 -type f \( -iname '*Chomp*' -o -iname '*Electron*' \) -mmin -30 -exec cp '{}' crash-diagnostics/ \; || true
+            fi
+          done
+          for file in crash-diagnostics/*; do if [[ -f "$file" ]]; then echo "Crash report: $file"; head -c 24000 "$file"; echo; fi; done
+          /usr/bin/log show --last 5m --style compact --predicate 'process BEGINSWITH "Chomp Convert"' > crash-diagnostics/system-log.txt 2>&1 || true
+          tail -n 120 crash-diagnostics/system-log.txt
+      - uses: actions/upload-artifact@v4
+        if: failure() && runner.os == 'macOS'
+        with:
+          name: startup-diagnostics-${{ matrix.os }}
+          path: crash-diagnostics/
+          if-no-files-found: warn
       - name: Build and verify Beta 4 migration installer
         shell: bash
         run: |
