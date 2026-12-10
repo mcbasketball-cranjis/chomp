@@ -61,7 +61,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-26-intel, macos-26]
+        # The macos-26 arm64 queue cancelled twice without allocating a runner.
+        os: [windows-2022, macos-26-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -77,6 +78,16 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Select Xcode 26 SDK on alternate Apple Silicon runner
+        if: matrix.os == 'macos-15'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          [[ "$sdk" == 26.* ]]
       - run: pnpm install --frozen-lockfile
       - name: Collect production dependency license notices
         shell: bash
