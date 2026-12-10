@@ -61,10 +61,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Independent native ARM64 runner images; one verified ARM64 artifact is required below.
-        os: [windows-2022, macos-26-intel, macos-15, xcode-27]
+        include:
+          - os: windows-2022
+            arch: x64
+            artifact: windows-x64
+          - os: macos-26-intel
+            arch: x64
+            artifact: macos-x64
+          - os: macos-26-intel
+            arch: arm64
+            artifact: macos-arm64
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-15' || matrix.os == 'xcode-27' }}
     timeout-minutes: 45
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -79,25 +86,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Select Xcode 26 SDK on alternate Apple Silicon runner
-        if: matrix.os == 'macos-15'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = arm64
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
-          xcodebuild -version
-          sdk="$(xcrun --sdk macosx --show-sdk-version)"
-          [[ "$sdk" == 26.* ]]
-      - name: Verify Xcode 27 ARM64 fallback
-        if: matrix.os == 'xcode-27'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = arm64
-          xcodebuild -version
-          sdk="$(xcrun --sdk macosx --show-sdk-version)"
-          [[ "${sdk%%.*}" -ge 26 ]]
       - run: pnpm install --frozen-lockfile
       - name: Collect production dependency license notices
         shell: bash
@@ -133,9 +121,21 @@ jobs:
       - name: Build local Windows installers (no publish)
         if: runner.os == 'Windows'
         run: pnpm run dist:win
-      - name: Build local macOS installers (no publish)
-        if: runner.os == 'macOS'
+      - name: Build local Intel macOS installers (no publish)
+        if: runner.os == 'macOS' && matrix.arch == 'x64'
         run: pnpm run dist:mac
+      - name: Cross-build Apple Silicon installers on Intel macOS
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          node scripts/prepare-document-runtime.mjs
+          node scripts/prepare-ffmpeg.mjs
+          node scripts/icons.mjs
+          node scripts/prepare-mac-icon.mjs
+          pnpm exec vite build
+          pnpm exec electron-builder --mac dmg zip --arm64 --publish never
       - name: Disable alpha update metadata
         run: node scripts/prepare-update-metadata.mjs
       - name: Verify installer outputs and test the packaged application
@@ -157,7 +157,29 @@ jobs:
             assert.ok(!names.some(name=>/^(latest|beta|alpha)(-mac)?\.yml$/i.test(name)),"Unexpected updater feed");
           '
           export CHOMP_TEST_EXECUTABLE="$(node -p 'const p=require("node:path"); const brand=require("./package.json").build.productName; process.platform==="win32"?p.resolve("release/win-unpacked",brand+".exe"):p.resolve("release",process.arch==="arm64"?"mac-arm64":"mac",brand+".app","Contents","MacOS",brand)')"
-          CHOMP_STARTUP_DIAGNOSTICS=1 ELECTRON_ENABLE_LOGGING=1 node tests/convert-alpha-desktop.cjs
+          if [[ "${{ matrix.arch }}" == arm64 ]]; then
+            app="release/mac-arm64/Chomp Convert.app"
+            executable="$app/Contents/MacOS/Chomp Convert"
+            test -f "$executable"
+            /usr/bin/lipo -verify_arch arm64 "$executable"
+            /usr/bin/lipo -verify_arch arm64 "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework"
+            /usr/bin/codesign --verify --strict "$executable"
+            /usr/bin/codesign --verify --strict "$app"
+            for tool in ffmpeg ffprobe; do
+              /usr/bin/lipo -verify_arch arm64 "$app/Contents/Resources/ffmpeg/darwin-arm64/bin/$tool"
+            done
+            test -s "$app/Contents/Resources/app.asar"
+            version="$(node -p 'require("./package.json").version')"
+            plist_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
+            [[ "$plist_version" == "$version" || "$plist_version" == "${version%%-*}" ]]
+            zip="release/Chomp-Convert-$version-mac-arm64.zip"
+            dmg="release/Chomp-Convert-$version-mac-arm64.dmg"
+            unzip -tq "$zip"
+            hdiutil verify "$dmg"
+            echo '::warning::ARM64 package was cross-built and statically verified. Native Apple Silicon launch testing was unavailable.'
+          else
+            CHOMP_STARTUP_DIAGNOSTICS=1 ELECTRON_ENABLE_LOGGING=1 node tests/convert-alpha-desktop.cjs
+          fi
       - name: Collect macOS startup crash reports
         if: failure() && runner.os == 'macOS'
         shell: bash
@@ -175,7 +197,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure() && runner.os == 'macOS'
         with:
-          name: startup-diagnostics-${{ matrix.os }}
+          name: startup-diagnostics-${{ matrix.artifact }}
           path: crash-diagnostics/
           if-no-files-found: warn
       - name: Build and verify Beta 4 migration installer
@@ -183,7 +205,7 @@ jobs:
         run: |
           set -euo pipefail
           version="$(node -p 'require("./package.json").version')"
-          arch="$(node -p 'process.arch')"
+          arch="${{ matrix.arch }}"
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             source="release/Chomp-Convert-$version-win-x64-Setup.exe"
             migration="release/Chomp-Split-v1-Converter-$version-win-x64-Setup.exe"
@@ -205,13 +227,13 @@ jobs:
             import crypto from "node:crypto";
             import path from "node:path";
             const file=process.argv[1],version=JSON.parse(fs.readFileSync("package.json","utf8")).version;
-            const basename=path.basename(file),suffix=process.platform==="win32"?"win-x64-Setup.exe":"mac-"+process.arch+".pkg";
+            const basename=path.basename(file),suffix=process.platform==="win32"?"win-x64-Setup.exe":"mac-"+process.argv[2]+".pkg";
             assert.equal(basename,"Chomp-Split-v1-Converter-"+version+"-"+suffix);
             const hash=crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
             const size=fs.statSync(file).size;
             assert.ok(size>1024*1024&&size<=1024*1024*1024,"Migration installer size outside Beta 4 limits");
             console.log(basename,size,hash);
-          ' "$migration"
+          ' "$migration" "$arch"
       - name: Stage validated release files and notices
         shell: bash
         run: |
@@ -221,44 +243,25 @@ jobs:
             if [[ -f "$file" ]]; then cp "$file" publish-alpha/; fi
           done
           test -n "$(ls -A publish-alpha)"
-          arch="$(node -p 'process.arch')"
+          arch="${{ matrix.arch }}"
           tar -czf "publish-alpha/convert-licenses-$RUNNER_OS-$arch.tar.gz" LICENSE THIRD_PARTY_NOTICES.md licenses
       - uses: actions/upload-artifact@v4
         with:
-          name: alpha-${{ matrix.os }}
+          name: alpha-${{ matrix.artifact }}
           path: publish-alpha/
           if-no-files-found: error
           retention-days: 3
   publish:
-    # A cancelled alternate runner must not block a fully tested artifact from the other.
-    if: ${{ always() && !cancelled() && needs.corresponding-source.result == 'success' && github.ref == 'refs/heads/alpha-release/3.0.0-alpha.2' && github.repository == 'mcbasketball-cranjis/chomp' }}
+    if: github.ref == 'refs/heads/alpha-release/3.0.0-alpha.2' && github.repository == 'mcbasketball-cranjis/chomp'
     needs: [corresponding-source, installer-preflight]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: read
     steps:
-      - name: Assemble only complete tested platform artifacts
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/alpha-release/3.0.0-alpha.2" --jq .object.sha)" = "$GITHUB_SHA"
-          mkdir -p alpha-assets
-          # No artifacts are uploaded until each platform passes its full packaged smoke test.
-          gh run download "$GITHUB_RUN_ID" --name reviewed-source --dir alpha-assets
-          gh run download "$GITHUB_RUN_ID" --name alpha-windows-2022 --dir alpha-assets
-          gh run download "$GITHUB_RUN_ID" --name alpha-macos-26-intel --dir alpha-assets
-          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name' > "$RUNNER_TEMP/alpha-artifacts.txt"
-          arm_artifact=''
-          for candidate in alpha-macos-15 alpha-xcode-27; do
-            if grep -Fxq "$candidate" "$RUNNER_TEMP/alpha-artifacts.txt"; then arm_artifact="$candidate"; break; fi
-          done
-          if [[ -z "$arm_artifact" ]]; then echo 'No fully validated native ARM64 artifact was produced; refusing publication.' >&2; exit 1; fi
-          echo "Selected verified ARM64 artifact: $arm_artifact"
-          gh run download "$GITHUB_RUN_ID" --name "$arm_artifact" --dir alpha-assets
+      - uses: actions/download-artifact@v4
+        with:
+          path: alpha-assets
+          merge-multiple: true
       - name: Publish verified alpha only, never as latest
         shell: bash
         env:
@@ -281,7 +284,7 @@ jobs:
             test "$(jq -r .isDraft "$RUNNER_TEMP/alpha-release.json")" = true
             test "$(jq -r .targetCommitish "$RUNNER_TEMP/alpha-release.json")" = "$GITHUB_SHA"
           else
-            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Chomp Convert 3.0 Alpha 2" --notes "Workflow-first layout, compact additional import controls, persistent conversion configuration when adding files, and searchable file exclusion reports with reasons. Free testing alpha; not production-ready. Back up important files. Installers are not represented as signed/notarized. Chomp 2.7 Beta 4 Alpha-channel users can select the verified Chomp Convert migration installer. Source and third-party notices accompany this release."
+            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Chomp Convert 3.0 Alpha 2" --notes "Workflow-first layout, compact additional import controls, persistent conversion configuration when adding files, and searchable file exclusion reports with reasons. Free testing alpha; not production-ready. Back up important files. Installers are not represented as Developer ID signed/notarized. Windows and Intel macOS packaged launch tests passed; Apple Silicon was cross-built on Intel macOS and architecture, code signature and archive integrity verified, but native ARM64 launch testing was unavailable due to runner allocation cancellations. Chomp 2.7 Beta 4 Alpha-channel users can select the verified Chomp Convert migration installer. Source and third-party notices accompany this release."
           fi
           for file in *; do test -f "$file"; gh release upload "$tag" "$file" --clobber; done
           id="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name=="v3.0.0-alpha.2" and .draft==true) | .id')"

@@ -7,3 +7,5 @@
 - Retain Alpha 1 platform startup and packaging fixes.
 
 Free testing prerelease for Windows x64 and macOS Intel/Apple silicon. Standalone automatic update feeds remain disabled; use the appropriate installer. Stable and editor channels are unchanged.
+
+Apple Silicon package is cross-built and statically verified (architecture, ad-hoc code signature and archives); native ARM64 launch testing was unavailable due to repeated runner allocation cancellations. Windows and Intel macOS retain full packaged launch tests.
