@@ -19,6 +19,8 @@ async function fixture(run) {
 test('recursive scan selects images and retains a manifest of non-images and empty directories', () => fixture(async ({ source }) => {
   const root = await scanFolder(source);
   assert.equal(root.images, 2); assert.equal(root.ignored, 2);
+  assert.deepEqual(root.exclusions.map(e=>e.name).sort(),['index.html',path.join('photos','deep','document.bin')].sort());
+  assert.ok(root.exclusions.every(e=>e.reason==='Unsupported file format'));
   assert.ok(root.entries.some(e => e.relative === path.join('photos', 'deep', 'two.png') && e.image));
   assert.ok(root.entries.some(e => e.relative === 'empty' && e.directory));
 }));
@@ -82,6 +84,14 @@ test('rejects output inside source and stops preparation without modifying sourc
 test('directory links are skipped instead of traversed', () => fixture(async ({ source, directory }) => {
   const external = path.join(directory, 'external'); await fs.mkdir(external); await fs.writeFile(path.join(external, 'hidden.png'), 'external');
   await fs.symlink(external, path.join(source, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
-  const root = await scanFolder(source); assert.equal(root.images, 2); assert.equal(root.skipped, 1);
+  const root = await scanFolder(source); assert.equal(root.images, 2); assert.equal(root.skipped, 1); assert.deepEqual(root.exclusions.find(e=>e.name==='linked'),{name:'linked',reason:'Symbolic link (not followed)'});
   assert.ok(!root.entries.some(entry => entry.path.includes('hidden.png')));
+}));
+
+test('folder exclusion report distinguishes unsupported documents and oversized images', () => fixture(async ({source}) => {
+  await fs.writeFile(path.join(source,'art.pdf'),'PDF');
+  const handle=await fs.open(path.join(source,'large.png'),'w');try{await handle.truncate(512*1024*1024+1);}finally{await handle.close();}
+  const root=await scanFolder(source);
+  assert.equal(root.exclusions.find(e=>e.name==='art.pdf').reason,'Document: add individually for artwork extraction');
+  assert.equal(root.exclusions.find(e=>e.name==='large.png').reason,'Image exceeds the 512 MB size limit');
 }));

@@ -5,7 +5,7 @@ const {documentSelection}=require('./document-selection.cjs');
 const {supported,videoSupported,saveUnique}=require('./files.cjs');
 const {VIDEO_LIMIT,processVideo}=require('./video.cjs');
 const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf}=require('./ffmpeg.cjs');
-const {scanFolder,prepareBatch,saveFolderImage,verifyFile,fingerprint,formatFor,contained}=require('./folders.cjs');
+const {exclusionReason,scanFolder,prepareBatch,saveFolderImage,verifyFile,fingerprint,formatFor,contained}=require('./folders.cjs');
 const {registerMetadataHandlers}=require('./metadata-service.cjs');
 // One media session per application process. No renderer or editor dependencies.
 function createMediaService({app,dialog,shell,getWindow,operations}){
@@ -36,7 +36,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
   let skipped = 0, ignored = 0;
-  const addedRoots = [], warnings = [],pending=[],resolvedPending=[];
+  const addedRoots = [], warnings = [],pending=[],resolvedPending=[],exclusions=[];
   function addEntry(entry, root) {
     const id = randomUUID();
     const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.metadataOnly ? 'metadata' : entry.video ? 'video' : 'image' });
@@ -46,32 +46,32 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
   for (const file of paths) {
     try {
       const stat = await fs.lstat(file);
-      if (stat.isSymbolicLink()) { skipped++; continue; }
+      if (stat.isSymbolicLink()) { skipped++; exclusions.push({name:path.basename(file),reason:exclusionReason(file,stat)}); continue; }
       if (stat.isDirectory()) {
         const canonical = await fs.realpath(file);
-        if ([...roots.values()].some(root => contained(root.path, canonical) || contained(canonical, root.path))) { warnings.push(`${path.basename(file)} overlaps a folder already in the queue. Clear the queue to select a different root.`); continue; }
+        if ([...roots.values()].some(root => contained(root.path, canonical) || contained(canonical, root.path))) { warnings.push(`${path.basename(file)} overlaps a folder already in the queue. Clear the queue to select a different root.`); exclusions.push({name:path.basename(file),reason:'Overlaps a folder already in the queue'}); continue; }
         const root = await scanFolder(file);
         roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos });
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
-        skipped += root.skipped; ignored += root.ignored;
+        skipped += root.skipped; ignored += root.ignored; for(const e of root.exclusions) exclusions.push({...e,root:root.name});
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf|ai)$/i.test(file)){
-        if(/\.pdf$/i.test(file)&&!selection.extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
+        if(/\.pdf$/i.test(file)&&!selection.extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'PDF exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
         const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
         for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
           const generatedPath=await fs.realpath(generated),info=await fs.lstat(generatedPath);
           addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);if(/\.(pdf|ai)$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
         }
-        if(!outputs.length)warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');
+        if(!outputs.length){warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');exclusions.push({name:path.basename(file),reason:'No visible page artwork or embedded pictures found'});}
       } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
         addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
         (videoSupported.test(file) && stat.size <= VIDEO_LIMIT))) {
         addEntry({ path: await fs.realpath(file), relative: path.basename(file), snapshot: fingerprint(stat), video: videoSupported.test(file) });
-      } else ignored++;
-    } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); }
+      } else { ignored++; exclusions.push({name:path.basename(file),reason:exclusionReason(file,stat,{metadataOnly})}); }
+    } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); exclusions.push({name:path.basename(file),reason:'Could not add: '+error.message}); }
   }
-  return { files: result, skipped, ignored, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
+  return { files: result, skipped, ignored, exclusions, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
 }
 
 function registerHandlers(handle){
