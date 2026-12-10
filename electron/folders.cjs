@@ -14,10 +14,19 @@ async function verifyFile(entry, snapshot = entry.snapshot) {
   if (!stat.isFile() || stat.isSymbolicLink() || await fs.realpath(entry.path) !== entry.path || !unchanged(stat, snapshot)) throw new Error('Source changed since it was added. Clear the queue and add it again.');
   return stat;
 }
+function exclusionReason(file,stat,{metadataOnly=false,folder=false}={}) {
+  if (stat.isSymbolicLink()) return 'Symbolic link (not followed)';
+  if (!stat.isFile()) return 'Special file (not a regular file)';
+  if (supported.test(file)) return 'Image exceeds the 512 MB size limit';
+  if (videoSupported.test(file)) return 'Video exceeds the '+Math.round(VIDEO_LIMIT/1024/1024)+' MB size limit';
+  if (folder && /\.(pdf|eps|ai)$/i.test(file)) return 'Document: add individually for artwork extraction';
+  if (/\.(heic|heif)$/i.test(file)) return metadataOnly?'HEIC/HEIF exceeds the 64 MB metadata limit':'HEIC/HEIF is available for metadata editing only';
+  return 'Unsupported file format';
+}
 async function scanFolder(source) {
   const sourceStat = await fs.lstat(source);
   if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error('Select a regular folder, not a symbolic link.');
-  const root = { id: randomUUID(), path: await fs.realpath(source), name: path.basename(source), entries: [], ignored: 0, skipped: 0, images: 0, videos: 0 };
+  const root = { id: randomUUID(), path: await fs.realpath(source), name: path.basename(source), entries: [], exclusions: [], ignored: 0, skipped: 0, images: 0, videos: 0 };
   const directories = [root.path]; let visited = 0;
   while (directories.length) {
     const directory = directories.pop();
@@ -26,13 +35,13 @@ async function scanFolder(source) {
       if (++visited > 100000) throw new Error('Folder exceeds the 100,000-entry limit. Add smaller folders separately.');
       const full = path.join(directory, dirent.name);
       const stat = await fs.lstat(full);
-      if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) { root.skipped++; continue; }
+      if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile())) { root.skipped++; root.exclusions.push({name:path.relative(root.path,full),reason:exclusionReason(full,stat,{folder:true})}); continue; }
       const entry = { path: full, relative: path.relative(root.path, full), directory: stat.isDirectory(), snapshot: fingerprint(stat) };
       root.entries.push(entry);
       if (entry.directory) directories.push(full);
       else if (supported.test(full) && stat.size <= 512 * 1024 * 1024) { entry.image = true; root.images++; }
       else if (videoSupported.test(full) && stat.size <= VIDEO_LIMIT) { entry.video = true; root.videos++; }
-      else { root.ignored++; }
+      else { root.ignored++; root.exclusions.push({name:entry.relative,reason:exclusionReason(full,stat,{folder:true})}); }
     }
   }
   return root;
@@ -122,4 +131,4 @@ async function saveFolderImage(batch, root, entry, format, bytes) {
   if (batch.mode === 'copy') { await verifyParent(original); await fs.unlink(original); }
   return { filename: path.relative(destination, saved), path: saved };
 }
-module.exports = { scanFolder, prepareBatch, saveFolderImage, verifyFile, fingerprint, formatFor, contained, atomicReplace };
+module.exports = { exclusionReason, scanFolder, prepareBatch, saveFolderImage, verifyFile, fingerprint, formatFor, contained, atomicReplace };

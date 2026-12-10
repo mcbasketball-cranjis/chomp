@@ -44,3 +44,30 @@
 :root[data-product=convert] .convert-questions .question-group h3{font-weight:650}
 :root[data-product=convert] .convert-questions .plan-review{background:var(--raised)}
 @media(max-width:1050px){.convert-guide[data-has-files=true] .guide-drop{grid-template-columns:auto 1fr}.convert-guide[data-has-files=true] .guide-drop>div{grid-column:2}}
+
+/* A populated batch is about the operation, not repeatedly importing files. */
+:root[data-product=convert] .convert-guide{display:flex;flex-direction:column}
+:root[data-product=convert] .convert-guide[hidden]{display:none}
+.convert-guide[data-has-files=true] .guide-title{order:0;margin-bottom:18px}
+.convert-guide[data-has-files=true] .guide-section{order:1}
+.convert-guide[data-has-files=true] .guide-actions{order:2}
+.convert-guide[data-has-files=true] .guide-drop{order:3;display:flex;align-items:center;justify-content:flex-start;min-height:0;gap:10px;margin:22px 0 0;padding:0;border:0;background:transparent!important;border-radius:0}
+.convert-guide[data-has-files=true] .guide-drop>svg{display:none}
+.convert-guide[data-has-files=true] .guide-drop strong{color:var(--muted);font-weight:500;margin-right:auto}
+.convert-guide[data-has-files=true] .guide-drop>div{display:flex;gap:6px;flex-wrap:wrap}
+.convert-guide[data-has-files=true] .guide-plan{order:4;font-size:11px}
+:root[data-product=convert][data-guided=home] .sidebar-buttons{display:none}
+:root[data-product=convert][data-guided=details] .sidebar-buttons{display:flex;gap:4px}
+:root[data-product=convert][data-guided=details] .sidebar-buttons button{border:0;min-width:0;height:30px;font-weight:600}
+.import-report-link{margin-top:8px;text-align:left;color:var(--accent-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.import-report{width:min(700px,90vw);max-height:82vh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:18px;color:var(--ink);background:var(--surface)}
+.import-report::backdrop{background:rgba(0,0,0,.35)}
+.import-report header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.import-report h2{margin:0;font-size:20px}
+.import-report p,.import-report label{font-size:12px;color:var(--muted);line-height:1.5}
+.import-report label{display:grid;gap:6px}
+.import-report input{background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+.import-report ul{list-style:none;padding:0;margin:12px 0;max-height:44vh;overflow:auto}
+.import-report li{display:grid;gap:4px;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.import-report li strong{font-size:13px;font-weight:600}
+.import-report li span{font-size:12px;color:var(--muted)}
