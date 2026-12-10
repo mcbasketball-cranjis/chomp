@@ -18,9 +18,9 @@ async function fixture(run) {
 }
 test('recursive scan selects images and retains a manifest of non-images and empty directories', () => fixture(async ({ source }) => {
   const root = await scanFolder(source);
-  assert.equal(root.images, 2); assert.equal(root.ignored, 2);
-  assert.deepEqual(root.exclusions.map(e=>e.name).sort(),['index.html',path.join('photos','deep','document.bin')].sort());
-  assert.ok(root.exclusions.every(e=>e.reason==='Unsupported file format'));
+  assert.equal(root.images, 2); assert.equal(root.ignored, 0); assert.equal(root.preserved.length,2);
+  assert.deepEqual(root.preserved.map(e=>e.name).sort(),['index.html',path.join('photos','deep','document.bin')].sort());
+  assert.equal(root.exclusions.length,0);
   assert.ok(root.entries.some(e => e.relative === path.join('photos', 'deep', 'two.png') && e.image));
   assert.ok(root.entries.some(e => e.relative === 'empty' && e.directory));
 }));
@@ -92,6 +92,8 @@ test('folder exclusion report distinguishes unsupported documents and oversized 
   await fs.writeFile(path.join(source,'art.pdf'),'PDF');
   const handle=await fs.open(path.join(source,'large.png'),'w');try{await handle.truncate(512*1024*1024+1);}finally{await handle.close();}
   const root=await scanFolder(source);
-  assert.equal(root.exclusions.find(e=>e.name==='art.pdf').reason,'Document: add individually for artwork extraction');
-  assert.equal(root.exclusions.find(e=>e.name==='large.png').reason,'Image exceeds the 512 MB size limit');
+  assert.equal(root.preserved.find(e=>e.name==='art.pdf').reason,'Document or artwork source');
+  assert.equal(root.preserved.find(e=>e.name==='large.png').reason,'Image exceeds the 512 MB size limit');
 }));
+
+test('document-only folders and empty subdirectories are copied intact alongside media folders',()=>fixture(async({source,output,directory})=>{const docs=path.join(directory,'docs');await fs.mkdir(path.join(docs,'empty'),{recursive:true});const pdf=Buffer.from('%PDF-1.4\nexample');await fs.writeFile(path.join(docs,'report.pdf'),pdf);await fs.writeFile(path.join(docs,'data.docx'),Buffer.from([0,1,255]));const roots=await Promise.all([scanFolder(source),scanFolder(docs)]);assert.equal(roots[1].images,0);assert.equal(roots[1].preserved.length,2);assert.equal(roots[1].exclusions.length,0);const batch=await prepareBatch(roots,output,'copy');assert.deepEqual(await fs.readFile(path.join(batch.paths[1],'report.pdf')),pdf);assert.deepEqual(await fs.readFile(path.join(batch.paths[1],'data.docx')),Buffer.from([0,1,255]));assert.ok((await fs.stat(path.join(batch.paths[1],'empty'))).isDirectory());}));

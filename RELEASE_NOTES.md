@@ -6,3 +6,8 @@
 - Alpha 1/2 require a one-time manual upgrade; subsequent converter alphas can be installed from the app.
 
 Apple Silicon is cross-built with static verification; native launch testing remains unavailable. Windows and Intel macOS retain packaged launch tests. Automatic legacy updater feeds remain disabled by design; the standalone updater uses exact GitHub asset digests.
+
+## Next development changes
+- Folder contents are preserved by default, with distinct passthrough and import-issue reporting.
+- Document artwork extraction is opt-in; no automatic extraction for PDF-only selections.
+- Complete folder copies retain every selected root, including roots with no optimizable media.

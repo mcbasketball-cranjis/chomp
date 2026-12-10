@@ -19,14 +19,13 @@ function exclusionReason(file,stat,{metadataOnly=false,folder=false}={}) {
   if (!stat.isFile()) return 'Special file (not a regular file)';
   if (supported.test(file)) return 'Image exceeds the 512 MB size limit';
   if (videoSupported.test(file)) return 'Video exceeds the '+Math.round(VIDEO_LIMIT/1024/1024)+' MB size limit';
-  if (folder && /\.(pdf|eps|ai)$/i.test(file)) return 'Document: add individually for artwork extraction';
   if (/\.(heic|heif)$/i.test(file)) return metadataOnly?'HEIC/HEIF exceeds the 64 MB metadata limit':'HEIC/HEIF is available for metadata editing only';
   return 'Unsupported file format';
 }
 async function scanFolder(source) {
   const sourceStat = await fs.lstat(source);
   if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) throw new Error('Select a regular folder, not a symbolic link.');
-  const root = { id: randomUUID(), path: await fs.realpath(source), name: path.basename(source), entries: [], exclusions: [], ignored: 0, skipped: 0, images: 0, videos: 0 };
+  const root = { id: randomUUID(), path: await fs.realpath(source), name: path.basename(source), entries: [], exclusions: [], preserved: [], ignored: 0, skipped: 0, images: 0, videos: 0 };
   const directories = [root.path]; let visited = 0;
   while (directories.length) {
     const directory = directories.pop();
@@ -41,7 +40,12 @@ async function scanFolder(source) {
       if (entry.directory) directories.push(full);
       else if (supported.test(full) && stat.size <= 512 * 1024 * 1024) { entry.image = true; root.images++; }
       else if (videoSupported.test(full) && stat.size <= VIDEO_LIMIT) { entry.video = true; root.videos++; }
-      else { root.ignored++; root.exclusions.push({name:entry.relative,reason:exclusionReason(full,stat,{folder:true})}); }
+      else {
+        // A regular file is part of the source tree, not a failed import.
+        // Even media that cannot be processed is copied unchanged by default.
+        const reason=supported.test(full)||videoSupported.test(full)?exclusionReason(full,stat):/\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|eps|ai)$/i.test(full)?'Document or artwork source':'Outside the selected media formats';
+        root.preserved.push({name:entry.relative,reason});
+      }
     }
   }
   return root;

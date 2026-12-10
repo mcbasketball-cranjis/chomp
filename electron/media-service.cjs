@@ -36,7 +36,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
   let skipped = 0, ignored = 0;
-  const addedRoots = [], warnings = [],pending=[],resolvedPending=[],exclusions=[];
+  const addedRoots = [], warnings = [],pending=[],resolvedPending=[],exclusions=[],preserved=[];
   function addEntry(entry, root) {
     const id = randomUUID();
     const input = Object.assign(entry, { rootId: root?.id, format: formatFor(entry.path), kind: entry.metadataOnly ? 'metadata' : entry.video ? 'video' : 'image' });
@@ -51,11 +51,11 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
         const canonical = await fs.realpath(file);
         if ([...roots.values()].some(root => contained(root.path, canonical) || contained(canonical, root.path))) { warnings.push(`${path.basename(file)} overlaps a folder already in the queue. Clear the queue to select a different root.`); exclusions.push({name:path.basename(file),reason:'Overlaps a folder already in the queue'}); continue; }
         const root = await scanFolder(file);
-        roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos });
+        roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos, preserved: root.preserved.length });
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
-        skipped += root.skipped; ignored += root.ignored; for(const e of root.exclusions) exclusions.push({...e,root:root.name});
+        skipped += root.skipped; for(const e of root.exclusions) exclusions.push({...e,root:root.name}); for(const e of root.preserved) preserved.push({...e,root:root.name,rootId:root.id});
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf|ai)$/i.test(file)){
-        if(/\.pdf$/i.test(file)&&!selection.extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'PDF exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
+        if(!extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': PDF exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'PDF exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
         const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
         for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
@@ -71,7 +71,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
       } else { ignored++; exclusions.push({name:path.basename(file),reason:exclusionReason(file,stat,{metadataOnly})}); }
     } catch (error) { warnings.push(`Could not add ${path.basename(file)}: ${error.message}`); exclusions.push({name:path.basename(file),reason:'Could not add: '+error.message}); }
   }
-  return { files: result, skipped, ignored, exclusions, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:selection.onlyPdf,autoEps:selection.onlyEps };
+  return { files: result, skipped, ignored, exclusions, preserved, roots: addedRoots, warnings,pending,resolvedPending,autoPdf:false,autoEps:false };
 }
 
 function registerHandlers(handle){
@@ -100,10 +100,8 @@ function registerHandlers(handle){
   handle('forget-images', ids => {
     if (activeBatch || preparing) return;
     for (const id of ids) inputs.delete(id);
-    // Removing the final image in a folder must also release its folder root,
-    // otherwise importing that folder again incorrectly reports an overlap.
-    const referenced = new Set([...inputs.values()].map(input => input.rootId).filter(Boolean));
-    for (const id of roots.keys()) if (!referenced.has(id)) roots.delete(id);
+    // Removing a media item excludes it from processing, not from the folder copy.
+    // Folder manifests remain until the batch is explicitly cleared.
   });
   handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); await documentImporter.clear(); });
   handle('begin-batch', async ({ ids, mode, maxBytes }) => {
@@ -116,11 +114,12 @@ function registerHandlers(handle){
     if (mode !== 'replace' && !outputFolder) throw new Error('Choose an output folder first.');
     preparing = true; cancelPreparation = false;
     try {
-      const selectedRoots = [...selected].map(id => roots.get(id));
+      const selectedRoots = mode==='copy'?[...roots.values()]:[...selected].map(id => roots.get(id));
       const plan = mode === 'files' ? { mode, destinations: new Map(), paths: [outputFolder] } : await prepareBatch(selectedRoots, outputFolder, mode, () => cancelPreparation);
       activeBatch = { ...plan, id: randomUUID(), ids: new Set(ids), maxBytes };
       lastPaths = plan.paths.length ? plan.paths : [outputFolder];
-      return { id: activeBatch.id, paths: lastPaths };
+      const selectedEntries=new Set(ids.map(id=>inputs.get(id))); const preservedCount=mode==='copy'?selectedRoots.reduce((sum,root)=>sum+root.entries.filter(entry=>!entry.directory&&!selectedEntries.has(entry)).length,0):0;
+      return { id: activeBatch.id, paths: lastPaths, preservedCount };
     } finally { preparing = false; }
   });
   handle('stop-preparation', () => { cancelPreparation = true; });

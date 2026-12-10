@@ -25,15 +25,16 @@ export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp
   mountConverterShell({brand,includeEditor:!!createEditor});
 
 const $ = id => document.getElementById(id);
-let guide=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], importReport=null;
+let guide=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
 const recentKey='chomp.convert.recents.v1';
 function recentRecipes(){try{return parseRecipes(localStorage.getItem(recentKey)||'{"version":1,"presets":[]}');}catch{return [];}}
 function rememberRecipe(){if(!guided||!presetWorkspaces.includes(workspaceMode))return;try{const p=captureRecipe('Last '+workspaceMode+' workflow');const old=recentRecipes();localStorage.setItem(recentKey,JSON.stringify({version:1,presets:[p,...old.filter(a=>a.workspace!==p.workspace||JSON.stringify(a.values)!==JSON.stringify(p.values))].slice(0,8)}));}catch{}}
 function showGuide(value){if(!guide)return;guide.hidden=!value;document.documentElement.dataset.guided=value?'home':'details';if(value)renderGuide();}
 function refreshImportReport(){
- const count=importExclusions.length;
+ const count=importExclusions.length, kept=preservedFiles.length;
  for(const button of document.querySelectorAll('[data-import-report]')){
-   button.hidden=!count;button.textContent=count+' file'+(count===1?'':'s')+' not added · View details';
+   button.hidden=!count&&!kept;
+   button.textContent=[kept&&kept+' other file'+(kept===1?'':'s')+(mode()==='copy'?' to keep unchanged':' outside processing'),count&&count+' not added','View details'].filter(Boolean).join(' · ');
  }
  if(importReport?.open)renderImportReport();
 }
@@ -41,18 +42,19 @@ function renderImportReport(reset=false){
  const search=importReport.querySelector('[data-search]'),list=importReport.querySelector('[data-list]'),more=importReport.querySelector('[data-more]');
  if(reset)search.dataset.limit='100';
  const term=search.value.trim().toLowerCase(), limit=Number(search.dataset.limit||100);
- const matches=importExclusions.filter(e=>[e.root,e.name,e.reason].filter(Boolean).join(' ').toLowerCase().includes(term));
+ const entries=[...preservedFiles.map(e=>({...e,status:mode()==='copy'?'Kept unchanged in folder copy':'Not processed'})),...importExclusions.map(e=>({...e,status:'Not added'}))];
+ const matches=entries.filter(e=>[e.root,e.name,e.reason,e.status].filter(Boolean).join(' ').toLowerCase().includes(term));
  list.replaceChildren();
  for(const e of matches.slice(0,limit)){
    const li=document.createElement('li'),name=document.createElement('strong'),reason=document.createElement('span');
-   name.textContent=[e.root,e.name].filter(Boolean).join(' / ');reason.textContent=e.reason;li.append(name,reason);list.append(li);
+   name.textContent=[e.root,e.name].filter(Boolean).join(' / ');reason.textContent=e.status+' · '+e.reason;li.append(name,reason);list.append(li);
  }
- importReport.querySelector('[data-report-count]').textContent=matches.length+' of '+importExclusions.length+' entries'+(matches.length>limit?' · Showing '+limit:'');
+ importReport.querySelector('[data-report-count]').textContent=matches.length+' of '+entries.length+' entries'+(matches.length>limit?' · Showing '+limit:'');
  more.hidden=matches.length<=limit;
 }
 function mountImportReport(){
  importReport=document.createElement('dialog');importReport.className='import-report';importReport.setAttribute('aria-labelledby','import-report-title');
- importReport.innerHTML='<header><h2 id="import-report-title">Files not added</h2><button type="button" class="button secondary" data-close>Close</button></header><p>These entries were not queued. In Duplicate folder mode, unrelated regular files are copied unchanged; symbolic links and special files are not copied.</p><label>Find a file or reason <input type="search" data-search placeholder="Search filenames or reasons"></label><p data-report-count role="status"></p><ul data-list></ul><button type="button" class="button secondary" data-more>Show more</button>';
+ importReport.innerHTML='<header><h2 id="import-report-title">Folder and import details</h2><button type="button" class="button secondary" data-close>Close</button></header><p>Other regular files are not conversion targets. Duplicate folder keeps them unchanged, including documents and unsupported media. Only actual import issues are marked Not added. Symbolic links and special files are not copied.</p><label>Find a file or reason <input type="search" data-search placeholder="Search filenames or reasons"></label><p data-report-count role="status"></p><ul data-list></ul><button type="button" class="button secondary" data-more>Show more</button>';
  document.body.append(importReport);
  const open=()=>{const search=importReport.querySelector('[data-search]');search.value='';renderImportReport(true);importReport.showModal();};
  importReport.querySelector('[data-close]').onclick=()=>importReport.close();
@@ -69,7 +71,7 @@ function renderGuide(){
  guide.dataset.hasFiles=String(inventory.total>0);guide.querySelector('[data-drop-label]').textContent=inventory.total?'Add to this batch':'Drop media or a folder anywhere';guide.querySelector('[data-files]').textContent=inventory.total?'Add files':'Choose files';guide.querySelector('[data-folders]').textContent=inventory.total?'Add folder':'Choose folders';guide.querySelector('[data-files]').classList.toggle('primary',!inventory.total);guide.querySelector('[data-files]').classList.toggle('secondary',!!inventory.total);guide.querySelector('[data-suggestions]').hidden=!inventory.total;
  const media=guide.querySelector('[data-media-chips]');media.replaceChildren();for(const [count,label] of [[inventory.raster,'Images'],[inventory.vectors,'Vectors'],[inventory.videos,'Videos'],[inventory.metadata,'Metadata'],[inventory.pending,'PDFs']]){if(!count)continue;const chip=document.createElement('span');chip.textContent=count+' '+label;media.append(chip);}media.hidden=!inventory.total;
  const card=(name,detail,action,immediate=true,target=choices)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();if(immediate)showGuide(false);};target.append(b);};
- for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{if(p.workspace==='metadata'){setWorkspace('metadata');const photo=items.find(metadataEligible);if(photo)selectItem(photo);showGuide(false);return;}if(!inventory.raster&&!inventory.vectors&&!inventory.videos){setWorkspace('convert');showGuide(false);return;}questions.open(p,inventory);},false);}
+ for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{if(p.workspace==='metadata'){setWorkspace('metadata');const photo=items.find(metadataEligible);if(photo)selectItem(photo);showGuide(false);return;}if(p.title==='Extract document artwork'){setWorkspace('convert');showGuide(false);$('pdf-import-toggle').checked=true;$('pdf-import-toggle').onchange?.();return;}if(!inventory.raster&&!inventory.vectors&&!inventory.videos){setWorkspace('convert');showGuide(false);return;}questions.open(p,inventory);},false);}
  for(const p of [...recipes.filter(p=>p.favorite),...recipes.filter(p=>!p.favorite)].slice(0,6))card(p.name,presetSummary(p),()=>applyRecipe(p),true,saved);
  for(const p of recentRecipes().slice(0,3))card(p.name,presetSummary(p),()=>applyRecipe(p),true,recent);
  guide.querySelector('[data-saved-section]').hidden=!saved.childElementCount;guide.querySelector('[data-recent-section]').hidden=!recent.childElementCount;
@@ -97,7 +99,7 @@ else { applyAppearance({ dark: matchMedia('(prefers-color-scheme: dark)').matche
 let pendingPdfs=[];
 let activeRecipe=null;let items = [], folderRoots = [], output = null, running = false, stopped = false, worker = null, scanning = false;
 // Folder actions only apply when every queued item came from a folder import.
-const isFolderBatch = () => !!items.length && !!folderRoots.length && items.every(item => !!item.rootId);
+const isFolderBatch = () => !!folderRoots.length;
 const mode = () => isFolderBatch() ? document.querySelector('[name="folder-mode"]:checked').value : 'files';
 const urls = new Set();
 let workspaceMode='compress',selectedId=null,previewTimer=null,previewVersion=0,previewWorker=null,previewOriginalUrl=null,previewResultUrl=null;
@@ -1025,7 +1027,7 @@ function updatePreviewSplit(){
 const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 function notice(message) { $('notice').textContent = message; }
 function buttonState() {
-  const containsVideo=!!activeRecipe||items.some(item=>item.kind==='video'||item.format==='ico');
+  const containsVideo=!!activeRecipe||items.some(item=>!item.rootId||item.kind==='video'||item.format==='ico');
   if(containsVideo && mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
@@ -1040,7 +1042,7 @@ function buttonState() {
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
   $('compress').innerHTML=icon('upload')+' '+label;
-  if(guided&&$('intent-review')){const remaining=items.length-eligible.length;const outputMode=mode();$('intent-review').textContent=eligible.length+' selected for this operation'+(remaining?' · '+remaining+' other supported file(s) not processed':'')+(outputMode==='copy'?' · Duplicate folder; unrelated regular files copied unchanged':outputMode==='replace'?' · WARNING: original files will be replaced':' · Original files retained');}
+  if(guided&&$('intent-review')){const remaining=items.length-eligible.length;const outputMode=mode();$('intent-review').textContent=eligible.length+' selected for this operation'+(remaining?' · '+remaining+' other supported file(s) not processed':'')+(outputMode==='copy'?' · Complete folder copy; '+preservedFiles.length+' other file(s) kept unchanged':outputMode==='replace'?' · WARNING: original files will be replaced':' · Original files retained');}
   $('clear').disabled = running || scanning || (!items.length && !folderRoots.length&&!pendingPdfs.length&&!importExclusions.length);
   $('new-batch').hidden = !items.length && !folderRoots.length&&!pendingPdfs.length&&!importExclusions.length;
   $('new-batch').disabled = running || scanning;
@@ -1051,7 +1053,7 @@ function buttonState() {
   $('add-sidebar').innerHTML=icon('upload')+' Add media';
   $('add-folder').disabled = running || scanning;
   $('pdf-import-toggle').disabled=running||scanning;
-  $('pdf-pending-note').hidden=!pendingPdfs.length;$('pdf-pending-note').textContent=pendingPdfs.length+' PDF(s) waiting — enable extraction to add their pictures.';
+  $('pdf-pending-note').hidden=!pendingPdfs.length;$('pdf-pending-note').textContent=pendingPdfs.length+' document(s) available — extract artwork only if you need it.';
   $('drop').disabled = running || scanning;
   $('add-sidebar').disabled=running||scanning;
   document.querySelectorAll('button[data-workspace]').forEach(el=>el.disabled=running);
@@ -1101,7 +1103,7 @@ function row(item) {
     items=items.filter(i=>i!==item);await api.forgetImages([item.id]);
     if(item.url){URL.revokeObjectURL(item.url);urls.delete(item.url);}
     el.remove();
-    folderRoots = folderRoots.filter(root => items.some(entry => entry.rootId === root.id));
+    // Keep the folder manifest: removing a media target leaves its original in the copy.
     if (!isFolderBatch() && document.querySelector('[name="folder-mode"][value="replace"]').checked)
       document.querySelector('[name="folder-mode"][value="images"]').checked = true;
     syncOutputFormats();
@@ -1136,9 +1138,9 @@ async function add(result) {
   }
   $('summary').hidden=true;updateVideoControls();buttonState();
   if(!selectedItem()&&items.length)selectItem(items[0]);
-  notice([result.ignored ? `${result.ignored} unsupported or oversized file(s) excluded from compression.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No supported media found in the selected folders.' : ''].filter(Boolean).join(' '));
+  notice([result.ignored ? `${result.ignored} individually added file(s) could not be processed.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No optimizable media found. Other folder contents are unchanged.' : ''].filter(Boolean).join(' '));
 }
-async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){importExclusions.push(...(result.exclusions||[]));guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); } }
+async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); } }
 async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',$('pdf-import-toggle').checked)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
 document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{setWorkspace(el.dataset.workspace);showGuide(false);});
@@ -1383,7 +1385,7 @@ document.querySelectorAll('[data-trace]').forEach(el=>el.onclick=()=>{
   queuePreview();
 });
 $('add-folder').onclick = () => api ? importFiles(() => api.pickFolders()) : notice('Open the desktop app to select folders.');
-document.querySelectorAll('[name="folder-mode"]').forEach(el => el.onchange = () => { if(mode()==='replace')setWorkspace('compress');else{syncOutputFormats();buttonState();} });
+document.querySelectorAll('[name="folder-mode"]').forEach(el => el.onchange = () => { if(mode()==='replace')setWorkspace('compress');else{syncOutputFormats();buttonState();} if(guided)refreshImportReport(); });
 window.addEventListener('dragover', e => { e.preventDefault(); if (!running) $('drop').classList.add('dragging'); });
 window.addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('dragging'); });
 window.addEventListener('drop', async e => { e.preventDefault(); $('drop').classList.remove('dragging'); if (running || !api) return; const files = [...e.dataTransfer.files]; if(!files.length)return; if(document.documentElement.dataset.activeWorkspace==='studio'||document.documentElement.dataset.activeWorkspace==='settings')setWorkspace('convert');await importFiles(() => api.dropImages(files,workspaceMode==='metadata',$('pdf-import-toggle').checked)); });
@@ -1397,7 +1399,7 @@ async function clearBatch() {
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
     if(!activeRecipe){$('bg-color-source').value='auto';$('bg-manual-controls').hidden=true;$('bg-color').value='#ffffff';}
-    notice(''); syncOutputFormats(); selectItem(null); buttonState();guidedIgnored=0;guidedSkipped=0;importExclusions=[];refreshImportReport();buttonState();showGuide(true);
+    notice(''); syncOutputFormats(); selectItem(null); buttonState();guidedIgnored=0;guidedSkipped=0;importExclusions=[];preservedFiles=[];refreshImportReport();buttonState();showGuide(true);
   } catch (e) { notice(e.message); }
 }
 $('clear').onclick = clearBatch;
@@ -1599,7 +1601,7 @@ $('compress').onclick = async () => {
     $('summary').replaceChildren();
     const mark = document.createElement('span'); mark.className = 'summary-icon'; mark.innerHTML = icon('check');
     const text = document.createElement('div'); const title = document.createElement('strong'); title.textContent = startupError ? stopped ? 'Batch stopped' : 'Batch could not start' : stopped ? 'Batch stopped' : failed ? 'Processing finished with errors' : 'Processing complete';
-    const detail = document.createElement('p'); detail.textContent = `${completed} ${outputMode === 'replace' ? 'replaced' : 'saved'}${failed ? ` · ${failed} failed` : ''}${completed ? ` · ${delta >= 0 ? bytes(delta) + ' saved' : bytes(-delta) + ' larger'} · ${bytes(original)} → ${bytes(compressed)}` : ''}${stopped ? ' · Remaining files stay in the queue.' : ''}`;
+    const detail = document.createElement('p'); detail.textContent = `${completed} ${outputMode === 'replace' ? 'replaced' : 'saved'}${failed ? ` · ${failed} failed` : ''}${batch?.preservedCount ? ` · ${batch.preservedCount} other files copied unchanged` : ''}${completed ? ` · ${delta >= 0 ? bytes(delta) + ' saved' : bytes(-delta) + ' larger'} · ${bytes(original)} → ${bytes(compressed)}` : ''}${stopped ? ' · Remaining files stay in the queue.' : ''}`;
     text.append(title, detail); const open = document.createElement('button'); open.className = 'button secondary'; open.innerHTML = `${icon('folder')}Open folder`; open.onclick = () => api.showOutput().catch(e => notice(e.message));
     $('summary').append(mark,text);
      if(batch)$('summary').append(open);

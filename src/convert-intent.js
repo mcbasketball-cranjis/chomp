@@ -5,18 +5,19 @@ export function describeBatch(items=[],pending=[],roots=[],ignored=0,skipped=0){
  const vectors=items.filter(i=>i.kind!=='video'&&i.kind!=='metadata'&&i.format==='svg').length;
  const raster=items.length-videos-metadata-vectors;
  const total=items.length+pending.length;
- const summary=[raster&&raster+' raster image'+(raster===1?'':'s'),vectors&&vectors+' vector file'+(vectors===1?'':'s'),videos&&videos+' video'+(videos===1?'':'s'),metadata&&metadata+' metadata-only file'+(metadata===1?'':'s'),pending.length&&pending.length+' pending PDF(s)',roots.length&&roots.length+' folder(s)',ignored&&ignored+' unsupported/oversized (excluded from processing)',skipped&&skipped+' special file(s) skipped'].filter(Boolean).join(' · ');
- return {total,raster,vectors,videos,metadata,pending:pending.length,summary};
+ const preserved=roots.reduce((sum,root)=>sum+(root.preserved||0),0);
+ const summary=[raster&&raster+' raster image'+(raster===1?'':'s'),vectors&&vectors+' vector file'+(vectors===1?'':'s'),videos&&videos+' video'+(videos===1?'':'s'),metadata&&metadata+' metadata-only file'+(metadata===1?'':'s'),pending.length&&pending.length+' document(s) available for optional extraction',roots.length&&roots.length+' folder(s)',preserved&&preserved+' other file'+(preserved===1?'':'s')+' to keep unchanged',ignored&&ignored+' individual file(s) not added',skipped&&skipped+' special file(s) skipped'].filter(Boolean).join(' · ');
+ return {total,raster,vectors,videos,metadata,pending:pending.length,preserved,folders:roots.length,summary};
 }
 export function suggestedIntents(i){
  if(!i.total)return [];
  const out=[];
- if(i.raster||i.vectors||i.videos)out.push({title:'Reduce file size',description:'Compress supported images and videos; keep image formats when possible.',workspace:'compress',format:'original',quality:80});
+ if(i.raster||i.vectors||i.videos)out.push({title:i.folders?'Reduce file size · optimize folder':'Reduce file size',description:i.folders?'Keep the complete folder structure; optimize media and preserve everything else by default.':'Compress supported images and videos; keep image formats when possible.',workspace:'compress',format:'original',quality:80});
  if(i.raster||i.vectors){out.push({title:'Prepare for the web',description:'Convert images to WebP, up to 1920 px. Videos are not processed in this workflow.',workspace:'convert',format:'webp',resize:1920,quality:80},{title:'Choose image formats',description:'Select the output format and optional resizing.',workspace:'convert'},{title:'Trace editable vectors',description:'Convert raster artwork into SVG paths or retain existing SVGs.',workspace:'vectorize',format:'svg'},{title:'Edit metadata',description:'Inspect or modify the selected supported photograph.',workspace:'metadata'});}
  if(i.videos)out.push({title:'Compress videos',description:'Select codec, container and quality; leave images unchanged.',workspace:'video'});
  if(i.metadata&&!out.some(x=>x.workspace==='metadata'))out.push({title:'Edit metadata',description:'Inspect supported camera metadata.',workspace:'metadata'});
- if(i.videos&&(i.raster||i.vectors))out.unshift({title:'Optimize mixed media',description:'Set image and video rules independently in one batch.',workspace:'compress',format:'webp',resize:1920,quality:80});
- if(i.pending)out.push({title:'Process PDF artwork',description:'Review document extraction options before processing.',workspace:'convert'});
+ if(!i.folders&&i.videos&&(i.raster||i.vectors))out.unshift({title:'Optimize mixed media',description:'Set image and video rules independently in one batch.',workspace:'compress',format:'webp',resize:1920,quality:80});
+ if(i.pending)out.push({title:'Extract document artwork',description:'Optional: extract pictures or artwork from individually selected documents.',workspace:'convert'});
  return out;
 }
 
@@ -37,5 +38,6 @@ export function reviewIntent(a,i){
  if(a.images)parts.push((i.raster+i.vectors)+' image/vector file(s) → '+(a.format==='original'?'original format':a.format.toUpperCase())+(a.resize?' · max '+a.resize+' px':' · original dimensions')+' · quality '+a.quality+'%');
  if(a.videos)parts.push(i.videos+' video(s) → '+a.videoFormat.toUpperCase()+' / '+a.videoCodec+' / '+a.videoPreset);
  const excluded=(!a.images?i.raster+i.vectors:0)+(!a.videos?i.videos:0)+i.metadata+i.pending;if(excluded)parts.push(excluded+' queued file(s) not processed by this workflow');
+ if(i.preserved)parts.push(i.preserved+' other file(s) remain unchanged in a complete folder copy.');
  return parts;
 }
