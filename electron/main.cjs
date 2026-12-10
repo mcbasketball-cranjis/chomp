@@ -3,11 +3,8 @@ const {aboutLink,readAboutDocument}=require('./about.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-// Alpha installs cannot discover or replace the unified 2.x application.
-function createUpdateService(){
- const state={version:app.getVersion(),status:'unavailable',channel:'stable',availableVersion:null,products:[]};
- return {getState:()=>({...state}),check:async()=>({...state}),download:async()=>({...state}),install:async()=>({...state}),downloadSplit:async()=>({...state}),openSplitProduct:async()=>({...state}),skipSplit:async()=>({...state}),setProductTrack:()=>({...state}),setChannel:()=>({...state}),start(){},dispose(){}};
-}
+// Standalone updater never consumes the unified/editor release feeds.
+const {createUpdateService}=require('./convert-updater.cjs');
 app.setName('Chomp Convert');
 app.setPath('userData',process.env.CHOMP_TEST_PROFILE||path.join(app.getPath('appData'),'Chomp Convert 3'));
 const {convertWindowMaterial,convertBrandIcon}=require('./convert-window.cjs');

@@ -1625,9 +1625,9 @@ function renderUpdateState(state) {
   $('product-track').value=state.productTrack||'follow';const transitionAvailable=!!state.productTransitionVersion&&['automatic','manual','mac'].includes(state.mode)&&!preview;$('product-track-panel').hidden=!transitionAvailable;$('product-track').disabled=!transitionAvailable||!api?.setProductTrack||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
   $('updates-channel').value=state.channel==='beta'?'beta':'stable';
   $('updates-channel').disabled=!api?.setUpdateChannel||state.mode==='store'||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
-  $('updates-channel-panel').hidden=state.mode==='store';
+  $('updates-channel-panel').hidden=state.mode==='store'||state.product==='converter';
   $('app-version').textContent = 'v' + state.version;
-  $('updates-version').textContent = 'Chomp ' + state.version + (state.channel==='beta'?' · Beta channel':'');
+  $('updates-version').textContent = (state.product==='converter'?'Chomp Convert ':'Chomp ') + state.version + (state.channel==='alpha'?' · Alpha channel':state.channel==='beta'?' · Beta channel':'');
   const available = ['available', 'downloading', 'ready','split-offer','split-downloading','split-ready'].includes(state.status);
   $('update-indicator').hidden = !available;$('update-indicator').textContent=['ready','split-ready'].includes(state.status)?'Ready':['downloading','split-downloading'].includes(state.status)?'Updating':'Update';$('update-indicator').title=available?'Chomp '+state.availableVersion+' available':'';$('updates-open').setAttribute('aria-label',available?'Settings — update '+state.availableVersion+' available':'Settings');
   const messages = {
@@ -1639,25 +1639,25 @@ function renderUpdateState(state) {
     installing: 'Preparing installation…',
     ready: 'Update downloaded.',
     error: state.error || 'Update check failed.',
-    unavailable: 'Update checks are available in the installed app.',
+    unavailable: state.product==='converter'?'Updates require a supported installed Chomp Convert build.':'Update checks are available in the installed app.',
     store: 'Updates are managed by Microsoft Store.',
-    'move-required': 'Move Chomp to Applications to enable in-app updates.',
+    'move-required': state.product==='converter'?'Move Chomp Convert to Applications, then reopen it to enable updates.':'Move Chomp to Applications to enable in-app updates.',
     'split-offer':'New standalone products are available. Choose which to install.', 'split-downloading':'Downloading and verifying selected installers…','split-ready':'Downloads verified. Open each chosen installer to complete installation.','split-skipped':'This product transition release was skipped.'
   };
-  $('updates-message').textContent = messages[state.status] || 'Check for updates.';
+  $('updates-message').textContent = state.error || messages[state.status] || 'Check for updates.';
   $('updates-progress-wrap').hidden = !['downloading','split-downloading'].includes(state.status);
   $('updates-progress').value = state.progress || 0;
   $('updates-percent').textContent = (state.progress || 0) + '%';
-  $('updates-check').disabled = ['checking', 'downloading', 'ready', 'installing','split-downloading','split-ready'].includes(state.status) || ['unavailable', 'store'].includes(state.mode);
-  $('updates-action').hidden = !['available', 'ready', 'move-required'].includes(state.status);
+  $('updates-check').disabled = ['checking', 'downloading', 'ready', 'installing','split-downloading','split-ready'].includes(state.status) || ['unavailable', 'store','mac-move'].includes(state.mode);
+  $('updates-action').hidden = !['available', 'ready', 'move-required'].includes(state.status)||(state.product==='converter'&&state.status==='move-required');
   $('updates-action').disabled = state.status === 'downloading' || running;
-  $('updates-action').textContent = state.status === 'ready' ? 'Restart & install' :
+  $('updates-action').textContent = state.status === 'ready' ? (state.product==='converter'&&state.mode!=='mac'?'Install update':'Restart & install') :
     state.mode === 'mac-move' ? 'Move to Applications' :
-    state.manualChannelDownload ? 'Get installer' : ['automatic', 'mac'].includes(state.mode) ? 'Download update' : 'Get update';
+    state.product==='converter'?'Download update':state.manualChannelDownload ? 'Get installer' : ['automatic', 'mac'].includes(state.mode) ? 'Download update' : 'Get update';
   $('updates-warning').hidden = !state.manualChannelDownload && state.mode !== 'manual' && state.mode !== 'mac-move';
   $('updates-warning').textContent = state.manualChannelDownload ? 'Portable builds require manual installation. Save your work before installing.' : state.mode === 'mac-move'
-    ? 'Move Chomp to Applications once to enable in-app updates.'
-    : state.mode === 'manual' ? 'Portable builds require manual installation.' : '';
+    ? (state.product==='converter'?'Move Chomp Convert to Applications once to enable in-app updates.':'Move Chomp to Applications once to enable in-app updates.')
+    : state.mode === 'manual' ? (state.product==='converter'?'This is a portable or ZIP build. The verified installer will install Chomp Convert.':'Portable builds require manual installation.') : '';
   if (['available','ready','split-offer','split-ready'].includes(state.status) &&
       !updateDialogOpen && state.availableVersion && lastUpdateNotice !== state.availableVersion + ':' + state.status) {
     lastUpdateNotice = state.availableVersion + ':' + state.status;

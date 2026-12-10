@@ -1,11 +1,8 @@
-# Chomp Convert 3.0 Alpha 2
+# Chomp Convert 3.0 Alpha 3
 
-- Prioritize conversion and personal workflows once media is loaded.
-- Compact secondary import controls and preserve the current operation when adding more files.
-- Search excluded files by filename, relative path or reason; distinguish unsupported formats, oversized files, duplicates, symbolic links and document-specific import requirements.
-- Preserve unrelated regular files unchanged in Duplicate folder mode.
-- Retain Alpha 1 platform startup and packaging fixes.
+- Restore standalone Alpha-channel update discovery, verified downloads, and installation. Only matching Chomp Convert releases and architecture-specific assets are accepted.
+- macOS uses the converter-specific bundle replacement helper; Windows launches the verified Setup installer. Active processing must finish before installation.
+- Correct the misleading installed-app message and remove the inapplicable legacy channel controls.
+- Alpha 1/2 require a one-time manual upgrade; subsequent converter alphas can be installed from the app.
 
-Free testing prerelease for Windows x64 and macOS Intel/Apple silicon. Standalone automatic update feeds remain disabled; use the appropriate installer. Stable and editor channels are unchanged.
-
-Apple Silicon package is cross-built and statically verified (architecture, ad-hoc code signature and archives); native ARM64 launch testing was unavailable due to repeated runner allocation cancellations. Windows and Intel macOS retain full packaged launch tests.
+Apple Silicon is cross-built with static verification; native launch testing remains unavailable. Windows and Intel macOS retain packaged launch tests. Automatic legacy updater feeds remain disabled by design; the standalone updater uses exact GitHub asset digests.

@@ -12,9 +12,9 @@ READY="$5"
 VERSION="$6"
 ARCH="$7"
 USER_ID="$8"
-ID='io.github.mcbasketballcranjis.chomp'
+ID='io.github.mcbasketballcranjis.chomp.convert'
 
-case "$TARGET" in */Chomp.app) ;; *) exit 21 ;; esac
+case "$TARGET" in */"Chomp Convert.app") ;; *) exit 21 ;; esac
 case "$TARGET" in /Volumes/*) exit 22 ;; esac
 case "$APP_PID:$USER_ID" in *[!0-9:]*|:*|*:) exit 23 ;; esac
 if [ -L "$TARGET" ] || [ ! -d "$TARGET" ] || [ -L "$ARCHIVE" ] || [ ! -f "$ARCHIVE" ]; then exit 24; fi
@@ -30,14 +30,14 @@ ACTUAL=$(/usr/bin/shasum -a 256 "$TMP/download.zip" | /usr/bin/awk '{print $1}')
 if [ "$ACTUAL" != "$EXPECTED_SHA256" ]; then /bin/rm -rf "$TMP"; exit 28; fi
 /bin/mkdir "$TMP/unpacked"
 if ! /usr/bin/ditto -x -k "$TMP/download.zip" "$TMP/unpacked"; then /bin/rm -rf "$TMP"; exit 29; fi
-NEW="$TMP/unpacked/Chomp.app"
+NEW="$TMP/unpacked/Chomp Convert.app"
 if [ -L "$NEW" ] || [ ! -d "$NEW" ]; then /bin/rm -rf "$TMP"; exit 30; fi
 NEW_ID=$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$NEW/Contents/Info.plist")
 NEW_VERSION=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$NEW/Contents/Info.plist")
-if [ "$NEW_ID" != "$ID" ] || [ "$NEW_VERSION" != "$VERSION" ]; then /bin/rm -rf "$TMP"; exit 31; fi
+if [ "$NEW_ID" != "$ID" ] || { [ "$NEW_VERSION" != "$VERSION" ] && [ "$NEW_VERSION" != "${VERSION%%-*}" ]; }; then /bin/rm -rf "$TMP"; exit 31; fi
 if ! /usr/bin/codesign --verify --deep --strict "$NEW"; then /bin/rm -rf "$TMP"; exit 32; fi
 case "$ARCH" in x64) EXPECTED_ARCH=x86_64 ;; arm64) EXPECTED_ARCH=arm64 ;; *) /bin/rm -rf "$TMP"; exit 33 ;; esac
-if ! /usr/bin/lipo -archs "$NEW/Contents/MacOS/Chomp" | /usr/bin/grep -qw "$EXPECTED_ARCH"; then
+if ! /usr/bin/lipo "$NEW/Contents/MacOS/Chomp Convert" -archs | /usr/bin/grep -qw "$EXPECTED_ARCH"; then
   /bin/rm -rf "$TMP"
   exit 34
 fi
@@ -52,7 +52,7 @@ while /bin/kill -0 "$APP_PID" 2>/dev/null && [ "$WAITED" -lt 120 ]; do
 done
 if /bin/kill -0 "$APP_PID" 2>/dev/null; then /bin/rm -rf "$TMP"; exit 35; fi
 
-BACKUP="$PARENT/.Chomp-previous.app"
+BACKUP="$PARENT/.Chomp-Convert-previous.app"
 if [ -L "$BACKUP" ]; then /bin/rm -rf "$TMP"; exit 36; fi
 if [ -e "$BACKUP" ]; then /bin/rm -rf "$BACKUP"; fi
 if ! /bin/mv "$TARGET" "$BACKUP"; then /bin/rm -rf "$TMP"; exit 37; fi
