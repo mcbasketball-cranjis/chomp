@@ -23,12 +23,13 @@ import {mountConverterShell} from './converter-shell.js';
 import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './convert-intent.js';
 import {mountIntentQuestions} from './convert-questions.js';
 import {createConvertWorkspace} from './convert-workspace.js';
+import {mountFocusedWorkspace} from './convert-focused-workspace.js';
 import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
 const $ = id => document.getElementById(id);
-let guide=null, convertWorkspace=null, inlineFocusId=null, inlineRecipe=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
+let guide=null, convertWorkspace=null, focusedWorkspace=null, inlineFocusId=null, inlineRecipe=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
 const recentKey='chomp.convert.recents.v1';
 let converterDefaultQuality=80;
 const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,analysisRunning=false,loadingPreviewRecipe=false;
@@ -205,7 +206,7 @@ function mountGuide(){
  $('processing-workspace').prepend(guide);const reportButton=document.createElement('button');reportButton.type='button';reportButton.className='text-button import-report-link';reportButton.dataset.importReport='';reportButton.hidden=true;$('notice').after(reportButton);mountImportReport();
  const review=document.createElement('p');review.id='intent-review';review.className='hint';review.setAttribute('role','status');$('compress').before(review);buttonState();
  guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>{showGuide(false);setWorkspace('compress');};guide.querySelector('[data-new-preset]').onclick=()=>wizard.open();guide.querySelector('[data-library]').onclick=()=>openPresets();
- const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='← Batch';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
+ focusedWorkspace=mountFocusedWorkspace({onHome:()=>{if(!running&&!scanning)showGuide(true);},onTool:tool=>{if(!running&&!scanning)setWorkspace(tool);},onSettings:()=>$('updates-open').click(),onClear:clearBatch,onAddFolder:()=>$('add-folder').click()});
  showGuide(true);
 }
 const api=scopeDesktop(desktop,['shared','media','metadata']);
@@ -1224,6 +1225,7 @@ function buttonState() {
     selectedItem().size<=32*1024*1024 && !replacing;
   $('vector-edit-open').hidden=!editable || editorActive;
   $('vector-edit-open').disabled=!editable || scanning || running || editorPending;
+  focusedWorkspace?.sync({tool:workspaceMode,review:planReview,editing:!!editingIds,count:items.length,eligible:eligible.length,busy:running||scanning,hasBatch:!!(items.length||folderRoots.length||pendingPdfs.length||importExclusions.length),updateAvailable:!$('update-indicator').hidden});
 }
 function row(item) {
   const el=document.createElement('div');el.className='image-row';el.dataset.id=item.id;
@@ -1783,6 +1785,7 @@ function syncConvertSettingsIndicator(){
  trigger.querySelector('[data-update-dot]').hidden=!available;
  trigger.setAttribute('aria-label',available?'Settings — update available':'Settings');
  trigger.title=available?'Settings — update available':'Settings';
+ if(focusedWorkspace){focusedWorkspace.gear.querySelector('[data-update-dot]').hidden=!available;focusedWorkspace.gear.title=trigger.title;focusedWorkspace.gear.setAttribute('aria-label',trigger.title);}
 }
 function renderUpdateState(state) {
   if (!state || typeof state !== 'object') return;
