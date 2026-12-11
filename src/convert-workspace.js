@@ -8,7 +8,7 @@ export function createConvertWorkspace(){
  root.innerHTML=`
  <div class="convert-topbar">
   <div class="guide-title"><div class="launch-brand"><img data-brand-image alt="" hidden><span>Chomp Convert</span></div><h1></h1><p data-inventory></p><div data-media-chips hidden></div><button type="button" class="text-button import-report-link" data-import-report hidden></button></div>
-  <div class="guide-utility"><button type="button" class="button secondary" data-settings>Settings</button><button type="button" class="button secondary" data-clear>Clear batch</button></div>
+  <div class="guide-utility"><button type="button" class="convert-settings-trigger" data-settings title="Settings" aria-label="Settings">${icon('settings')}<span data-update-dot hidden></span></button><button type="button" class="button secondary" data-clear>Clear batch</button></div>
  </div>
  <section class="guide-drop">
   <div class="launch-art" aria-hidden="true"><span class="launch-tile launch-tile-back">${icon('video')}</span><span class="launch-tile launch-tile-mid">${icon('image')}</span><span class="launch-tile launch-tile-front">${icon('folder')}</span></div>

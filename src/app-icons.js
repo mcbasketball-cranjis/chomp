@@ -1,4 +1,9 @@
 const icons = {
+  settings: '<path d="m9.5 3-.6 2.4-2 .9-2.1-1.2-2.5 4.3 2.1 1.4v2.4l-2.1 1.4 2.5 4.3 2.1-1.2 2 .9.6 2.4h5l.6-2.4 2-.9 2.1 1.2 2.5-4.3-2.1-1.4v-2.4l2.1-1.4-2.5-4.3-2.1 1.2-2-.9-.6-2.4z"/><circle cx="12" cy="12" r="3"/>',
+  appearance: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z"/>',
+  sliders: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/>',
+  message: '<path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
   layers: '<rect x="4" y="4" width="11" height="11" rx="3"/><path d="M9 19h8a3 3 0 0 0 3-3V9"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',

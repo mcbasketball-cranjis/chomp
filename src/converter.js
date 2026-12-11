@@ -16,6 +16,7 @@ import { openVectorDocument, modifyVectorShape, modifyVectorShapes,
   matchingShapeIds, vectorPalette, undoVectorEdit, redoVectorEdit,
   resetVectorEdits, optimizeVectorDocument, hasVectorEdits, serializeVectorDocument } from './vector-editor.js';
 import { mountExtras } from './extras.js';
+import {mountConvertSettings} from './convert-settings.js';
 import {scopeDesktop,queueArtworkSource} from './product-composition.js';
 import {icon} from './app-icons.js';
 import {mountConverterShell} from './converter-shell.js';
@@ -29,6 +30,7 @@ export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp
 const $ = id => document.getElementById(id);
 let guide=null, convertWorkspace=null, inlineFocusId=null, inlineRecipe=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
 const recentKey='chomp.convert.recents.v1';
+let converterDefaultQuality=80;
 const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,analysisRunning=false,loadingPreviewRecipe=false;
 async function analyzeBatch(){
  if(!guided||!api||analysisRunning)return;
@@ -41,7 +43,7 @@ async function analyzeBatch(){
 }
 function stageQuick(action,selection){
  if(running||scanning)return;
- let n=0;for(const i of selection){const recipe=quickRecipe(action,i);if(!recipe)continue;const job=jobFromRecipe(recipe);if(canStage(i,job)){batchPlans.set(i.id,job);i.status='ready';n++;}}
+ let n=0;for(const i of selection){const recipe=quickRecipe(action,i);if(!recipe)continue;recipe.values.quality=String(converterDefaultQuality);const job=jobFromRecipe(recipe);if(canStage(i,job)){batchPlans.set(i.id,job);i.status='ready';n++;}}
  if(n&&guide&&!guide.hidden)refreshInlinePreview();
  notice(n?n+' file(s) assigned. Review the plan before exporting.':'No compatible files selected.');
 }
@@ -146,7 +148,7 @@ function renderGuide(){
  guide.dataset.hasFiles=String(populated);guide.querySelector('[data-drop-label]').textContent=populated?'Add to batch':'Drop files or entire folders';guide.querySelector('[data-files] span').textContent=populated?'Add files':'Choose files';guide.querySelector('[data-folders] span').textContent=populated?'Add folder':'Choose folders';guide.querySelector('[data-files]').classList.toggle('primary',!populated);guide.querySelector('[data-files]').classList.toggle('secondary',populated);guide.querySelector('[data-suggestions]').hidden=!inventory.total;guide.querySelector('[data-workflows]').hidden=!populated&&!recipes.length&&!recentRecipes().length;
  const media=guide.querySelector('[data-media-chips]');media.replaceChildren();for(const [count,label] of [[inventory.raster,'Images'],[inventory.vectors,'Vectors'],[inventory.videos,'Videos'],[inventory.metadata,'Metadata'],[inventory.pending,'PDFs']]){if(!count)continue;const chip=document.createElement('span');chip.textContent=count+' '+label;media.append(chip);}media.hidden=true;
  const card=(name,detail,action,immediate=true,target=choices)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();if(immediate)showGuide(false);};target.append(b);};
- for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{if(p.workspace==='metadata'){setWorkspace('metadata');const photo=items.find(metadataEligible);if(photo)selectItem(photo);showGuide(false);return;}if(p.title==='Extract document artwork'){setWorkspace('convert');showGuide(false);$('pdf-import-toggle').checked=true;$('pdf-import-toggle').onchange?.();return;}if(!inventory.raster&&!inventory.vectors&&!inventory.videos){setWorkspace('convert');showGuide(false);return;}questions.open(p,inventory);},false);}
+ for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{if(p.workspace==='metadata'){setWorkspace('metadata');const photo=items.find(metadataEligible);if(photo)selectItem(photo);showGuide(false);return;}if(p.title==='Extract document artwork'){setWorkspace('convert');showGuide(false);$('pdf-import-toggle').checked=true;$('pdf-import-toggle').onchange?.();return;}if(!inventory.raster&&!inventory.vectors&&!inventory.videos){setWorkspace('convert');showGuide(false);return;}questions.open({...p,quality:Math.max(10,converterDefaultQuality)},inventory);},false);}
  for(const p of [...recipes.filter(p=>p.favorite),...recipes.filter(p=>!p.favorite)].slice(0,6))card(p.name,presetSummary(p),()=>applyRecipe(p),true,saved);
  for(const p of recentRecipes().slice(0,3))card(p.name,presetSummary(p),()=>applyRecipe(p),true,recent);
  guide.querySelector('[data-saved-section]').hidden=!saved.childElementCount;guide.querySelector('[data-recent-section]').hidden=!recent.childElementCount;
@@ -165,6 +167,7 @@ function mountGuide(){
  });
  convertWorkspace.q('[data-browser]').append(batchPanel.el);
  convertWorkspace.q('[data-settings]').onclick=()=>$('updates-open').click();
+ syncConvertSettingsIndicator();
  convertWorkspace.q('[data-clear]').onclick=clearBatch;
  convertWorkspace.q('[data-inspect-edit]').onclick=()=>{const i=items.find(i=>i.id===inlineFocusId);if(i)configureBatch([i]);};
  const staged=document.createElement('div');staged.id='batch-stage-controls';staged.hidden=true;staged.innerHTML='<p data-scope></p><button type="button" class="button primary" data-stage>Apply settings to selection</button><button type="button" class="button secondary" data-back>Back to batch</button>';
@@ -1743,9 +1746,17 @@ let updateDialogOpen = false;
 let updateReturnFocus = null;
 let productSelection=new Set(),productVersion=null;function renderProductChoice(state){const split=['split-offer','split-downloading','split-ready'].includes(state.status),panel=$('updates-products');panel.hidden=!split;if(!split)return;const list=$('updates-product-list');if(productVersion!==state.availableVersion){productVersion=state.availableVersion;productSelection=new Set(state.productTrack==='converter'?['converter']:[]);}list.replaceChildren();for(const product of state.products||[]){const row=document.createElement('div');row.className='update-product-row';const title=document.createElement('strong');title.textContent=product.label;const detail=document.createElement('small');detail.textContent=Math.ceil(product.size/1048576)+' MB';const label=document.createElement('label');if(state.status==='split-ready'){const b=document.createElement('button');b.type='button';b.className='button secondary';b.textContent=product.opened?'Open installer again':'Open installer';b.onclick=async()=>{b.disabled=true;try{renderUpdateState(await api.openSplitProduct(product.id));}catch(e){$('updates-product-error').textContent=e.message;b.disabled=false;}};label.append(title,detail);row.append(label,b);}else{const check=document.createElement('input');check.type='checkbox';check.checked=productSelection.has(product.id);check.disabled=state.status!=='split-offer';check.onchange=()=>{if(check.checked)productSelection.add(product.id);else productSelection.delete(product.id);$('updates-product-download').disabled=!productSelection.size;};label.append(check,title,detail);row.append(label);}list.append(row);}$('updates-product-download').hidden=state.status!=='split-offer';$('updates-product-download').disabled=!productSelection.size;$('updates-product-skip').disabled=state.status==='split-downloading';$('updates-product-skip').textContent=state.status==='split-ready'?'Finish / skip remaining installers':'Skip this release';$('updates-product-error').textContent=state.error||'';}
 
+function syncConvertSettingsIndicator(){
+ const trigger=convertWorkspace?.q('[data-settings]');if(!trigger)return;
+ const available=['available','downloading','ready','split-offer','split-downloading','split-ready'].includes(updateState.status);
+ trigger.querySelector('[data-update-dot]').hidden=!available;
+ trigger.setAttribute('aria-label',available?'Settings — update available':'Settings');
+ trigger.title=available?'Settings — update available':'Settings';
+}
 function renderUpdateState(state) {
   if (!state || typeof state !== 'object') return;
   updateState = state;
+  syncConvertSettingsIndicator();
   renderProductChoice(state);
   $('product-track').value=state.productTrack||'follow';const transitionAvailable=!!state.productTransitionVersion&&['automatic','manual','mac'].includes(state.mode)&&!preview;$('product-track-panel').hidden=!transitionAvailable;$('product-track').disabled=!transitionAvailable||!api?.setProductTrack||['checking','downloading','ready','installing','split-downloading','split-ready'].includes(state.status);
   $('updates-channel').value=state.channel==='beta'?'beta':'stable';
@@ -1797,7 +1808,7 @@ function renderUpdateState(state) {
   if (['current','idle','unavailable','store','split-skipped'].includes(state.status)) $('updates-toast').hidden = true;
 }
 
-function openUpdateDialog(section='updates') { updateDialogOpen=true;$('updates-toast').hidden=true;auxiliaryWorkspace?.openSettings(section); }
+function openUpdateDialog(section='updates') { if(running||scanning){notice('Finish the current operation first.');return;}updateDialogOpen=true;$('updates-toast').hidden=true;auxiliaryWorkspace?.openSettings(section); }
 function closeUpdateDialog() {if(auxiliaryWorkspace?.closeSettingsOverlay())return;updateDialogOpen=false;setWorkspace(workspaceMode);}
 $('updates-open').onclick = ()=>openUpdateDialog(['available','downloading','ready','split-offer','split-downloading','split-ready'].includes(updateState.status)?'updates':'general');
 $('updates-toast-open').onclick = ()=>openUpdateDialog('updates');
@@ -1866,8 +1877,8 @@ const wizard=mountPresetWizard({optionsFor:(key,workspace)=>{if(key==='format')r
 $('preset-wizard').onclick=()=>{if(!running&&!scanning)wizard.open();};
 refreshRecipes();
 setWorkspace('compress');updatePreviewSplit();buttonState();
-auxiliaryWorkspace=mountExtras({api:settingsApi,product:createEditor?'unified':'converter',createEditor:createEditor?options=>createEditor({...options,api:editorApi,importSelectedMedia:queueArtworkSource({selectedItem,readImage:api?.readImage})}):null,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='settings-overlay'){updateDialogOpen=true;return;}if(kind==='studio'){updateDialogOpen=false;if(document.documentElement.dataset.platform==='darwin'&&studioSidebarBefore===null){studioSidebarBefore=sidebarCollapsed;setSidebarCollapsed(true,false);}}else{restoreStudioSidebar();updateDialogOpen=true;}$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{restoreStudioSidebar();updateDialogOpen=false;},onOverlayClose:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{if(!running){$('quality').value=p.defaultQuality;quality();}}});
-if(api){api.getPreferences().then(p=>{$('quality').value=p.defaultQuality??80;quality();if(p.startupWorkspace==='studio'&&createEditor)auxiliaryWorkspace.openStudio();else if(!guided&&workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);return result;});};}else $('pdf-import-toggle').disabled=true;
+auxiliaryWorkspace=(guided&&!createEditor?mountConvertSettings:mountExtras)({api:settingsApi,product:createEditor?'unified':'converter',createEditor:createEditor?options=>createEditor({...options,api:editorApi,importSelectedMedia:queueArtworkSource({selectedItem,readImage:api?.readImage})}):null,isBusy:()=>running||scanning,notify:notice,onShow:kind=>{if(kind==='settings-overlay'){updateDialogOpen=true;return;}if(kind==='studio'){updateDialogOpen=false;if(document.documentElement.dataset.platform==='darwin'&&studioSidebarBefore===null){studioSidebarBefore=sidebarCollapsed;setSidebarCollapsed(true,false);}}else{restoreStudioSidebar();updateDialogOpen=true;}$('processing-workspace').hidden=true;document.documentElement.dataset.activeWorkspace=kind;for(const el of document.querySelectorAll('button[data-workspace],#studio-open,#updates-open')){const active=el.id===(kind==='studio'?'studio-open':'updates-open');el.classList.toggle('active',active);el.setAttribute('aria-current',active?'page':'false');}},onHide:()=>{restoreStudioSidebar();updateDialogOpen=false;},onOverlayClose:()=>{updateDialogOpen=false;},onBack:()=>setWorkspace(workspaceMode),onDefaults:p=>{converterDefaultQuality=p.defaultQuality??80;if(!running&&(!guided||!selectedItem())){$('quality').value=converterDefaultQuality;quality();}}});
+if(api){api.getPreferences().then(p=>{converterDefaultQuality=p.defaultQuality??80;$('quality').value=converterDefaultQuality;quality();if(guided&&!createEditor&&p.converterStartup&&p.converterStartup!=='batch'&&workspaceCopy[p.converterStartup]&&!items.length&&!scanning){showGuide(false);setWorkspace(p.converterStartup);}else if(p.startupWorkspace==='studio'&&createEditor)auxiliaryWorkspace.openStudio();else if(!guided&&workspaceCopy[p.startupWorkspace])setWorkspace(p.startupWorkspace);}).catch(e=>notice(e.message));$('pdf-import-toggle').onchange=async()=>{if(!$('pdf-import-toggle').checked||!pendingPdfs.length)return;const ids=pendingPdfs.map(p=>p.id);await importFiles(async()=>{const result=await api.extractPendingPdfs(ids);return result;});};}else $('pdf-import-toggle').disabled=true;
 
   if(preview||guided){$('product-track-panel').hidden=true;$('updates-channel-panel').hidden=true;}
   if(guided)mountGuide();
