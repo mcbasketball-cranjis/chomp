@@ -21,12 +21,13 @@ import {icon} from './app-icons.js';
 import {mountConverterShell} from './converter-shell.js';
 import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './convert-intent.js';
 import {mountIntentQuestions} from './convert-questions.js';
+import {createConvertWorkspace} from './convert-workspace.js';
 import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
 const $ = id => document.getElementById(id);
-let guide=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
+let guide=null, convertWorkspace=null, inlineFocusId=null, inlineRecipe=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
 const recentKey='chomp.convert.recents.v1';
 const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,analysisRunning=false,loadingPreviewRecipe=false;
 async function analyzeBatch(){
@@ -41,6 +42,7 @@ async function analyzeBatch(){
 function stageQuick(action,selection){
  if(running||scanning)return;
  let n=0;for(const i of selection){const recipe=quickRecipe(action,i);if(!recipe)continue;const job=jobFromRecipe(recipe);if(canStage(i,job)){batchPlans.set(i.id,job);i.status='ready';n++;}}
+ if(n&&guide&&!guide.hidden)refreshInlinePreview();
  notice(n?n+' file(s) assigned. Review the plan before exporting.':'No compatible files selected.');
 }
 function configureBatch(selection){
@@ -48,6 +50,7 @@ function configureBatch(selection){
  editingIds=new Set(selection.map(i=>i.id));planReview=false;
  const first=selection[0],existing=batchPlans.get(first.id);
  showGuide(false);
+ if(first.kind==='metadata'){editingIds=null;openBatchPreview(first,null,'metadata');return;}
  openBatchPreview(first,existing?.recipe,selection.every(i=>i.kind==='video')?'video':selection.every(i=>i.batchGroup==='logo'||i.batchGroup==='vector')?'vectorize':'compress');
  buttonState();
 }
@@ -75,6 +78,21 @@ function openBatchPreview(item,recipe,fallback='compress'){
  if(target==='svg')$('result-view').click();
  queuePreview();buttonState();
 }
+function focusInline(item,force=false){
+ if(!guide||guide.hidden||!item||running||scanning)return;
+ const job=batchPlans.get(item.id)||null;
+ if(!force&&inlineFocusId===item.id&&inlineRecipe===job)return;
+ inlineFocusId=item.id;inlineRecipe=job;
+ convertWorkspace.setFocus(item,!!job);
+ openBatchPreview(item,job?.recipe,item.kind==='video'?'video':'compress');
+ batchPanel?.render();
+}
+function refreshInlinePreview(){
+ if(!guide||guide.hidden)return;
+ const item=items.find(i=>i.id===inlineFocusId)||items.find(i=>i.kind!=='metadata');
+ if(item)focusInline(item);
+ else{inlineFocusId=null;inlineRecipe=null;convertWorkspace.setFocus(null,false);}
+}
 function reviewBatch(){
  if(running||scanning||!batchPlans.size)return;
  editingIds=null;planReview=true;
@@ -85,7 +103,7 @@ function reviewBatch(){
 
 function recentRecipes(){try{return parseRecipes(localStorage.getItem(recentKey)||'{"version":1,"presets":[]}');}catch{return [];}}
 function rememberRecipe(){if(!guided||!presetWorkspaces.includes(workspaceMode))return;try{const p=captureRecipe('Last '+workspaceMode+' workflow');const old=recentRecipes();localStorage.setItem(recentKey,JSON.stringify({version:1,presets:[p,...old.filter(a=>a.workspace!==p.workspace||JSON.stringify(a.values)!==JSON.stringify(p.values))].slice(0,8)}));}catch{}}
-function showGuide(value){if(!guide)return;guide.hidden=!value;document.documentElement.dataset.guided=value?'home':'details';if(value){editingIds=null;planReview=false;renderGuide();}buttonState();}
+function showGuide(value){if(!guide)return;guide.hidden=!value;document.documentElement.dataset.guided=value?'home':'details';convertWorkspace.movePreview(value);if(value){editingIds=null;planReview=false;inlineFocusId=null;inlineRecipe=null;renderGuide();refreshInlinePreview();}buttonState();}
 function refreshImportReport(){
  const count=importExclusions.length, kept=preservedFiles.length;
  for(const button of document.querySelectorAll('[data-import-report]')){
@@ -124,7 +142,7 @@ function renderGuide(){
  guide.querySelector('[data-inventory]').textContent=inventory.summary||'Convert, optimize, and trace images and video — individually or in an entire folder.';
  const populated=!!(inventory.total||folderRoots.length||preservedFiles.length||importExclusions.length);const title=guide.querySelector('h1');title.textContent=populated?'Your batch':'Make more of your files.';batchPanel?.render();
  const choices=guide.querySelector('[data-intents]'),saved=guide.querySelector('[data-saved]'),recent=guide.querySelector('[data-recent]');choices.replaceChildren();saved.replaceChildren();recent.replaceChildren();
- guide.dataset.hasFiles=String(populated);guide.querySelector('[data-drop-label]').textContent=populated?'Add to batch':'Drop files or entire folders';guide.querySelector('[data-files]').textContent=inventory.total?'Add files':'Choose files';guide.querySelector('[data-folders]').textContent=inventory.total?'Add folder':'Choose folders';guide.querySelector('[data-files]').classList.toggle('primary',!inventory.total);guide.querySelector('[data-files]').classList.toggle('secondary',!!inventory.total);guide.querySelector('[data-suggestions]').hidden=!inventory.total;guide.querySelector('[data-workflows]').hidden=!populated;
+ guide.dataset.hasFiles=String(populated);guide.querySelector('[data-drop-label]').textContent=populated?'Add to batch':'Drop files or entire folders';guide.querySelector('[data-files] span').textContent=populated?'Add files':'Choose files';guide.querySelector('[data-folders] span').textContent=populated?'Add folder':'Choose folders';guide.querySelector('[data-files]').classList.toggle('primary',!populated);guide.querySelector('[data-files]').classList.toggle('secondary',populated);guide.querySelector('[data-suggestions]').hidden=!inventory.total;guide.querySelector('[data-workflows]').hidden=!populated&&!recipes.length&&!recentRecipes().length;
  const media=guide.querySelector('[data-media-chips]');media.replaceChildren();for(const [count,label] of [[inventory.raster,'Images'],[inventory.vectors,'Vectors'],[inventory.videos,'Videos'],[inventory.metadata,'Metadata'],[inventory.pending,'PDFs']]){if(!count)continue;const chip=document.createElement('span');chip.textContent=count+' '+label;media.append(chip);}media.hidden=true;
  const card=(name,detail,action,immediate=true,target=choices)=>{const b=document.createElement('button');b.type='button';b.className='intent-choice';const h=document.createElement('strong'),d=document.createElement('span');h.textContent=name;d.textContent=detail;b.append(h,d);b.onclick=()=>{if(running||scanning)return;action();if(immediate)showGuide(false);};target.append(b);};
  for(const p of suggestedIntents(inventory)){card(p.title,p.description,()=>{if(p.workspace==='metadata'){setWorkspace('metadata');const photo=items.find(metadataEligible);if(photo)selectItem(photo);showGuide(false);return;}if(p.title==='Extract document artwork'){setWorkspace('convert');showGuide(false);$('pdf-import-toggle').checked=true;$('pdf-import-toggle').onchange?.();return;}if(!inventory.raster&&!inventory.vectors&&!inventory.videos){setWorkspace('convert');showGuide(false);return;}questions.open(p,inventory);},false);}
@@ -132,24 +150,27 @@ function renderGuide(){
  for(const p of recentRecipes().slice(0,3))card(p.name,presetSummary(p),()=>applyRecipe(p),true,recent);
  guide.querySelector('[data-saved-section]').hidden=!saved.childElementCount;guide.querySelector('[data-recent-section]').hidden=!recent.childElementCount;
  guide.querySelector('[data-details]').hidden=false;guide.querySelector('[data-clear]').hidden=!populated;
- refreshImportReport();guide.querySelector('[data-plan]').textContent=populated?'Originals stay untouched unless you explicitly choose replacement.':'Private by design. All processing happens on your device.';
+ refreshImportReport();refreshInlinePreview();guide.querySelector('[data-plan]').textContent=populated?'Originals stay untouched unless you explicitly choose replacement.':'Private by design. All processing happens on your device.';
 }
 function mountGuide(){
  questions=mountIntentQuestions({apply:(intent,answer,saveName)=>{const p=intentRecipe(intent,answer);if(saveName&&recipes.length>=100)throw Error('Preset library is full.');applyRecipe(p);if(saveName){persistRecipes([...recipes,cleanRecipe({...p,name:saveName,id:crypto.randomUUID()})]);}showGuide(false);},getFolderMode:()=>mode()});
- guide=document.createElement('section');guide.className='convert-guide';
- guide.innerHTML='<div class="guide-title"><h1>What would you like to do?</h1><p data-inventory></p><div class="guide-media-chips" data-media-chips hidden></div><button type="button" class="text-button import-report-link" data-import-report hidden></button></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong data-drop-label>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section" data-suggestions hidden><h2>What do you want to achieve?</h2><div data-intents class="intent-list"></div></div><div class="guide-section" data-saved-section hidden><h2>Your workflows</h2><div data-saved class="intent-list"></div></div><div class="guide-section" data-recent-section hidden><h2>Recently used</h2><div data-recent class="intent-list"></div></div><p data-plan class="guide-plan"></p><div class="guide-actions"><button class="button secondary" data-details>Configure manually</button><button class="button secondary" data-new-preset>Build a personal workflow</button><button class="button secondary" data-library>Manage presets</button></div>';
- batchPanel=mountBatchWorkspace({getItems:()=>items,getPreserved:()=>preservedFiles,getPending:()=>pendingPdfs,getExclusions:()=>importExclusions,getPlans:()=>batchPlans,onQuick:stageQuick,onAdvanced:configureBatch,onPreview:i=>configureBatch([i]),onReview:reviewBatch,onUnassign:selection=>{if(!running&&!scanning)for(const i of selection)batchPlans.delete(i.id);},isBusy:()=>running||scanning});
- const workflows=document.createElement('details');workflows.className='guide-workflows';workflows.dataset.workflows='';workflows.innerHTML='<summary>More workflows &amp; presets</summary>';
- for(const selector of ['[data-suggestions]','[data-saved-section]','[data-recent-section]'])workflows.append(guide.querySelector(selector));
- guide.querySelector('.guide-actions').before(batchPanel.el,workflows);
- const launchBrand=document.createElement('div');launchBrand.className='launch-brand';launchBrand.innerHTML='<img data-brand-image alt="" hidden><span>CHOMP CONVERT</span>';guide.querySelector('.guide-title').prepend(launchBrand);
- const utility=document.createElement('div');utility.className='guide-utility';utility.innerHTML='<button type="button" class="button secondary" data-settings>Settings</button><button type="button" class="button secondary" data-clear>Clear batch</button>';guide.querySelector('.guide-title').append(utility);
- utility.querySelector('[data-settings]').onclick=()=>$('updates-open').click();utility.querySelector('[data-clear]').onclick=clearBatch;
+ convertWorkspace=createConvertWorkspace();guide=convertWorkspace.root;
+ batchPanel=mountBatchWorkspace({
+  getItems:()=>items,getPreserved:()=>preservedFiles,getPending:()=>pendingPdfs,getExclusions:()=>importExclusions,getPlans:()=>batchPlans,
+  getFocus:()=>inlineFocusId,onFocus:i=>focusInline(i),onQuick:stageQuick,onAdvanced:configureBatch,onPreview:i=>configureBatch([i]),onReview:reviewBatch,
+  onUnassign:selection=>{if(!running&&!scanning){for(const i of selection)batchPlans.delete(i.id);refreshInlinePreview();}},
+  onExtract:ids=>{if(!api||!ids.length||running||scanning)return;void importFiles(()=>api.extractPendingPdfs(ids));},
+  isBusy:()=>running||scanning
+ });
+ convertWorkspace.q('[data-browser]').append(batchPanel.el);
+ convertWorkspace.q('[data-settings]').onclick=()=>$('updates-open').click();
+ convertWorkspace.q('[data-clear]').onclick=clearBatch;
+ convertWorkspace.q('[data-inspect-edit]').onclick=()=>{const i=items.find(i=>i.id===inlineFocusId);if(i)configureBatch([i]);};
  const staged=document.createElement('div');staged.id='batch-stage-controls';staged.hidden=true;staged.innerHTML='<p data-scope></p><button type="button" class="button primary" data-stage>Apply settings to selection</button><button type="button" class="button secondary" data-back>Back to batch</button>';
  $('compress').before(staged);staged.querySelector('[data-stage]').onclick=stageAdvanced;staged.querySelector('[data-back]').onclick=()=>showGuide(true);
  $('processing-workspace').prepend(guide);const reportButton=document.createElement('button');reportButton.type='button';reportButton.className='text-button import-report-link';reportButton.dataset.importReport='';reportButton.hidden=true;$('notice').after(reportButton);mountImportReport();
  const review=document.createElement('p');review.id='intent-review';review.className='hint';review.setAttribute('role','status');$('compress').before(review);buttonState();
- guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>showGuide(false);guide.querySelector('[data-new-preset]').onclick=()=>wizard.open();guide.querySelector('[data-library]').onclick=()=>openPresets();
+ guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>{showGuide(false);setWorkspace('compress');};guide.querySelector('[data-new-preset]').onclick=()=>wizard.open();guide.querySelector('[data-library]').onclick=()=>openPresets();
  const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='← Batch';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
  showGuide(true);
 }
@@ -968,6 +989,14 @@ async function renderPreview(){
     previewOriginalUrl=URL.createObjectURL(new Blob([data],{type:MIME[item.format]||'application/octet-stream'}));
     $('original-img').src=previewOriginalUrl;$('original-img').hidden=false;
     if(workspaceMode==='metadata'){$('result-img').src=previewOriginalUrl;$('result-img').hidden=false;$('preview-status').textContent=metadataEligible(item)?'Metadata loaded':'Format not supported';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original image · no pixel changes';buttonState();return;}
+    if(guided&&guide&&!guide.hidden&&!batchPlans.has(item.id)){
+      $('result-img').src=previewOriginalUrl;$('result-img').hidden=false;
+      $('preview-status').textContent='Original';
+      $('preview-badge').textContent=item.format.toUpperCase()+' · Original';
+      $('stage-caption').textContent=item.name;
+      $('metric-output').textContent='—';$('metric-savings').textContent='—';
+      $('result-view').click();buttonState();return;
+    }
     const target=$('format').value==='original'?item.format:$('format').value;
     const signature=vectorSignature();
     let tracingForEditor=target==='svg' &&
@@ -1480,7 +1509,7 @@ async function clearBatch() {
   try {
     await api.clearInputs();
     for (const url of urls) URL.revokeObjectURL(url);
-    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];batchPlans.clear();editingIds=null;planReview=false;batchPanel?.reset();$('pdf-import-toggle').checked=activeRecipe?.values['pdf-import-toggle']===true;
+    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];batchPlans.clear();editingIds=null;planReview=false;inlineFocusId=null;inlineRecipe=null;batchPanel?.reset();$('pdf-import-toggle').checked=activeRecipe?.values['pdf-import-toggle']===true;
     $('queue').replaceChildren(); $('summary').hidden = true;
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
