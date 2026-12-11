@@ -32,11 +32,10 @@ const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,
 async function analyzeBatch(){
  if(!guided||!api||analysisRunning)return;
  analysisRunning=true;
- try{for(const i of items.slice()){
-  if(running||scanning)break;
-  if(i.batchAnalyzed)continue;
+ try{while(!running&&!scanning){
+  const i=items.find(item=>!item.batchAnalyzed);if(!i)break;
   i.batchGroup=await inspectImage(i,id=>api.readImage(id));i.batchAnalyzed=true;
-  if(guide&&!guide.hidden)batchPanel?.render();
+  if(guide&&!guide.hidden&&items.includes(i))batchPanel?.render();
  }}finally{analysisRunning=false;}
 }
 function stageQuick(action,selection){
@@ -49,7 +48,7 @@ function configureBatch(selection){
  editingIds=new Set(selection.map(i=>i.id));planReview=false;
  const first=selection[0],existing=batchPlans.get(first.id);
  if(existing)applyRecipe(existing.recipe);
- else setWorkspace(selection.every(i=>i.kind==='video')?'video':'compress');
+ else setWorkspace(selection.every(i=>i.kind==='video')?'video':selection.every(i=>i.batchGroup==='logo'||i.batchGroup==='vector')?'vectorize':'compress');
  selectItem(first);showGuide(false);buttonState();
 }
 function stageAdvanced(){
@@ -127,7 +126,7 @@ function mountGuide(){
  questions=mountIntentQuestions({apply:(intent,answer,saveName)=>{const p=intentRecipe(intent,answer);if(saveName&&recipes.length>=100)throw Error('Preset library is full.');applyRecipe(p);if(saveName){persistRecipes([...recipes,cleanRecipe({...p,name:saveName,id:crypto.randomUUID()})]);}showGuide(false);},getFolderMode:()=>mode()});
  guide=document.createElement('section');guide.className='convert-guide';
  guide.innerHTML='<div class="guide-title"><h1>What would you like to do?</h1><p data-inventory></p><div class="guide-media-chips" data-media-chips hidden></div><button type="button" class="text-button import-report-link" data-import-report hidden></button></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong data-drop-label>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section" data-suggestions hidden><h2>What do you want to achieve?</h2><div data-intents class="intent-list"></div></div><div class="guide-section" data-saved-section hidden><h2>Your workflows</h2><div data-saved class="intent-list"></div></div><div class="guide-section" data-recent-section hidden><h2>Recently used</h2><div data-recent class="intent-list"></div></div><p data-plan class="guide-plan"></p><div class="guide-actions"><button class="button secondary" data-details>Configure manually</button><button class="button secondary" data-new-preset>Build a personal workflow</button><button class="button secondary" data-library>Manage presets</button></div>';
- batchPanel=mountBatchWorkspace({getItems:()=>items,getPreserved:()=>preservedFiles,getPending:()=>pendingPdfs,getPlans:()=>batchPlans,onQuick:stageQuick,onAdvanced:configureBatch,onPreview:i=>configureBatch([i]),onReview:reviewBatch,onUnassign:selection=>{for(const i of selection)batchPlans.delete(i.id);},isBusy:()=>running||scanning});
+ batchPanel=mountBatchWorkspace({getItems:()=>items,getPreserved:()=>preservedFiles,getPending:()=>pendingPdfs,getPlans:()=>batchPlans,onQuick:stageQuick,onAdvanced:configureBatch,onPreview:i=>configureBatch([i]),onReview:reviewBatch,onUnassign:selection=>{if(!running&&!scanning)for(const i of selection)batchPlans.delete(i.id);},isBusy:()=>running||scanning});
  guide.querySelector('[data-suggestions]').before(batchPanel.el);
  const staged=document.createElement('div');staged.id='batch-stage-controls';staged.hidden=true;staged.innerHTML='<p data-scope></p><button type="button" class="button primary" data-stage>Apply settings to selection</button><button type="button" class="button secondary" data-back>Back to batch</button>';
  $('compress').before(staged);staged.querySelector('[data-stage]').onclick=stageAdvanced;staged.querySelector('[data-back]').onclick=()=>showGuide(true);
@@ -1091,6 +1090,7 @@ function buttonState() {
     workspaceMode==='convert'?'Convert '+amount:
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
+  $('compress').hidden=!!editingIds||running;
   $('compress').innerHTML=icon('upload')+' '+(planReview?'Export '+amount+' in plan':label);
   if($('batch-stage-controls')){const panel=$('batch-stage-controls');panel.hidden=!editingIds&&!planReview;panel.querySelector('[data-stage]').hidden=!editingIds;panel.querySelector('[data-stage]').disabled=running||scanning||editorPending||workspaceMode==='metadata';panel.querySelector('[data-back]').disabled=running||scanning;panel.querySelector('[data-scope]').textContent=editingIds?editingIds.size+' selected · Adjust settings, then apply to the selection.':batchPlans.size+' planned files · Settings are saved individually. Choose the output folder to export.';}
   if(guided&&$('intent-review')){const remaining=items.length-eligible.length;const outputMode=mode();$('intent-review').textContent=eligible.length+' selected for this operation'+(remaining?' · '+remaining+' other supported file(s) not processed':'')+(outputMode==='copy'?' · Complete folder copy; '+preservedFiles.length+' other file(s) kept unchanged':outputMode==='replace'?' · WARNING: original files will be replaced':' · Original files retained');}
@@ -1652,6 +1652,7 @@ $('compress').onclick = async () => {
     $('compress').hidden = false; $('cancel').hidden = true; $('progress-wrap').hidden = true;
     document.querySelectorAll('.remove').forEach(el => el.disabled = false); buttonState(); $('format').onchange();
     if(completed>0&&!planReview)rememberRecipe();
+    if(guided)void analyzeBatch();
     const delta = original - compressed;
     $('summary').replaceChildren();
     const mark = document.createElement('span'); mark.className = 'summary-icon'; mark.innerHTML = icon('check');
