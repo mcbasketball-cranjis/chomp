@@ -1,13 +1,3 @@
-# Chomp Convert 3.0 Alpha 3
+# Chomp Convert 3.0 Alpha 5
 
-- Restore standalone Alpha-channel update discovery, verified downloads, and installation. Only matching Chomp Convert releases and architecture-specific assets are accepted.
-- macOS uses the converter-specific bundle replacement helper; Windows launches the verified Setup installer. Active processing must finish before installation.
-- Correct the misleading installed-app message and remove the inapplicable legacy channel controls.
-- Alpha 1/2 require a one-time manual upgrade; subsequent converter alphas can be installed from the app.
-
-Apple Silicon is cross-built with static verification; native launch testing remains unavailable. Windows and Intel macOS retain packaged launch tests. Automatic legacy updater feeds remain disabled by design; the standalone updater uses exact GitHub asset digests.
-
-## Next development changes
-- Folder contents are preserved by default, with distinct passthrough and import-issue reporting.
-- Document artwork extraction is opt-in; no automatic extraction for PDF-only selections.
-- Complete folder copies retain every selected root, including roots with no optimizable media.
+Chomp Convert introduces an experimental intelligent batch workspace: local heuristic image grouping, selectable files, separate web optimization and vectorization operations, individual image previews and advanced per-file settings, and one mixed export. Documents and unrelated folder files are copied unchanged by default. Image classification is advisory; deeper PDF content classification is not included. Existing manual tools remain available. Free testing alpha; not production-ready. Back up important files. Installers are not represented as Developer ID signed/notarized. Windows and Intel macOS packaged launch tests are required for publication; Apple Silicon is cross-built and statically verified, not natively launch-tested. Source and third-party notices accompany this release.

@@ -1,12 +1,12 @@
-name: Chomp Convert 3.0 Alpha 3 publication
+name: Chomp Convert 3.0 Alpha 5 publication
 on:
   push:
-    branches: ['alpha-release/3.0.0-alpha.3']
+    branches: ['alpha-release/3.0.0-alpha.5']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: publish-alpha-3.0.0-alpha.3
+  group: publish-alpha-3.0.0-alpha.5
   cancel-in-progress: true
 jobs:
   corresponding-source:
@@ -34,11 +34,11 @@ jobs:
           sha256sum --check SHA256SUMS
           for file in wghostscript-0.2.0-source.tar.gz ghostpdl-10.08.0-source.tar.gz ghostpdl-pinned-source.tar.gz mupdf-1.28.6-source.tar.gz; do test -s "$file"; done
           rm chomp-beta10-source.tar.gz chomp-files.txt
-          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-3.0.0-alpha.3/ -o "$PWD/chomp-alpha-source.tar.gz" "$GITHUB_SHA"
+          git -C "$GITHUB_WORKSPACE" archive --format=tar.gz --prefix=chomp-3.0.0-alpha.5/ -o "$PWD/chomp-alpha-source.tar.gz" "$GITHUB_SHA"
           tar -tzf chomp-alpha-source.tar.gz > chomp-files.txt
           grep -F document-runtime/convert.mjs chomp-files.txt
           grep -F scripts/prepare-document-runtime.mjs chomp-files.txt
-          sed -i -e 's/2\.6\.0-beta\.10/3.0.0-alpha.3/g' -e 's/chomp-beta10-source.tar.gz/chomp-alpha-source.tar.gz/g' -e "s/28f602e739577a5af80143aece5a20e6980a1815/$GITHUB_SHA/g" README.txt
+          sed -i -e 's/2\.6\.0-beta\.10/3.0.0-alpha.5/g' -e 's/chomp-beta10-source.tar.gz/chomp-alpha-source.tar.gz/g' -e "s/28f602e739577a5af80143aece5a20e6980a1815/$GITHUB_SHA/g" README.txt
           printf '\nExact application source commit: %s\n' "$GITHUB_SHA" >> README.txt
           sha256sum *.tar.gz *.json *.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
@@ -116,7 +116,7 @@ jobs:
             
             fs.writeFileSync(path.join(destination,"inventory.json"),JSON.stringify(records,null,2));
           ' "$RUNNER_TEMP/chomp-dependencies.json"
-      - run: node --test tests/window-material-lifecycle.test.cjs tests/mac-glass.test.cjs tests/convert-window.test.cjs tests/folders.test.cjs tests/convert-updater.test.cjs
+      - run: node --test tests/window-material-lifecycle.test.cjs tests/mac-glass.test.cjs tests/convert-window.test.cjs tests/folders.test.cjs tests/convert-updater.test.cjs tests/convert-intent.test.cjs tests/smart-batch.test.cjs
       - run: node node_modules/electron/install.js
       - name: Build local Windows installers (no publish)
         if: runner.os == 'Windows'
@@ -239,7 +239,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p publish-alpha
-          for file in release/*3.0.0-alpha.3*.exe release/*3.0.0-alpha.3*.zip release/*3.0.0-alpha.3*.dmg release/*3.0.0-alpha.3*.pkg; do
+          for file in release/*3.0.0-alpha.5*.exe release/*3.0.0-alpha.5*.zip release/*3.0.0-alpha.5*.dmg release/*3.0.0-alpha.5*.pkg; do
             if [[ -f "$file" ]]; then cp "$file" publish-alpha/; fi
           done
           test -n "$(ls -A publish-alpha)"
@@ -252,7 +252,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   publish:
-    if: github.ref == 'refs/heads/alpha-release/3.0.0-alpha.3' && github.repository == 'mcbasketball-cranjis/chomp'
+    if: github.ref == 'refs/heads/alpha-release/3.0.0-alpha.5' && github.repository == 'mcbasketball-cranjis/chomp'
     needs: [corresponding-source, installer-preflight]
     runs-on: ubuntu-latest
     permissions:
@@ -269,14 +269,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=v3.0.0-alpha.3
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/alpha-release/3.0.0-alpha.3" --jq .object.sha)" = "$GITHUB_SHA"
+          tag=v3.0.0-alpha.5
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/alpha-release/3.0.0-alpha.5" --jq .object.sha)" = "$GITHUB_SHA"
           cd alpha-assets
           sha256sum --check Chomp-document-runtime-source.sha256
           node --input-type=module -e '
             import fs from "node:fs";
             import assert from "node:assert/strict";
-            const expected=["Chomp-Split-v1-Converter-3.0.0-alpha.3-win-x64-Setup.exe","Chomp-Split-v1-Converter-3.0.0-alpha.3-mac-x64.pkg","Chomp-Split-v1-Converter-3.0.0-alpha.3-mac-arm64.pkg","Chomp-document-runtime-source.tar.gz","Chomp-document-runtime-source.sha256"];
+            const expected=["Chomp-Split-v1-Converter-3.0.0-alpha.5-win-x64-Setup.exe","Chomp-Split-v1-Converter-3.0.0-alpha.5-mac-x64.pkg","Chomp-Split-v1-Converter-3.0.0-alpha.5-mac-arm64.pkg","Chomp-document-runtime-source.tar.gz","Chomp-document-runtime-source.sha256"];
             for(const file of expected)assert.ok(fs.statSync(file).size>0,"Missing "+file);
             assert.ok(!fs.readdirSync(".").some(n=>/^(latest|beta|alpha)(-mac)?\.yml$/i.test(n)));
           '
@@ -284,16 +284,16 @@ jobs:
             test "$(jq -r .isDraft "$RUNNER_TEMP/alpha-release.json")" = true
             test "$(jq -r .targetCommitish "$RUNNER_TEMP/alpha-release.json")" = "$GITHUB_SHA"
           else
-            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Chomp Convert 3.0 Alpha 3" --notes "Restores installed Chomp Convert Alpha-channel updates: verified converter-only downloads and in-app installation. Alpha 1 and Alpha 2 need a one-time manual installer upgrade because their updater was disabled. Free testing alpha; not production-ready. Back up important files. Installers are not represented as Developer ID signed/notarized. Windows and Intel macOS packaged launch tests passed; Apple Silicon was cross-built on Intel macOS and architecture, code signature and archive integrity verified, but native ARM64 launch testing was unavailable due to runner allocation cancellations. Chomp 2.7 Beta 4 Alpha-channel users can select the verified Chomp Convert migration installer. Source and third-party notices accompany this release."
+            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Chomp Convert 3.0 Alpha 5" --notes "Chomp Convert introduces an experimental intelligent batch workspace: local heuristic image grouping, selectable files, separate web optimization and vectorization operations, individual image previews and advanced per-file settings, and one mixed export. Documents and unrelated folder files are copied unchanged by default. Image classification is advisory; deeper PDF content classification is not included. Existing manual tools remain available. Free testing alpha; not production-ready. Back up important files. Installers are not represented as Developer ID signed/notarized. Windows and Intel macOS packaged launch tests are required for publication; Apple Silicon is cross-built and statically verified, not natively launch-tested. Source and third-party notices accompany this release."
           fi
           for file in *; do test -f "$file"; gh release upload "$tag" "$file" --clobber; done
-          id="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name=="v3.0.0-alpha.3" and .draft==true) | .id')"
+          id="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.tag_name=="v3.0.0-alpha.5" and .draft==true) | .id')"
           [[ "$id" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/releases/$id" > "$RUNNER_TEMP/alpha-remote.json"
           node --input-type=module -e '
             import fs from "node:fs";import crypto from "node:crypto";import assert from "node:assert/strict";
             const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
-            assert.equal(r.draft,true);assert.equal(r.prerelease,true);assert.equal(r.tag_name,"v3.0.0-alpha.3");
+            assert.equal(r.draft,true);assert.equal(r.prerelease,true);assert.equal(r.tag_name,"v3.0.0-alpha.5");
             const local=fs.readdirSync(".");assert.equal(r.assets.length,local.length);
             for(const name of local){const a=r.assets.find(x=>x.name===name),bytes=fs.readFileSync(name);assert.ok(a);assert.equal(a.state,"uploaded");assert.equal(a.size,bytes.length);assert.equal(a.digest,"sha256:"+crypto.createHash("sha256").update(bytes).digest("hex"));}
           ' "$RUNNER_TEMP/alpha-remote.json"
