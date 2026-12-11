@@ -25,15 +25,15 @@ await fs.writeFile(path.join(mixed,'logo.png'),Buffer.from(logoFixture,'base64')
 await fs.writeFile(path.join(mixed,'client.pdf'),'%PDF-1.4 preserve me');
 await app.evaluate(({dialog},{mixed,output})=>{let n=0;dialog.showOpenDialog=async()=>({canceled:false,filePaths:n++===0?[mixed]:[output]});},{mixed,output});
 await page.locator('.convert-guide [data-folders]').click();
-const batch=page.locator('.smart-batch');await expect(batch.locator('.batch-file')).toHaveCount(2);
+const batch=page.locator('.smart-batch');await expect(batch.locator('.batch-file')).toHaveCount(2);await expect(page.locator('[data-folder-output-mode]')).toHaveValue('copy');await page.locator('[data-folder-output-mode]').selectOption('images');await expect(batch.locator('.batch-preserved')).toContainText('Not exported');await page.locator('[data-folder-output-mode]').selectOption('copy');await expect(batch.locator('.batch-preserved')).toContainText('Keep unchanged');
 const photo=batch.locator('.batch-file').filter({hasText:'photo.png'}),logo=batch.locator('.batch-file').filter({hasText:'logo.png'});
 await photo.getByRole('checkbox').check();await batch.locator('[data-action=web]').click();await expect(photo.locator('.batch-operation')).toHaveValue('web');
 await batch.locator('[data-none]').click();await logo.getByRole('checkbox').check();await batch.locator('[data-action=vector]').click();await expect(logo.locator('.batch-operation')).toHaveValue('vector');
-await logo.locator('.batch-filename').click();await expect(page.locator('.convert-guide')).toBeVisible();await expect(page.locator('[data-inspect-name]')).toContainText('logo.png');await expect(page.locator('[data-preview-host] #result-img')).toBeVisible({timeout:30000});await expect(page.locator('#preview-status')).toContainText('Preview ready',{timeout:30000});assert.ok(await page.locator('#result-img').evaluate(img=>img.naturalWidth>0));
+await logo.locator('.batch-filename').click();await expect(page.locator('.convert-guide')).toBeVisible();await expect(page.locator('[data-inspect-name]')).toContainText('logo.png');await expect(page.locator('[data-inline-trace]')).toBeVisible();await page.locator('[data-inline-trace-field=trace-smoothing]').fill('65');await expect(page.locator('[data-inline-value=trace-smoothing]')).toHaveText('65');await expect(page.locator('[data-preview-host] #result-img')).toBeVisible({timeout:30000});await expect(page.locator('#preview-status')).toContainText('Preview ready',{timeout:30000});assert.ok(await page.locator('#result-img').evaluate(img=>img.naturalWidth>0));
 await logo.getByRole('button',{name:'Preview SVG for logo.png'}).click();
 await expect(page.locator('.convert-guide')).toBeHidden();
 await expect(page.locator('#selected-name')).toContainText('logo.png');
-await expect(page.locator('#format')).toHaveValue('svg');
+await expect(page.locator('#format')).toHaveValue('svg');await expect(page.locator('#trace-smoothing')).toHaveValue('65');
 await expect(page.locator('#preview-status')).toContainText(/(?:Preview ready|Editable preview ready)/i,{timeout:30000});
 await expect(page.locator('#result-img')).toBeVisible();
 assert.ok(await page.locator('#result-img').evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0));

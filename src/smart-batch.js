@@ -7,34 +7,62 @@ export function initialGroup(item){
  if(item.format==='ico')return 'logo';
  return 'unknown';
 }
-// Low resolution, local visual heuristics. These are suggestions, not identification.
-export function classifyPixels(data,name=''){
- const colors=new Map();let opaque=0,transparent=0;
- for(let i=0;i<data.length;i+=4){
-  if(data[i+3]<32){transparent++;continue;}
-  opaque++;const k=((data[i]>>4)<<8)|((data[i+1]>>4)<<4)|(data[i+2]>>4);
-  colors.set(k,(colors.get(k)||0)+1);
+// Local advisory classification; no network or model downloads. Compare
+// foreground color structure, edge strengths and layout rather than counting
+// raw colors across the background. Filename/folder hints are supporting evidence.
+export function classifyPixels(data,name='',width=0,height=0){
+ const total=data.length/4;if(!total)return 'unknown';
+ if(!width||!height||width*height!==total){width=Math.sqrt(total);if(!Number.isInteger(width))width=total;height=total/width;}
+ const tokens=name.toLowerCase().split(/[\\/_.\s-]+/);
+ const logoHint=tokens.some(x=>/^(?:logos?|icons?|wordmarks?|brandmarks?|branding|marks?|stamps?|favicons?|emblems?|badges?)$/.test(x));
+ const photoHint=tokens.some(x=>/^(?:photos?|photographs?|camera|dsc|img|portraits?)$/.test(x));
+ const artHint=tokens.some(x=>/^(?:illustrations?|artwork|graphics?|banners?|posters?|designs?)$/.test(x));
+ const quant=i=>((data[i]>>5)<<6)|((data[i+1]>>5)<<3)|(data[i+2]>>5);
+ const delta=(i,j)=>Math.max(Math.abs(data[i]-data[j]),Math.abs(data[i+1]-data[j+1]),Math.abs(data[i+2]-data[j+2]));
+ let transparent=0,opaque=0,edgeTotal=0,sharp=0,smooth=0,flat=0;
+ const border=new Map();
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=4*(y*width+x);if(data[i+3]<32){transparent++;continue;}opaque++;
+  if(x===0||y===0||x===width-1||y===height-1){const k=quant(i);border.set(k,(border.get(k)||0)+1);}
  }
  if(!opaque)return 'graphic';
- const top=[...colors.values()].sort((a,b)=>b-a).slice(0,8).reduce((a,b)=>a+b,0)/opaque;
- const alpha=transparent/(opaque+transparent);
- const named=/(?:^|[\W_])(?:logo|wordmark|favicon|icon|brandmark)(?:[\W_]|$)/i.test(name);
- if((named&&top>.55)||(alpha>.12&&top>.82&&colors.size<160))return 'logo';
- if(top<.35&&colors.size>120&&alpha<.04)return 'photo';
- if(top>.68||alpha>.1)return 'graphic';
+ const borderTotal=[...border.values()].reduce((a,b)=>a+b,0),dominant=[...border].sort((a,b)=>b[1]-a[1])[0];
+ const matte=dominant&&dominant[1]/Math.max(1,borderTotal)>.68?dominant[0]:null;
+ const alpha=transparent/total,colors=new Map();let fg=0,matteCount=0;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=4*(y*width+x);if(data[i+3]<48)continue;const k=quant(i);
+  if(matte!==null&&alpha<.08&&k===matte){matteCount++;continue;}
+  fg++;colors.set(k,(colors.get(k)||0)+1);
+  for(const j of [x+1<width?i+4:-1,y+1<height?i+4*width:-1]){
+   if(j<0||data[j+3]<48)continue;const d=delta(i,j);edgeTotal++;if(d<=8)flat++;else if(d>=55)sharp++;else smooth++;
+  }
+ }
+ const top=[...colors.values()].sort((a,b)=>b-a).slice(0,12).reduce((a,b)=>a+b,0)/Math.max(1,fg);
+ const coverage=fg/total,flatRatio=flat/Math.max(1,edgeTotal),sharpRatio=sharp/Math.max(1,edgeTotal),smoothRatio=smooth/Math.max(1,edgeTotal);
+ const isolated=alpha>.08||matteCount/total>.25,wide=width/height>2.2||height/width>2.2;
+ const natural=colors.size>90&&top<.48&&smoothRatio>.30&&!isolated;
+ if(natural||(!isolated&&photoHint&&colors.size>70&&top<.60))return 'photo';
+ if(logoHint&&(isolated||wide||top>.60||flatRatio>.50)&&!natural)return 'logo';
+ if(isolated&&coverage>.015&&(top>.83||flatRatio>.68)&&colors.size<100&&!artHint)return 'logo';
+ if(wide&&isolated&&top>.65&&sharpRatio>smoothRatio*.65)return 'logo';
+ if(artHint||isolated||top>.66||flatRatio>.55)return 'graphic';
+ if(colors.size>100&&top<.48&&smoothRatio>.24)return 'photo';
  return 'unknown';
 }
 export async function inspectImage(item,read){
- if(initialGroup(item)!=='unknown'||item.size>8*1024*1024)return initialGroup(item);
- let bitmap;
+ if(initialGroup(item)!=='unknown')return initialGroup(item);
+ // Keep memory bounded; large/unsupported sources remain manually classifiable.
+ if(item.size>32*1024*1024)return 'unknown';
+ let bitmap,sample;
  try{
   const raw=await read(item.id);
-  bitmap=await createImageBitmap(new Blob([raw]),{resizeWidth:64,resizeHeight:64,resizeQuality:'low'});
-  const c=document.createElement('canvas');c.width=c.height=64;
-  const ctx=c.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(bitmap,0,0,64,64);
-  item.batchThumbnail=c.toDataURL('image/png');return classifyPixels(ctx.getImageData(0,0,64,64).data,item.name);
- }catch{return 'unknown';}finally{bitmap?.close();}
+  bitmap=await createImageBitmap(new Blob([raw]));
+  const scale=Math.min(1,128/Math.max(bitmap.width,bitmap.height)),w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,w,h);
+  item.batchThumbnail=c.toDataURL('image/png');
+  return classifyPixels(ctx.getImageData(0,0,w,h).data,item.relative||item.name,w,h);
+ }catch{return 'unknown';}finally{sample?.close();bitmap?.close();}
 }
 export function quickRecipe(action,item){
  const video=item.kind==='video', web=action==='web', vector=action==='vector';
@@ -67,13 +95,13 @@ export function canStage(item,job){
  if(target==='jpg'&&job.settings.removeBackground)throw Error('JPEG cannot preserve transparency. Choose another output format.');
  return true;
 }
-export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusions=()=>[],getPlans,getFocus=()=>null,onFocus,onQuick,onAdvanced,onPreview,onReview,onUnassign,onExtract,isBusy}){
+export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusions=()=>[],getPlans,getFocus=()=>null,onFocus,onCategory,getFolderMode=()=> 'copy',onQuick,onAdvanced,onPreview,onReview,onUnassign,onExtract,isBusy}){
  const el=document.createElement('section');el.className='smart-batch';
  el.innerHTML='<div class="batch-nav"><span class="batch-nav-title">Library</span><nav data-groups aria-label="File groups"></nav></div><div class="batch-main"><header class="batch-toolbar"><div><h2 data-group-title>All files</h2><span data-group-note></span></div><div class="batch-tools"><input type="search" data-search placeholder="Search" aria-label="Find a file"><button type="button" data-all>Select all</button><button type="button" data-none>Clear selection</button></div></header><div class="batch-column-head"><span></span><span>Name</span><span>Action</span><span></span></div><div data-list class="batch-list"></div><button data-more type="button" class="text-button">Show more</button><footer class="batch-footer"><div class="batch-context"><strong data-scope></strong><div class="batch-actions"><button type="button" data-action="optimize">Optimize</button><button type="button" data-action="web">Optimize for web</button><button type="button" data-action="vector">Vectorize</button><button type="button" data-action="video">Compress video</button><button type="button" data-advanced>Customize…</button><button type="button" data-unassign>Keep unchanged</button></div><p data-info aria-live="polite"></p></div><div class="batch-export"><span data-count aria-live="polite"></span><button type="button" class="button primary" data-review>Review &amp; export</button></div></footer></div>';
  const q=s=>el.querySelector(s);let group='all',selected=new Set(),limit=100;
  const groupOf=i=>i.batchGroup||initialGroup(i);
  const media=()=>getItems().filter(i=>i.kind!=='metadata');
- const preserved=()=>[...getPreserved().map(e=>({...e,status:'Keep unchanged'})),...getPending().map(e=>({...e,status:'Awaiting optional extraction',pending:true}))];
+ const preserved=()=>[...getPreserved().map(e=>({...e,status:getFolderMode()==='copy'?'Keep unchanged':'Not exported'})),...getPending().map(e=>({...e,status:'Awaiting optional extraction',pending:true}))];
  const search=()=>q('[data-search]').value.trim().toLowerCase();
  const matchesText=(...parts)=>parts.filter(Boolean).join(' ').toLowerCase().includes(search());
  const matching=()=>media().filter(i=>(group==='all'||group==='media'||groupOf(i)===group)&&matchesText(i.relative,i.name,i.format));
@@ -85,7 +113,7 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
  const actionScope=action=>{const scope=scopeItems().filter(i=>compatible(action,i));return action==='vector'&&!selected.size&&['all','media'].includes(group)?scope.filter(i=>['logo','vector'].includes(groupOf(i))):scope;};
  function updateActions(){
   const n=selectedItems().length,busy=isBusy(),plans=getPlans(),scope=scopeItems();
-  q('[data-count]').textContent=n+' selected · '+plans.size+' planned';
+  q('[data-count]').textContent=(n?n+' selected · ':'')+plans.size+' planned';
   q('[data-scope]').textContent=n?n+' selected':scope.length?'Suggested for '+scope.length+' media file'+(scope.length===1?'':'s'):'No media selected';
   for(const b of el.querySelectorAll('[data-action]')){
    const count=actionScope(b.dataset.action).length;b.hidden=!count;b.disabled=busy||!count;
@@ -95,7 +123,7 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
   q('[data-unassign]').hidden=!scope.some(i=>plans.has(i.id));q('[data-unassign]').disabled=busy||!scope.length;
   q('[data-review]').disabled=busy||!plans.size;
   q('[data-all]').hidden=!matching().length;q('[data-none]').hidden=!n;
-  q('[data-info]').textContent=group==='issues'?'These files could not be added. See the reason beside each file.':group==='preserved'?'Preserved folder files are not changed. Artwork extraction is optional.':group==='metadata'?'Open a file to inspect or edit its metadata.':'Select files for targeted operations, or use suggestions on the current group.';
+  q('[data-info]').textContent=group==='issues'?'These files could not be added. See the reason beside each file.':group==='preserved'?(getFolderMode()==='copy'?'Preserved in complete folder copy.':'Excluded from media-only output; sources unchanged.'):group==='metadata'?'Open a file to inspect or edit its metadata.':'Select files for targeted operations, or use suggestions on the current group.';
  }
  function showGroup(id){group=id;limit=100;selected.clear();q('[data-search]').value='';render();}
  function render(){
@@ -115,11 +143,11 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
    const row=document.createElement('div');row.className='batch-file';row.dataset.selected=String(selected.has(i.id));row.dataset.focused=String(getFocus()===i.id);
    const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(i.id);check.hidden=i.kind==='metadata';check.setAttribute('aria-label','Select '+i.name);
    check.onchange=()=>{if(check.checked)selected.add(i.id);else selected.delete(i.id);row.dataset.selected=String(check.checked);updateActions();};
-   const name=document.createElement('button');name.type='button';name.className='batch-filename';name.onclick=()=>i.kind==='metadata'?onPreview(i):onFocus(i);
+   const name=document.createElement('div');name.className='batch-filename';
    const thumb=document.createElement('span');thumb.className='batch-thumb';
    if(i.batchThumbnail||i.url){const img=document.createElement('img');img.src=i.batchThumbnail||i.url;img.alt='';thumb.append(img);}else thumb.textContent=i.format.toUpperCase();
    const copy=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('span');
-   title.textContent=i.relative||i.name;title.title=title.textContent;detail.textContent=groupLabels[groupOf(i)]+' · '+i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';copy.append(title,detail);name.append(thumb,copy);
+   title.textContent=i.relative||i.name;title.title=title.textContent;detail.textContent=i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';copy.append(title,detail);const focus=document.createElement('button');focus.type='button';focus.className='batch-file-focus';focus.append(thumb,copy);focus.onclick=()=>i.kind==='metadata'?onPreview(i):onFocus(i);name.append(focus);name.title=(i.relative||i.name)+' · '+groupLabels[groupOf(i)];
    const operation=document.createElement('select');operation.className='batch-operation';operation.setAttribute('aria-label','Operation for '+i.name);operation.disabled=isBusy()||i.kind==='metadata';
    operation.append(new Option(i.kind==='metadata'?'Metadata only':'Keep original','keep'));
    for(const a of actions.filter(a=>compatible(a,i)))operation.append(new Option(names[a],a));
@@ -128,7 +156,7 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
    operation.value=job?(quick&&[...operation.options].some(o=>o.value===quick)?quick:'custom'):'keep';
    operation.onchange=()=>{if(operation.value==='keep')onUnassign([i]);else if(operation.value!=='custom')onQuick(operation.value,[i]);render();};
    const preview=document.createElement('button');preview.type='button';preview.className='batch-preview';preview.textContent='Adjust';preview.setAttribute('aria-label',job?.settings.format==='svg'?'Preview SVG for '+i.name:'Preview / edit');preview.onclick=()=>onPreview(i);
-   row.append(check,name,operation,preview);list.append(row);
+   row.append(check,name,operation,preview);if(i.kind==='image'&&!['svg','ico'].includes(i.format)){const category=document.createElement('select');category.className='batch-category';category.setAttribute('aria-label','Category for '+i.name);category.title='Correct detected artwork type';for(const id of ['logo','photo','graphic','unknown'])category.append(new Option({logo:'Logo / icon',photo:'Photo',graphic:'Graphic',unknown:'Uncertain'}[id],id));category.value=groupOf(i);category.onchange=()=>{onCategory?.(i,category.value);render();};name.append(category);}list.append(row);
   }
   for(const e of entries.slice(0,Math.max(0,limit-fileRows.length))){
    const row=document.createElement('div');row.className='batch-preserved';

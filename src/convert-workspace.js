@@ -8,12 +8,12 @@ export function createConvertWorkspace(){
  root.innerHTML=`
  <div class="convert-topbar">
   <div class="guide-title"><div class="launch-brand"><img data-brand-image alt="" hidden><span>Chomp Convert</span></div><h1></h1><p data-inventory></p><div data-media-chips hidden></div><button type="button" class="text-button import-report-link" data-import-report hidden></button></div>
-  <div class="guide-utility"><button type="button" class="convert-settings-trigger" data-settings title="Settings" aria-label="Settings">${icon('settings')}<span data-update-dot hidden></span></button><button type="button" class="button secondary" data-clear>Clear batch</button></div>
+  <div class="guide-utility"><button type="button" class="convert-settings-trigger" data-settings title="Settings" aria-label="Settings">${icon('settings')}<span data-update-dot hidden></span></button><button type="button" class="convert-settings-trigger convert-clear-trigger" data-clear title="Clear batch" aria-label="Clear batch">${icon('trash')}</button></div>
  </div>
  <section class="guide-drop">
   <div class="launch-art" aria-hidden="true"><span class="launch-tile launch-tile-back">${icon('video')}</span><span class="launch-tile launch-tile-mid">${icon('image')}</span><span class="launch-tile launch-tile-front">${icon('folder')}</span></div>
   <div class="drop-copy"><strong data-drop-label>Drop files or entire folders</strong><span>Images, vector artwork, video and documents.</span></div>
-  <div class="drop-actions"><button type="button" class="button primary" data-files>${icon('plus')}<span>Choose files</span></button><button type="button" class="button secondary" data-folders>${icon('folder')}<span>Choose folders</span></button></div>
+  <div class="drop-actions"><label data-folder-output hidden class="batch-folder-output">${icon('folder')}<select aria-label="Folder output" data-folder-output-mode><option value="copy">Keep entire folder</option><option value="images">Media only · keep structure</option></select></label><button type="button" class="button primary" data-files>${icon('plus')}<span>Choose files</span></button><button type="button" class="button secondary" data-folders>${icon('folder')}<span>Choose folders</span></button></div>
  </section>
  <aside class="launch-shortcuts" data-launch-shortcuts hidden>
   <div class="launch-shortcuts-heading"><div><h2>Quick start</h2><p>Already know what you want to do?</p></div></div>
@@ -28,6 +28,7 @@ export function createConvertWorkspace(){
   <aside class="convert-inspect" data-inspect hidden>
    <div class="inspect-heading"><div><span>PREVIEW</span><strong data-inspect-name></strong></div><button type="button" class="button secondary" data-inspect-edit>Adjust…</button></div>
    <div data-preview-host></div>
+   <div class="inline-trace" data-inline-trace hidden><div class="inline-trace-heading"><strong>Trace settings</strong><button type="button" data-trace-reset-inline>Reset</button></div><div class="inline-trace-presets" role="group" aria-label="Tracing detail">${['simple','balanced','detailed'].map(v=>'<button type="button" data-inline-detail="'+v+'">'+v[0].toUpperCase()+v.slice(1)+'</button>').join('')}</div><div class="inline-trace-fields"><label>Artwork type<select data-inline-trace-field="trace-mode"><option value="auto">Auto detect</option><option value="logo">Logo &amp; text</option><option value="artwork">Illustration</option><option value="lineart">Line art</option><option value="photo">Photo</option></select></label><label>Colors<select data-inline-trace-field="trace-colors">${[0,2,4,8,12,16,24,32].map(v=>'<option value="'+v+'">'+(v||'Auto')+'</option>').join('')}</select></label></div><div class="inline-trace-sliders">${[['trace-smoothing','Smoothing'],['trace-corners','Corner sharpness'],['trace-cleanup','Noise cleanup']].map(([id,name])=>'<label><span>'+name+' <output data-inline-value="'+id+'">50</output></span><input type="range" min="0" max="100" value="50" data-inline-trace-field="'+id+'"></label>').join('')}</div><label class="inline-trace-resolution">Resolution<select data-inline-trace-field="trace-resolution"><option value="standard">Standard</option><option value="high">High fidelity</option></select></label><button type="button" class="button secondary" data-trace-edit-shapes>Edit vector shapes…</button><p data-trace-note>Changes apply to this file only. The preview updates as you tune.</p></div>
    <p data-inspect-hint></p>
   </aside>
  </div>
