@@ -4,8 +4,9 @@
  * tracer. It never parses arbitrary uploaded SVGs or inserts SVG markup as HTML.
  */
 import { parseVectorPath, optimizeVectorPath } from './vector-path.js';
+import {gradientMarkup} from './gradient-trace.js';
 const SVG_ROOT = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="(\d+)" height="(\d+)" viewBox="0 0 (\d+) (\d+)">([\s\S]*)<\/svg>$/;
-const SVG_PATH = /<path data-chomp-shape="(s\d+)" fill="(#[\da-fA-F]{6})"(?: fill-opacity="(0?\.\d+|1(?:\.0+)?)")? fill-rule="evenodd" d="([^"]+)"\/>/g;
+const SVG_PATH = /<path data-chomp-shape="(s\d+)" fill="(#[\da-fA-F]{6}|url\(#chomp-gradient\))"(?: fill-opacity="(0?\.\d+|1(?:\.0+)?)")? fill-rule="evenodd" d="([^"]+)"\/>/g;
 const VALID_PATH = /^[MmLlCcHhVvZz0-9+.,\-\seE]+$/;
 const VALID_COLOR = /^#[a-fA-F0-9]{6}$/;
 
@@ -19,9 +20,12 @@ export function openVectorDocument(svgText) {
   const boxWidth = Number(boxWidthText), boxHeight = Number(boxHeightText);
   if (![width, height, boxWidth, boxHeight].every(n => Number.isSafeInteger(n) && n > 0 && n <= 32768))
     throw new Error('Invalid SVG dimensions.');
+  let body=contents,gradient=null;
+  const defs=body.match(/^<defs><linearGradient id="chomp-gradient" gradientUnits="userSpaceOnUse" x1="(-?\d+(?:\.\d+)?)" y1="(-?\d+(?:\.\d+)?)" x2="(-?\d+(?:\.\d+)?)" y2="(-?\d+(?:\.\d+)?)">([\s\S]*?)<\/linearGradient><\/defs>/);
+  if(defs){const coords=defs.slice(1,5).map(Number),pattern=/<stop offset="(\d+(?:\.\d+)?)" stop-color="(#[\da-fA-F]{6})"\/>/g,stops=[...defs[5].matchAll(pattern)].map(m=>({offset:Number(m[1]),color:m[2].toLowerCase()}));if(coords.some(n=>!Number.isFinite(n)||Math.abs(n)>1000000)||stops.length<2||stops.length>32||defs[5].replace(pattern,'')||stops.some((s,i)=>s.offset<0||s.offset>1||i&&s.offset<stops[i-1].offset))throw Error('Invalid editable gradient.');gradient={x1:coords[0],y1:coords[1],x2:coords[2],y2:coords[3],stops};body=body.slice(defs[0].length);}
   const shapes = [];
   let previousNumber = -1;
-  for (const match of contents.matchAll(SVG_PATH)) {
+  for (const match of body.matchAll(SVG_PATH)) {
     const [, id, fill, opacity, d] = match;
     const number = Number(id.slice(1));
     // Deleted paths leave intentional ID gaps. Reject duplicates, reordering
@@ -33,13 +37,13 @@ export function openVectorDocument(svgText) {
     const alpha = opacity === undefined ? null : Number(opacity);
     if (alpha !== null && (!Number.isFinite(alpha) || alpha < 0 || alpha > 1))
       throw new Error('Invalid shape opacity.');
-    shapes.push({ id, fill: fill.toLowerCase(), opacity: alpha, d, hidden: false });
+    const usesGradient=fill==='url(#chomp-gradient)';if(usesGradient&&!gradient)throw Error('Missing gradient definition.');shapes.push({ id, fill: usesGradient?gradient.stops[Math.floor(gradient.stops.length/2)].color:fill.toLowerCase(), gradient:usesGradient, opacity: alpha, d, hidden: false });
     if (shapes.length > 4096) throw new Error('Too many shapes to edit.');
   }
-  if (contents.replace(SVG_PATH, '') !== '') throw new Error('Unexpected SVG content.');
+  if (body.replace(SVG_PATH, '') !== '') throw new Error('Unexpected SVG content.');
   return {
-    width, height, boxWidth, boxHeight, shapes,
-    baseline: shapes.map(s => ({ fill: s.fill, hidden: false, d: s.d })),
+    width, height, boxWidth, boxHeight, shapes,gradient,
+    baseline: shapes.map(s => ({ fill: s.fill, hidden: false, d: s.d, gradient:s.gradient })),
     undoStack: [], redoStack: []
   };
 }
@@ -58,7 +62,7 @@ function nextShapeState(shape, changes) {
       typeof d !== 'string' || d.length > 2_000_000 || !VALID_PATH.test(d))
     throw new Error('Invalid shape edit.');
   if(d !== shape.d) parseVectorPath(d);
-  return { fill: fill.toLowerCase(), hidden, d };
+  return { fill: fill.toLowerCase(), hidden, d, gradient:changes?.fill!==undefined?false:!!shape.gradient };
 }
 
 /** Apply one atomic edit to multiple shapes with a single undo/redo action. */
@@ -69,11 +73,11 @@ export function modifyVectorShapes(doc, ids, changes) {
   // Validate the entire transaction before changing any state.
   const actions = ids.map(id => {
     const shape = findShape(doc, id);
-    const previous = { fill: shape.fill, hidden: shape.hidden, d: shape.d };
+    const previous = { fill: shape.fill, hidden: shape.hidden, d: shape.d, gradient:!!shape.gradient };
     const next = nextShapeState(shape, changes);
     return { id, previous, next };
   }).filter(a => a.previous.fill !== a.next.fill ||
-    a.previous.hidden !== a.next.hidden || a.previous.d !== a.next.d);
+    a.previous.hidden !== a.next.hidden || a.previous.d !== a.next.d || a.previous.gradient !== a.next.gradient);
   if (!actions.length) return false;
   for (const action of actions) Object.assign(findShape(doc, action.id), action.next);
   doc.undoStack.push(actions);
@@ -113,7 +117,7 @@ export function optimizeVectorDocument(doc) {
     if(shape.hidden)continue;
     const d=optimizeVectorPath(shape.d);
     if(d===shape.d)continue;
-    const previous={fill:shape.fill,hidden:shape.hidden,d:shape.d};
+    const previous={fill:shape.fill,hidden:shape.hidden,d:shape.d,gradient:!!shape.gradient};
     actions.push({id:shape.id,previous,next:{...previous,d}});
   }
   if(!actions.length)return {changed:0,bytesSaved:0};
@@ -150,17 +154,18 @@ export function resetVectorEdits(doc) {
 export function hasVectorEdits(doc) {
   return doc.shapes.some((shape, i) =>
     shape.fill !== doc.baseline[i].fill || shape.hidden !== doc.baseline[i].hidden ||
-    shape.d !== doc.baseline[i].d);
+    shape.d !== doc.baseline[i].d || !!shape.gradient !== !!doc.baseline[i].gradient);
 }
 
 export function serializeVectorDocument(doc) {
   if (!doc || !Array.isArray(doc.shapes)) throw new Error('Invalid vector document.');
   let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + doc.width +
     '" height="' + doc.height + '" viewBox="0 0 ' + doc.boxWidth + ' ' + doc.boxHeight + '">';
+  if(doc.gradient&&doc.shapes.some(s=>!s.hidden&&s.gradient))svg+='<defs>'+gradientMarkup(doc.gradient)+'</defs>';
   for (const shape of doc.shapes) {
     if (shape.hidden) continue;
     // Data is validated when read and every subsequent mutation is validated.
-    svg += '<path data-chomp-shape="' + shape.id + '" fill="' + shape.fill + '"' +
+    svg += '<path data-chomp-shape="' + shape.id + '" fill="' + (shape.gradient?'url(#chomp-gradient)':shape.fill) + '"' +
       (shape.opacity === null ? '' : ' fill-opacity="' + shape.opacity.toFixed(3) + '"') +
       ' fill-rule="evenodd" d="' + shape.d + '"/>';
   }

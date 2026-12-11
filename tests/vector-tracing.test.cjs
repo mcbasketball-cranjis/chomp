@@ -276,3 +276,14 @@ test('coverage coordinates use pixel centers rather than shifting fractional con
  const {smoothCoverageContours}=await import('../src/smooth-contours.js');const w=8,h=8,a=new Uint8Array(w*h);for(let y=2;y<6;y++)for(let x=2;x<6;x++)a[y*w+x]=255;
  const path=smoothCoverageContours(a,w,h,.1,.1);const {parseVectorPath}=await import('../src/vector-path.js');const endpoints=parseVectorPath(path).filter(c=>c.values.length>=2).flatMap(c=>c.values.slice(-2));assert.ok(endpoints.every(n=>n>=1.99&&n<=6.01),'measured endpoints remain within the expected pixel edges');assert.equal(Math.min(...endpoints),2);assert.equal(Math.max(...endpoints),6);
 });
+
+test('transparent smooth multistop artwork uses one true gradient rather than color bands and survives shape editing',async()=>{
+ const {traceImageData}=await vector;const {openVectorDocument,serializeVectorDocument,modifyVectorShape,undoVectorEdit}=await import('../src/vector-editor.js');
+ const img=image(180,180);
+ for(let y=10;y<170;y++)for(let x=15;x<165;x++){if(Math.abs(x-90)<6||Math.abs(y-90)<6)continue;const f=y/180;pixel(img,x,y,[Math.round(250*(1-f)),Math.round(30+60*f),Math.round(110+130*f),255]);}
+ const svg=traceImageData(img,{traceOptions:{mode:'logo'},editable:true});
+ assert.match(svg,/<linearGradient id="chomp-gradient"/);assert.match(svg,/fill="url\(#chomp-gradient\)"/);assert.ok(!svg.includes('<image'));
+ const doc=openVectorDocument(svg);assert.ok(doc.gradient);assert.ok(doc.shapes.every(s=>s.gradient));assert.match(serializeVectorDocument(doc),/<linearGradient/);
+ const id=doc.shapes[0].id;modifyVectorShape(doc,id,{fill:'#ffffff'});assert.equal(doc.shapes[0].gradient,false);undoVectorEdit(doc);assert.equal(doc.shapes[0].gradient,true);
+ assert.ok(!traceImageData(img,{traceOptions:{mode:'logo',colors:4}}).includes('<linearGradient'),'explicit palette request remains flat');
+});
