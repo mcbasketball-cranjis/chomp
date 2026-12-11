@@ -19,3 +19,7 @@ The file library is the default surface. The existing renderer, conversion worke
 PDF hints are deliberately advisory; they inspect at most the first 128 KiB of up to 80 eligible folder documents per root. Compressed streams and unrecognized structures remain unverified. Extraction is explicit, uses the existing isolated document runtime, preserves the source document, and creates separate artwork in the batch. No dependency or document-runtime changes.
 
 The native smoke suite verifies folder preservation, mixed settings, actual visible SVG pixels, inline-to-full preview transition, vector editing and explicit folder PDF extraction. Core tests cover the existing engines. Native ARM launch and comprehensive feature parity still require independent verification; no release may claim that verification solely from a renderer build.
+
+## Uniform interaction requirements
+
+The legacy sidebar must remain hidden across launch, library, every manual tool, scoped adjustments and export review. The focused file strip is scoped to the active selection or planned files, and the tool picker stays available during scoped adjustments. Metadata and removal are accessible from the library preview. Removing a file never deletes the original; the folder manifest remains intact. Export outcomes are reflected in the library and successful mixed-batch recipes appear in recent workflows. The same controls and output policies are reused across routes. Native smoke tests cover these transitions, not just the converter engines.

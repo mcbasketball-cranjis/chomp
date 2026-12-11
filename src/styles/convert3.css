@@ -366,3 +366,24 @@
 .convert-focused-body[data-focus-mode=review] .settings-scroll fieldset#settings{opacity:.65}
 @media(max-width:920px){:root[data-product=convert][data-guided=details] #processing-workspace{padding:18px;gap:13px}.convert-focused-header .focused-heading{flex:1 1 180px}.convert-focused-header .header-actions{flex:1 1 auto}.focused-media-heading small{display:none}}
 @media(max-width:760px){:root[data-product=convert] .convert-focused-body{grid-template-columns:minmax(0,1fr)}.convert-focused-header .header-actions{justify-content:flex-start}.convert-focused-body .preview-panel{min-height:360px}}
+
+/* Shared interaction refinements across the library and focused tools. */
+.inspect-actions{display:flex;align-items:center;gap:5px;flex:none}
+.inspect-icon{display:inline-grid;place-items:center;width:28px;height:28px;border:0;background:var(--raised);color:var(--muted);border-radius:50%;padding:0}
+.inspect-icon svg{width:15px;height:15px}
+.inspect-icon:hover{color:var(--accent-ink);background:var(--soft)}
+.inspect-remove:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,var(--surface))}
+.batch-file-state[data-state=done]{color:var(--accent-ink);font-weight:650}
+.batch-file-state[data-state=error]{color:var(--danger);font-weight:650}
+:root[data-product=convert] .focused-media #queue>.image-row[hidden]{display:none!important}
+:root[data-product=convert] #notice:not(:empty){margin:0 20px 12px;padding:9px 14px;border-radius:12px;background:var(--surface);color:var(--muted);font-size:12px;line-height:1.4}
+:root[data-product=convert][data-guided=details] #notice:not(:empty){margin:0}
+:root[data-product=convert] .summary{border:0;border-radius:18px;padding:15px 18px}
+:root[data-product=convert] .summary strong{font-size:14px}
+:root[data-product=convert] .summary p{font-size:12px}
+:root[data-product=convert] .chomp-dialog,:root[data-product=convert] .convert-questions{border-radius:22px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+:root[data-product=convert] .chomp-dialog header,:root[data-product=convert] .convert-questions header{padding:18px 22px}
+:root[data-product=convert] .chomp-dialog input:not([type=checkbox]):not([type=range]),:root[data-product=convert] .chomp-dialog select,:root[data-product=convert] .chomp-dialog textarea,:root[data-product=convert] .convert-questions select{border:0;border-radius:10px;background:var(--raised);color:var(--ink);font-size:13px}
+:root[data-product=convert] .preset-library-row{border-radius:14px;background:var(--convert-panel);border:0;padding:12px}
+:root[data-product=convert] .preset-library-row button,:root[data-product=convert] .preset-transfer button{border-radius:999px}
+@media(max-width:900px){.inspect-actions{gap:4px}.inspect-heading .button{padding:6px 10px;font-size:11px}.inspect-icon{width:25px;height:25px}}

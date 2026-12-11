@@ -25,11 +25,11 @@ export function mountFocusedWorkspace({onHome,onTool,onSettings,onClear,onAddFol
   workspace.dataset.focusMode=header.dataset.focusMode;
   heading.querySelector('[data-focus-context]').textContent=review?'CONVERT / EXPORT REVIEW':editing?'CONVERT / FILE ADJUSTMENTS':'CONVERT / TOOLS';
   if(review)title.textContent='Review & export';else title.textContent=tools.find(([key])=>key===tool)?.[1]||'Conversion';
-  toolSelect.value=tool;toolLabel.hidden=review||editing;toolSelect.disabled=busy;
+  toolSelect.value=tool;toolLabel.hidden=review;toolSelect.disabled=busy;for(const option of toolSelect.options)option.disabled=editing&&option.value==='metadata';
   home.disabled=busy;gear.disabled=busy;folder.disabled=busy;folder.hidden=review||editing;q('add').hidden=review||editing;
   clear.hidden=!hasBatch;clear.disabled=busy;clear.innerHTML=icon('trash');
-  media.hidden=!count;media.querySelector('[data-focus-count]').textContent=count+' '+(count===1?'file':'files');media.querySelector('[data-focus-hint]').textContent=review?'Select a planned file to review its result.':editing?'Adjust the selected operation.':'Select a file to inspect its result.';
-  context.textContent=review?'Individual settings are locked to the batch plan. Return to the library to make changes.':editing?'Tune the selected files without changing the rest of your batch.':'Adjust the result before exporting. Your originals are retained by default.';
+  media.hidden=!count;media.querySelector('[data-focus-count]').textContent=count+' '+(count===1?'file':'files');media.querySelector('[data-focus-hint]').textContent=review?'Only planned files are shown.':editing?'Only the current selection is shown.':'Select a file to inspect its result.';
+  context.textContent=review?'Each file keeps its own operation and settings.':editing?'Tune only this selection. Apply changes to return to the library.':'Adjust your result. Originals are retained by default.';
   presetDetails.hidden=review||tool==='metadata';gear.querySelector('[data-update-dot]').hidden=!updateAvailable;
   gear.title=updateAvailable?'Settings — update available':'Settings';
   gear.setAttribute('aria-label',gear.title);

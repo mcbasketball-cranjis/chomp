@@ -114,10 +114,10 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
  function updateActions(){
   const n=selectedItems().length,busy=isBusy(),plans=getPlans(),scope=scopeItems();
   q('[data-count]').textContent=(n?n+' selected · ':'')+plans.size+' planned';
-  q('[data-scope]').textContent=n?n+' selected':scope.length?'Suggested for '+scope.length+' media file'+(scope.length===1?'':'s'):'No media selected';
+  q('[data-scope]').textContent=n?n+' selected':scope.length?'Suggestions for '+scope.length+' file'+(scope.length===1?'':'s'):'No media selected';
   for(const b of el.querySelectorAll('[data-action]')){
    const count=actionScope(b.dataset.action).length;b.hidden=!count;b.disabled=busy||!count;
-   b.title='Apply to '+count+' compatible file(s)';
+   b.title='Apply to '+count+' compatible file(s)';b.setAttribute('aria-label',names[b.dataset.action]+' · '+count+' compatible file'+(count===1?'':'s'));
   }
   q('[data-advanced]').hidden=!scope.length;q('[data-advanced]').disabled=busy||!scope.length;
   q('[data-unassign]').hidden=!scope.some(i=>plans.has(i.id));q('[data-unassign]').disabled=busy||!scope.length;
@@ -147,14 +147,14 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
    const thumb=document.createElement('span');thumb.className='batch-thumb';
    if(i.batchThumbnail||i.url){const img=document.createElement('img');img.src=i.batchThumbnail||i.url;img.alt='';thumb.append(img);}else thumb.textContent=i.format.toUpperCase();
    const copy=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('span');
-   title.textContent=i.relative||i.name;title.title=title.textContent;detail.textContent=i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';copy.append(title,detail);const focus=document.createElement('button');focus.type='button';focus.className='batch-file-focus';focus.append(thumb,copy);focus.onclick=()=>i.kind==='metadata'?onPreview(i):onFocus(i);name.append(focus);name.title=(i.relative||i.name)+' · '+groupLabels[groupOf(i)];
+   title.textContent=i.relative||i.name;title.title=title.textContent;detail.textContent=i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';if(i.status==='done'||i.status==='error'){const state=document.createElement('span');state.className='batch-file-state';state.dataset.state=i.status;state.textContent=i.status==='done'?'Exported':'Failed · retry';detail.append(' · ',state);}copy.append(title,detail);const focus=document.createElement('button');focus.type='button';focus.className='batch-file-focus';focus.append(thumb,copy);focus.onclick=()=>i.kind==='metadata'?onPreview(i):onFocus(i);name.append(focus);name.title=(i.relative||i.name)+' · '+groupLabels[groupOf(i)];
    const operation=document.createElement('select');operation.className='batch-operation';operation.setAttribute('aria-label','Operation for '+i.name);operation.disabled=isBusy()||i.kind==='metadata';
    operation.append(new Option(i.kind==='metadata'?'Metadata only':'Keep original','keep'));
    for(const a of actions.filter(a=>compatible(a,i)))operation.append(new Option(names[a],a));
    const job=plans.get(i.id),quick=job?.recipe.id?.startsWith('batch-')?job.recipe.id.slice(6):null;
    if(job&&(!quick||![...operation.options].some(o=>o.value===quick)))operation.append(new Option(job.recipe.name,'custom'));
    operation.value=job?(quick&&[...operation.options].some(o=>o.value===quick)?quick:'custom'):'keep';
-   operation.onchange=()=>{if(operation.value==='keep')onUnassign([i]);else if(operation.value!=='custom')onQuick(operation.value,[i]);render();};
+   operation.onchange=()=>{if(operation.value==='keep')onUnassign([i]);else if(operation.value!=='custom'){onQuick(operation.value,[i]);onFocus(i);}render();};
    const preview=document.createElement('button');preview.type='button';preview.className='batch-preview';preview.textContent='Adjust';preview.setAttribute('aria-label',job?.settings.format==='svg'?'Preview SVG for '+i.name:'Preview / edit');preview.onclick=()=>onPreview(i);
    row.append(check,name,operation,preview);if(i.kind==='image'&&!['svg','ico'].includes(i.format)){const category=document.createElement('select');category.className='batch-category';category.setAttribute('aria-label','Category for '+i.name);category.title='Correct detected artwork type';for(const id of ['logo','photo','graphic','unknown'])category.append(new Option({logo:'Logo / icon',photo:'Photo',graphic:'Graphic',unknown:'Uncertain'}[id],id));category.value=groupOf(i);category.onchange=()=>{onCategory?.(i,category.value);render();};name.append(category);}list.append(row);
   }
