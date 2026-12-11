@@ -387,3 +387,5 @@
 :root[data-product=convert] .preset-library-row{border-radius:14px;background:var(--convert-panel);border:0;padding:12px}
 :root[data-product=convert] .preset-library-row button,:root[data-product=convert] .preset-transfer button{border-radius:999px}
 @media(max-width:900px){.inspect-actions{gap:4px}.inspect-heading .button{padding:6px 10px;font-size:11px}.inspect-icon{width:25px;height:25px}}
+
+.convert-workspace.dragging-files .guide-drop{outline:2px dashed var(--accent);outline-offset:5px;background:var(--soft)}.convert-workspace.dragging-files[data-has-files=true] .smart-batch{outline:2px solid var(--accent);outline-offset:2px}

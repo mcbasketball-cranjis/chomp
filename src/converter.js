@@ -1320,7 +1320,7 @@ async function add(result) {
   notice([result.ignored ? `${result.ignored} individually added file(s) could not be processed.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No optimizable media found. Other folder contents are unchanged.' : ''].filter(Boolean).join(' '));
 }
 async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); if(guided)void analyzeBatch(); } }
-async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',!(guided&&guide&&!guide.hidden)&&$('pdf-import-toggle').checked)); }
+async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } const library=!!(guided&&guide&&!guide.hidden);await importFiles(() => api.pickImages(!library&&workspaceMode==='metadata',!library&&$('pdf-import-toggle').checked,library)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
 document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{if(planReview){planReview=false;editingIds=null;}setWorkspace(el.dataset.workspace);showGuide(false);});
 $('compare-slider').oninput=updatePreviewSplit;
@@ -1565,9 +1565,9 @@ document.querySelectorAll('[data-trace]').forEach(el=>el.onclick=()=>{
 });
 $('add-folder').onclick = () => api ? importFiles(() => api.pickFolders()) : notice('Open the desktop app to select folders.');
 document.querySelectorAll('[name="folder-mode"]').forEach(el => el.onchange = () => { if(mode()==='replace')setWorkspace('compress');else{syncOutputFormats();buttonState();} if(guided){refreshImportReport();if(guide&&!guide.hidden)renderGuide();} });
-window.addEventListener('dragover', e => { e.preventDefault(); if (!running) $('drop').classList.add('dragging'); });
-window.addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('dragging'); });
-window.addEventListener('drop', async e => { e.preventDefault(); $('drop').classList.remove('dragging'); if (running || !api) return; const files = [...e.dataTransfer.files]; if(!files.length)return; if(document.documentElement.dataset.activeWorkspace==='studio'||document.documentElement.dataset.activeWorkspace==='settings')setWorkspace('convert');await importFiles(() => api.dropImages(files,workspaceMode==='metadata',$('pdf-import-toggle').checked)); });
+window.addEventListener('dragover', e => { e.preventDefault(); if (!running&&!scanning&&!editingIds&&!planReview&&!updateDialogOpen) { $('drop').classList.add('dragging');if(guide&&!guide.hidden)guide.classList.add('dragging-files'); } });
+window.addEventListener('dragleave', e => { if (!e.relatedTarget){$('drop').classList.remove('dragging');guide?.classList.remove('dragging-files');} });
+window.addEventListener('drop', async e => { e.preventDefault(); $('drop').classList.remove('dragging');guide?.classList.remove('dragging-files');if (running || scanning || !api || updateDialogOpen) return; const files = [...e.dataTransfer.files]; if(!files.length)return;if(editingIds||planReview){notice('Return to the library to add more files without changing this selection.');return;} if(document.documentElement.dataset.activeWorkspace==='studio'||document.documentElement.dataset.activeWorkspace==='settings')setWorkspace('convert');const library=!!(guided&&guide&&!guide.hidden);await importFiles(() => api.dropImages(files,!library&&workspaceMode==='metadata',!library&&$('pdf-import-toggle').checked,library)); });
 async function clearBatch() {
   if (!api || running || scanning) return;
   try {

@@ -23,3 +23,5 @@ The native smoke suite verifies folder preservation, mixed settings, actual visi
 ## Uniform interaction requirements
 
 The legacy sidebar must remain hidden across launch, library, every manual tool, scoped adjustments and export review. The focused file strip is scoped to the active selection or planned files, and the tool picker stays available during scoped adjustments. Metadata and removal are accessible from the library preview. Removing a file never deletes the original; the folder manifest remains intact. Export outcomes are reflected in the library and successful mixed-batch recipes appear in recent workflows. The same controls and output policies are reused across routes. Native smoke tests cover these transitions, not just the converter engines.
+
+Library import has its own explicit mode: mixed files (including individually added metadata-only HEIC/HEIF) are accepted independently of the last tool, documents await explicit extraction, and drag-and-drop does not change a locked adjustment or review scope. Manual import retains its established document behavior.

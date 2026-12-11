@@ -31,8 +31,8 @@ async function videoEngine() {
 }
 let activeVideoJob = null;
 
-async function register(paths, metadataOnly=false,extractPdf=false) {
-  const selection=documentSelection(paths,{metadataOnly,extractPdf});metadataOnly=selection.metadataOnly;
+async function register(paths, metadataOnly=false,extractPdf=false,library=false) {
+  const selection=documentSelection(paths,{metadataOnly,extractPdf,library});metadataOnly=selection.metadataOnly;
   if(documentImporter.busy)throw Error('Document import is active.');
   if (activeBatch || preparing) throw new Error('Finish the current batch first.');
   const result = [];
@@ -74,7 +74,7 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
           addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);if(/\.(pdf|ai)$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
         }
         if(!outputs.length){warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');exclusions.push({name:path.basename(file),reason:'No visible page artwork or embedded pictures found'});}
-      } else if(metadataOnly && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
+      } else if((metadataOnly||library) && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
         addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
         (videoSupported.test(file) && stat.size <= VIDEO_LIMIT))) {
@@ -86,17 +86,17 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
 }
 
 function registerHandlers(handle){
-  handle('pick-images', async (metadataOnly,extractPdf) => {
-    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true?['heic','heif']:[]),'svg',...(metadataOnly===true?[]:['ico','eps','pdf','ai']),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
-    return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true,extractPdf===true);
+  handle('pick-images', async (metadataOnly,extractPdf,library) => {
+    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true||library===true?['heic','heif']:[]),'svg',...(metadataOnly===true&&library!==true?[]:['ico','eps','pdf','ai']),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true,extractPdf===true,library===true);
   });
   handle('pick-folders', async () => {
     const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add folders', properties: ['openDirectory', 'multiSelections'] });
     return register(pick.canceled ? [] : pick.filePaths);
   });
-  handle('drop-images', (paths,metadataOnly,extractPdf) => {
+  handle('drop-images', (paths,metadataOnly,extractPdf,library) => {
     if (!Array.isArray(paths) || paths.length > 10000 || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list.');
-    return register(paths,metadataOnly===true,extractPdf===true);
+    return register(paths,metadataOnly===true,extractPdf===true,library===true);
   });
   handle('extract-pending-pdfs',async ids=>{
     if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)&&!folderDocuments.has(id)))throw Error('Invalid PDF selection.');
