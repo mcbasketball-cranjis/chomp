@@ -33,7 +33,7 @@ export async function inspectImage(item,read){
   const c=document.createElement('canvas');c.width=c.height=64;
   const ctx=c.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(bitmap,0,0,64,64);
-  return classifyPixels(ctx.getImageData(0,0,64,64).data,item.name);
+  item.batchThumbnail=c.toDataURL('image/png');return classifyPixels(ctx.getImageData(0,0,64,64).data,item.name);
  }catch{return 'unknown';}finally{bitmap?.close();}
 }
 export function quickRecipe(action,item){
@@ -67,49 +67,71 @@ export function canStage(item,job){
  if(target==='jpg'&&job.settings.removeBackground)throw Error('JPEG cannot preserve transparency. Choose another output format.');
  return true;
 }
-export function mountBatchWorkspace({getItems,getPreserved,getPending,getPlans,onQuick,onAdvanced,onPreview,onReview,onUnassign,isBusy}){
+export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusions=()=>[],getPlans,onQuick,onAdvanced,onPreview,onReview,onUnassign,isBusy}){
  const el=document.createElement('section');el.className='smart-batch';
- el.innerHTML='<header><div><h2>Build your batch</h2><p>Choose files, assign an operation, then review everything together.</p></div><button type="button" class="button secondary" data-review>Review &amp; export</button></header><nav data-groups aria-label="File groups"></nav><div class="batch-tools"><input type="search" data-search placeholder="Find a file" aria-label="Find a file"><button type="button" data-all>Select visible</button><button type="button" data-none>Clear selection</button><span data-count aria-live="polite"></span></div><div data-list class="batch-list"></div><button data-more type="button" class="text-button">Show more</button><div class="batch-actions"><button type="button" data-action="optimize">Optimize</button><button type="button" data-action="web">Optimize for web</button><button type="button" data-action="vector">Vectorize</button><button type="button" data-action="video">Compress video</button><button type="button" data-advanced>Customize…</button><button type="button" data-unassign>Keep unchanged</button></div><p data-info aria-live="polite"></p>';
+ el.innerHTML='<nav data-groups aria-label="File groups"></nav><div class="batch-toolbar"><div class="batch-tools"><input type="search" data-search placeholder="Search files" aria-label="Find a file"><button type="button" data-all>Select all</button><button type="button" data-none>Clear selection</button></div><span data-count aria-live="polite"></span></div><div class="batch-column-head"><span></span><span>File</span><span>Operation</span><span></span></div><div data-list class="batch-list"></div><button data-more type="button" class="text-button">Show more</button><div class="batch-footer"><div class="batch-context"><strong data-scope></strong><div class="batch-actions"><button type="button" data-action="optimize">Optimize</button><button type="button" data-action="web">For web</button><button type="button" data-action="vector">Vectorize</button><button type="button" data-action="video">Compress video</button><button type="button" data-advanced>Customize…</button><button type="button" data-unassign>Keep unchanged</button></div></div><button type="button" class="button primary" data-review>Review &amp; export</button></div><p data-info aria-live="polite"></p>';
  const q=s=>el.querySelector(s);let group='all',selected=new Set(),limit=80;
  const listItems=()=>getItems().filter(i=>i.kind!=='metadata');
  const groupOf=i=>i.batchGroup||initialGroup(i);
+ const preserved=()=>[...getPreserved().map(e=>({...e,status:'Keep unchanged'})),...getPending().map(e=>({...e,status:'Awaiting optional extraction'}))];
  const matching=()=>listItems().filter(i=>(group==='all'||groupOf(i)===group)&&[i.relative,i.name].filter(Boolean).join(' ').toLowerCase().includes(q('[data-search]').value.toLowerCase()));
  const selectedItems=()=>listItems().filter(i=>selected.has(i.id));
+ const scopeItems=()=>selected.size?selectedItems():matching();
+ const compatible=(action,i)=>!!quickRecipe(action,i);
+ const actionScope=action=>{const scope=scopeItems().filter(i=>compatible(action,i));return action==='vector'&&!selected.size&&group==='all'?scope.filter(i=>groupOf(i)==='logo'||groupOf(i)==='vector'):scope;};
  function updateActions(){
-  const n=selectedItems().length,busy=isBusy(),plans=getPlans();
+  const n=selectedItems().length,busy=isBusy(),plans=getPlans(),scope=scopeItems();
   q('[data-count]').textContent=n+' selected · '+plans.size+' planned';
-  for(const b of el.querySelectorAll('[data-action], [data-advanced], [data-unassign]'))b.disabled=busy||!n;
+  q('[data-scope]').textContent=n?n+' selected file'+(n===1?'':'s'):scope.length?scope.length+' visible media file'+(scope.length===1?'':'s'):'No media selected';
+  for(const b of el.querySelectorAll('[data-action]')){const count=actionScope(b.dataset.action).length;b.hidden=!count;b.disabled=busy||!count;b.title=b.dataset.action==='vector'&&!selected.size&&group==='all'?'Trace likely logos and vector artwork only':'Apply to '+count+' compatible file(s)';}
+  q('[data-advanced]').hidden=!scope.length;q('[data-advanced]').disabled=busy||!scope.length;
+  q('[data-unassign]').hidden=!scope.some(i=>plans.has(i.id));q('[data-unassign]').disabled=busy||!scope.length;
   q('[data-review]').disabled=busy||!plans.size;
-  const docs=getPreserved().filter(e=>/\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|txt|csv|eps|ai)$/i.test(e.name)).length+getPending().length;
-  q('[data-info]').textContent=(docs?docs+' document/artwork source(s) left intact or awaiting explicit extraction. ':'')+'Classification is a suggestion; select any file regardless of its group. Unassigned folder files are copied unchanged.';
+  q('[data-all]').hidden=!matching().length;q('[data-none]').hidden=!n;
+  q('[data-info]').textContent=group==='issues'?'These files were not imported. Review their individual reasons.':group==='preserved'?'Folder files remain intact when exporting a complete copy. Individually added documents can be extracted explicitly.':'Groups are suggestions. Select any file to override the recommended operation.';
  }
+ function showGroup(id){group=id;limit=80;selected.clear();q('[data-search]').value='';render();}
  function render(){
-  const items=listItems(),plans=getPlans();el.hidden=!items.length&&!getPending().length&&!getPreserved().length;
-  selected=new Set([...selected].filter(id=>items.some(i=>i.id===id)));
-  for(const id of plans.keys())if(!items.some(i=>i.id===id))plans.delete(id);
-  const groups=[['all','All media',items.length],...Object.entries(groupLabels).map(([id,label])=>[id,label,items.filter(i=>groupOf(i)===id).length]).filter(x=>x[2])];
+  const items=listItems(),plans=getPlans(),kept=preserved(),issues=getExclusions();el.hidden=!items.length&&!kept.length&&!issues.length;
+  const ids=new Set(items.map(i=>i.id));selected=new Set([...selected].filter(id=>ids.has(id)));
+  for(const id of plans.keys())if(!ids.has(id))plans.delete(id);
+  const groups=[['all','Media',items.length],...Object.entries(groupLabels).map(([id,label])=>[id,label.replace('Likely ','').replace(' photographs',' photos'),items.filter(i=>groupOf(i)===id).length]).filter(x=>x[2]),['preserved','Preserved files',kept.length],['issues','Import issues',issues.length]].filter(x=>x[2]||x[0]==='all');
   if(!groups.some(x=>x[0]===group))group='all';
-  q('[data-groups]').replaceChildren(...groups.map(([id,label,n])=>{const b=document.createElement('button');b.type='button';b.textContent=label+' · '+n;b.setAttribute('aria-pressed',String(group===id));b.onclick=()=>{group=id;limit=80;render();};return b;}));
-  const matches=matching();
-  q('[data-list]').replaceChildren(...matches.slice(0,limit).map(i=>{
-   const row=document.createElement('div');row.className='batch-file';
+  q('[data-groups]').replaceChildren(...groups.map(([id,label,n])=>{const b=document.createElement('button');b.type='button';const name=document.createElement('span'),count=document.createElement('span');name.textContent=label;count.textContent=n;count.className='batch-group-count';b.append(name,count);b.setAttribute('aria-pressed',String(group===id));b.onclick=()=>showGroup(id);return b;}));
+  const term=q('[data-search]').value.toLowerCase(),matches=matching();
+  const entries=group==='preserved'?kept:group==='issues'?issues:[];
+  const visibleEntries=entries.filter(e=>[e.root,e.name,e.reason,e.status].filter(Boolean).join(' ').toLowerCase().includes(term));
+  const list=q('[data-list]'),scroll=list.scrollTop;list.replaceChildren();
+  if(group==='preserved'||group==='issues'){
+   for(const e of visibleEntries.slice(0,limit)){
+    const row=document.createElement('div');row.className='batch-preserved';
+    const glyph=document.createElement('span');glyph.className='batch-thumb document-thumb';glyph.textContent=(e.name.split('.').at(-1)||'FILE').slice(0,5).toUpperCase();
+    const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');title.textContent=e.name;title.title=[e.root,e.name].filter(Boolean).join(' / ');detail.textContent=[e.root,e.reason].filter(Boolean).join(' · ');name.append(title,detail);
+    const status=document.createElement('span');status.className='batch-assignment';status.textContent=e.status||'Not added';row.append(glyph,name,status);list.append(row);
+   }
+  }else for(const i of matches.slice(0,limit)){
+   const row=document.createElement('div');row.className='batch-file';row.dataset.selected=String(selected.has(i.id));
    const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(i.id);check.setAttribute('aria-label','Select '+i.name);
-   check.onchange=()=>{if(check.checked)selected.add(i.id);else selected.delete(i.id);updateActions();};
-   const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');
-   title.textContent=i.relative||i.name;detail.textContent=groupLabels[groupOf(i)]+' · '+i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';name.append(title,detail);
-   const plan=document.createElement('span');plan.className='batch-assignment';plan.textContent=plans.get(i.id)?.recipe.name||'Unassigned';
-   const preview=document.createElement('button');preview.type='button';preview.textContent=plans.get(i.id)?.settings.format==='svg'?'Preview SVG':'Preview / edit';preview.setAttribute('aria-label',plans.get(i.id)?.settings.format==='svg'?'Preview SVG for '+i.name:'Preview / edit');preview.onclick=()=>onPreview(i);
-   row.append(check,name,plan,preview);return row;
-  }));
-  q('[data-more]').hidden=matches.length<=limit;updateActions();
+   check.onchange=()=>{if(check.checked)selected.add(i.id);else selected.delete(i.id);row.dataset.selected=String(check.checked);updateActions();};
+   const name=document.createElement('button');name.type='button';name.className='batch-filename';name.onclick=()=>onPreview(i);
+   const thumb=document.createElement('span');thumb.className='batch-thumb';
+   if(i.batchThumbnail||i.url){const img=document.createElement('img');img.src=i.batchThumbnail||i.url;img.alt='';thumb.append(img);}else thumb.textContent=i.format.toUpperCase();
+   const copy=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('span');
+   title.textContent=i.relative||i.name;title.title=title.textContent;detail.textContent=groupLabels[groupOf(i)]+' · '+i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';copy.append(title,detail);name.append(thumb,copy);
+   const plan=document.createElement('span');plan.className='batch-assignment';plan.dataset.assigned=String(plans.has(i.id));plan.textContent=plans.get(i.id)?.recipe.name||'Not set';
+   const preview=document.createElement('button');preview.type='button';preview.className='batch-preview';preview.textContent='Inspect ›';preview.setAttribute('aria-label',plans.get(i.id)?.settings.format==='svg'?'Preview SVG for '+i.name:'Preview / edit');preview.onclick=()=>onPreview(i);
+   row.append(check,name,plan,preview);list.append(row);
+  }
+  if(!list.childElementCount){const empty=document.createElement('p');empty.className='batch-empty';empty.textContent='No matching files';list.append(empty);}
+  list.scrollTop=scroll;q('[data-more]').hidden=(group==='preserved'||group==='issues'?visibleEntries.length:matches.length)<=limit;updateActions();
  }
  q('[data-search]').oninput=()=>{limit=80;render();};
  q('[data-more]').onclick=()=>{limit+=80;render();};
  q('[data-all]').onclick=()=>{matching().forEach(i=>selected.add(i.id));render();};
  q('[data-none]').onclick=()=>{selected.clear();render();};
- for(const b of el.querySelectorAll('[data-action]'))b.onclick=()=>{onQuick(b.dataset.action,selectedItems());render();};
- q('[data-unassign]').onclick=()=>{onUnassign(selectedItems());render();};
- q('[data-advanced]').onclick=()=>onAdvanced(selectedItems());
+ for(const b of el.querySelectorAll('[data-action]'))b.onclick=()=>{onQuick(b.dataset.action,actionScope(b.dataset.action));render();};
+ q('[data-unassign]').onclick=()=>{onUnassign(scopeItems());render();};
+ q('[data-advanced]').onclick=()=>onAdvanced(scopeItems());
  q('[data-review]').onclick=onReview;
- return {el,render,reset(){selected.clear();group='all';limit=80;q('[data-search]').value='';render();}};
+ return {el,render,showGroup,reset(){selected.clear();group='all';limit=80;q('[data-search]').value='';render();}};
 }

@@ -95,3 +95,80 @@
 #batch-stage-controls[hidden]{display:none}
 #batch-stage-controls p{font-size:12px;color:var(--muted);line-height:1.4}
 @media(max-width:850px){.smart-batch{padding:12px}.batch-file{grid-template-columns:auto minmax(0,1fr) auto}.batch-assignment{grid-column:2}.batch-file button{grid-column:3;grid-row:1/3}}
+
+/* Convert 3: one browser, one action bar, independent inspector. */
+:root[data-product=convert][data-guided=home] .app-shell{grid-template-columns:minmax(0,1fr)}
+:root[data-product=convert][data-guided=home] .app-shell>.sidebar{display:none}
+:root[data-product=convert][data-guided=home] #sidebar-toggle{visibility:hidden}
+:root[data-product=convert][data-guided=home] #processing-workspace{padding:0;gap:0;background:var(--bg)}
+:root[data-product=convert] .convert-guide{box-sizing:border-box;width:100%;max-width:1080px;padding:28px 36px 18px;margin:0 auto;gap:0}
+:root[data-product=convert] .convert-guide[data-has-files=false]{max-width:700px;margin:auto;padding:40px}
+.launch-brand{display:flex;align-items:center;gap:10px;margin-bottom:20px;color:var(--accent-ink);font-size:12px;font-weight:700;letter-spacing:1.5px}
+.launch-brand img{width:44px;height:44px;object-fit:contain}
+.convert-guide[data-has-files=true] .launch-brand{display:none}
+:root[data-product=convert] .guide-title{position:relative;margin:0 0 20px}
+:root[data-product=convert] .guide-title h1{font-size:clamp(28px,4vw,42px);line-height:1.1;letter-spacing:-1.5px;margin:0 0 8px}
+:root[data-product=convert] .guide-title p{font-size:14px;line-height:1.5;max-width:85%;margin:0 0 8px}
+.guide-utility{display:flex;gap:8px;position:absolute;top:0;right:0}
+.guide-utility .button{width:auto;min-height:32px;padding:6px 13px;border-radius:999px;font-size:12px}
+.guide-utility [hidden]{display:none}
+.convert-guide[data-has-files=false] .guide-utility{position:static;margin-top:14px}
+:root[data-product=convert] .guide-drop{margin:12px 0 22px;padding:26px;border-radius:24px;border:1px dashed var(--faint);min-height:200px;background:var(--surface)}
+:root[data-product=convert] .guide-drop>div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+:root[data-product=convert] .guide-drop .button{width:auto;min-height:38px;padding:8px 20px;border-radius:999px;font-size:13px}
+:root[data-product=convert] .guide-drop strong{font-size:16px}
+:root[data-product=convert] .convert-guide[data-has-files=true] .guide-drop{order:0;min-height:0;padding:0;border:0;margin:0 0 16px;background:transparent!important;justify-content:flex-end}
+.convert-guide[data-has-files=true] .guide-drop strong{display:none}
+:root[data-product=convert] .guide-actions{order:3;justify-content:center;gap:8px;padding:12px 0;border:0}
+:root[data-product=convert] .guide-actions .button{width:auto;border:0;background:transparent;color:var(--muted);font-size:13px;border-radius:999px;padding:8px 14px}
+:root[data-product=convert] .guide-actions .button:hover{background:var(--raised);color:var(--ink)}
+:root[data-product=convert] .guide-plan{order:4;margin:0;text-align:center;color:var(--muted);font-size:12px}
+.guide-workflows{order:2;margin:12px 0 0;border:0}
+.guide-workflows[hidden]{display:none}
+.guide-workflows>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);padding:10px 4px}
+.guide-workflows[open]>summary{margin-bottom:12px;color:var(--ink)}
+:root[data-product=convert] .smart-batch{order:1;display:grid;grid-template-columns:minmax(0,1fr);gap:0;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:0;margin:0;overflow:hidden}
+:root[data-product=convert] .smart-batch[hidden]{display:none}
+.smart-batch nav{display:flex;gap:5px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+.smart-batch nav button{display:flex;gap:7px;align-items:center;border:0;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;background:transparent;color:var(--muted)}
+.smart-batch nav button[aria-pressed=true]{background:var(--soft);color:var(--accent-ink)}
+.batch-group-count{font-size:11px;opacity:.8}
+.batch-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+.batch-toolbar>span{color:var(--muted);font-size:12px;white-space:nowrap}
+.batch-tools{flex:1;gap:5px;min-width:0}
+.batch-tools input{max-width:300px;font-size:13px;border-radius:999px;padding:8px 14px;background:var(--raised);border:0}
+.batch-tools button,.batch-actions button{border:0;background:var(--raised);border-radius:999px;padding:8px 13px;font-size:12px;color:var(--ink)}
+.batch-column-head{display:grid;grid-template-columns:24px minmax(0,1fr) 160px 90px;gap:12px;padding:6px 16px;font-size:11px;font-weight:600;color:var(--muted)}
+.batch-list{display:block;max-height:clamp(180px,37vh,420px);min-height:88px;overflow:auto;background:transparent;border-radius:0;padding:0 8px}
+.batch-file,.batch-preserved{display:grid;grid-template-columns:24px minmax(0,1fr) 160px 90px;gap:12px;align-items:center;min-height:60px;padding:8px;border:0;border-radius:12px}
+.batch-file:hover,.batch-preserved:hover{background:var(--raised)}
+.batch-file[data-selected=true]{background:var(--soft)}
+.batch-file input{width:16px;height:16px;accent-color:var(--accent);justify-self:center}
+.batch-file .batch-filename{display:flex;align-items:center;gap:12px;padding:0;background:transparent;border:0;min-width:0;text-align:left;color:var(--ink)}
+.batch-filename>span:last-child,.batch-preserved>div{min-width:0;display:grid;gap:4px}
+.batch-filename strong,.batch-preserved strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.batch-filename>span:last-child>span,.batch-preserved>div>span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-thumb{width:40px;height:40px;flex:none;border-radius:10px;background:var(--raised);display:grid;place-items:center;overflow:hidden;color:var(--muted);font-size:9px;font-weight:700}
+.batch-thumb img{width:100%;height:100%;object-fit:contain}
+.batch-assignment{max-width:none;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.batch-assignment[data-assigned=true]{color:var(--accent-ink);font-weight:600}
+.batch-file .batch-preview{border:0;background:transparent;color:var(--accent-ink);padding:8px 0;font-size:12px;font-weight:600;text-align:right}
+.batch-preserved{grid-template-columns:40px minmax(0,1fr) 160px 90px}
+.batch-preserved .batch-assignment{grid-column:3/5}
+.batch-empty{padding:18px;text-align:center}
+.smart-batch [data-more]{margin:8px auto;font-size:12px}
+.batch-footer{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:16px;border-top:1px solid var(--line);background:var(--surface)}
+.batch-context{min-width:0;display:grid;gap:7px}
+.batch-context strong{font-size:12px;font-weight:600;color:var(--muted)}
+.batch-actions{gap:5px}
+.batch-actions button:hover,.batch-tools button:hover{background:var(--soft);color:var(--accent-ink)}
+.smart-batch .batch-footer [data-review]{flex:none;width:auto;min-height:40px;border-radius:999px;padding:9px 18px;font-size:13px}
+.smart-batch [data-info]{padding:0 16px 12px;font-size:12px;color:var(--muted)}
+.smart-batch [hidden],.convert-guide [hidden]{display:none!important}
+:root[data-product=convert] .import-report{border-radius:24px;padding:24px}
+:root[data-product=convert] .import-report li{border:0;padding:12px;border-radius:12px}
+:root[data-product=convert] .import-report li:nth-child(odd){background:var(--raised)}
+:root[data-product=convert] .import-report li strong{font-size:14px}
+:root[data-product=convert] .import-report li span{font-size:13px}
+:root[data-product=convert] .settings-footer .button,:root[data-product=convert] .header-actions .button{border-radius:999px}
+@media(max-width:760px){:root[data-product=convert] .convert-guide{padding:20px}.guide-utility{position:static;margin-top:10px}.batch-file,.batch-column-head{grid-template-columns:20px minmax(0,1fr) 100px 65px;gap:7px}.batch-file button{grid-row:auto;grid-column:auto}.batch-file .batch-assignment{grid-column:auto}.batch-preserved{grid-template-columns:40px minmax(0,1fr) 100px}.batch-preserved .batch-assignment{grid-column:3}.batch-footer{flex-wrap:wrap}.batch-toolbar{flex-wrap:wrap}.batch-filename>span:last-child>span{font-size:11px}.batch-thumb{width:34px;height:34px}}
