@@ -201,3 +201,54 @@
 .convert-settings-scroll .about-reader pre{font-size:12px}
 .convert-settings-dialog button:focus-visible,.convert-settings-dialog input:focus-visible,.convert-settings-dialog select:focus-visible,.convert-settings-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:730px){.convert-settings-shell{grid-template-columns:165px minmax(0,1fr)}.convert-settings-nav{padding:17px 8px}.convert-settings-nav>header img{width:25px;height:25px}.convert-settings-nav>header strong{font-size:13px}.convert-settings-nav nav button{padding:10px 8px;font-size:12px;gap:7px}.convert-settings-heading{padding:20px 19px 12px}.convert-settings-heading h1{font-size:24px}.convert-settings-scroll{padding:0 19px 20px}.convert-settings-scroll .pref-row{flex-wrap:wrap;gap:12px}.convert-settings-scroll .pref-row>span:first-child{flex-basis:100%}.convert-settings-scroll .pref-row select{max-width:100%}.convert-theme-grid{gap:7px}.theme-sample{height:65px}}
+
+/* Empty-state workspace: preserve the original brand and artwork, but give
+   useful shortcuts their own responsive area instead of expanding dead space. */
+:root[data-product=convert] .convert-workspace[data-has-files=false]{
+ display:grid;grid-template-columns:minmax(0,1.26fr) minmax(280px,.84fr);
+ grid-template-rows:auto minmax(0,1fr) auto;align-content:start;align-items:stretch;
+ width:100%;max-width:1360px;min-height:100%;margin:0 auto;padding:clamp(25px,3.4vw,52px);gap:clamp(20px,2.6vw,34px);
+}
+.convert-workspace[data-has-files=false] .convert-topbar{grid-column:1/-1}
+.convert-workspace[data-has-files=false] .guide-title h1{font-size:clamp(34px,4.3vw,52px)}
+.convert-workspace[data-has-files=false] .guide-title p{max-width:630px}
+.convert-workspace[data-has-files=false] .launch-brand{margin-bottom:17px}
+.convert-workspace[data-has-files=false] .guide-drop{
+ grid-column:1;grid-row:2;align-self:stretch;min-height:340px;
+ margin:0;gap:23px;padding:clamp(24px,4vw,48px);
+}
+.convert-workspace[data-has-files=false] .launch-art{transform:scale(1.2);margin:12px 0}
+.convert-workspace[data-has-files=false] .drop-copy strong{font-size:clamp(17px,2vw,22px);letter-spacing:-.35px}
+.convert-workspace[data-has-files=false] .drop-copy>span{font-size:14px;line-height:1.5}
+.launch-shortcuts{grid-column:2;grid-row:2;min-width:0;display:flex;flex-direction:column;gap:15px;align-self:start}
+.launch-shortcuts[hidden]{display:none}
+.launch-shortcuts-heading h2{font-size:21px;letter-spacing:-.45px;margin:0 0 5px}
+.launch-shortcuts-heading p{font-size:13px;color:var(--muted);margin:0}
+.launch-tools{display:grid;gap:5px}
+.launch-tools button{
+ display:flex;align-items:center;gap:12px;min-width:0;min-height:61px;padding:9px 11px;
+ border:0;border-radius:16px;background:var(--surface);color:var(--ink);text-align:left;
+}
+.launch-tools button:hover{background:var(--soft)}
+.launch-tool-icon{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;background:var(--raised);color:var(--accent-ink)}
+.launch-tool-icon svg{width:20px;height:20px}
+.launch-tool-copy{display:grid;gap:4px;min-width:0;flex:1}
+.launch-tool-copy strong{font-size:13px;font-weight:650}
+.launch-tool-copy small{font-size:12px;line-height:1.3;color:var(--muted)}
+.launch-tool-arrow{display:grid;place-items:center;color:var(--muted);flex:none}
+.launch-tool-arrow svg{width:16px;height:16px}
+.launch-tools button:focus-visible,.launch-create-workflow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.launch-workflow-host:empty{display:none}
+.launch-workflow-host{display:grid;gap:14px}
+.launch-workflow-host .guide-section{margin:0}
+.launch-workflow-host .guide-section h2{font-size:15px;margin:0 0 9px}
+.launch-workflow-host .intent-list{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.launch-workflow-host .intent-choice{border:0;border-radius:14px;padding:12px 14px}
+.launch-workflow-host .intent-choice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.launch-create-workflow{display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--accent-ink);font-size:13px;font-weight:600;text-align:left;padding:7px 4px}
+.launch-create-workflow svg{width:16px;height:16px}
+.convert-workspace[data-has-files=false] .convert-bottom{grid-column:1/-1;grid-row:3;align-self:end}
+.convert-workspace[data-has-files=false] .guide-actions [data-details],.convert-workspace[data-has-files=false] .guide-actions [data-new-preset]{display:none}
+@media(min-width:1000px) and (min-height:820px){.convert-workspace[data-has-files=false] .guide-drop{min-height:440px}.launch-tools button{min-height:69px}}
+@media(max-width:780px){:root[data-product=convert] .convert-workspace[data-has-files=false]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto;padding:25px;gap:22px}.convert-workspace[data-has-files=false] .guide-drop{grid-column:1;grid-row:2;min-height:235px;padding:23px}.launch-shortcuts{grid-column:1;grid-row:3}.convert-workspace[data-has-files=false] .convert-bottom{grid-row:4}.launch-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.launch-tools button{min-height:68px}.launch-tool-copy small{font-size:11px}}
+@media(max-width:520px){.launch-tools{grid-template-columns:1fr}.launch-tool-copy small{font-size:12px}.convert-workspace[data-has-files=false] .launch-art{transform:none}.convert-workspace[data-has-files=false] .guide-title h1{font-size:34px}}
