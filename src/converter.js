@@ -58,6 +58,7 @@ function stageAdvanced(){
  if(!editingIds||running||scanning)return;
  try{
   const captured=captureRecipe(workspaceCopy[workspaceMode][0]+' · custom');
+  captured.values['pdf-import-toggle']=false;
   captured.media={images:workspaceMode!=='video',videos:['compress','video'].includes(workspaceMode)};
   const job=jobFromRecipe(captured);
   const chosen=items.filter(i=>editingIds.has(i.id)&&canStage(i,job));
@@ -1229,6 +1230,7 @@ function row(item) {
 }
 async function add(result) {
   pendingPdfs=pendingPdfs.filter(p=>!(result.resolvedPending||[]).includes(p.id));
+ for(const p of preservedFiles)if((result.resolvedPending||[]).includes(p.extractId))delete p.extractId;
   for(const entry of result.pending||[])if(!pendingPdfs.some(p=>p.id===entry.id))pendingPdfs.push(entry);
   if(result.autoPdf&&!activeRecipe){$('pdf-import-toggle').checked=true;if(!['compress','convert','vectorize'].includes(workspaceMode))setWorkspace('convert');}
   if(!activeRecipe&&((result.autoEps&&result.files.every(f=>f.format==='svg'))||(result.autoPdf&&result.files.length&&result.files.every(f=>f.pageArtwork&&f.format==='svg')))&&result.files.length&&!items.length){setWorkspace('vectorize');$('remove-bg').checked=false;$('format').value='svg';}
@@ -1256,7 +1258,7 @@ async function add(result) {
   notice([result.ignored ? `${result.ignored} individually added file(s) could not be processed.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No optimizable media found. Other folder contents are unchanged.' : ''].filter(Boolean).join(' '));
 }
 async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); if(guided)void analyzeBatch(); } }
-async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',$('pdf-import-toggle').checked)); }
+async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',!(guided&&guide&&!guide.hidden)&&$('pdf-import-toggle').checked)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
 document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{if(planReview){planReview=false;editingIds=null;}setWorkspace(el.dataset.workspace);showGuide(false);});
 $('compare-slider').oninput=updatePreviewSplit;
@@ -1848,7 +1850,7 @@ function applyRecipe(p){
  document.querySelector('[name="bg-mode"][value="'+p.bgMode+'"]').checked=true;
  for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
  $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
- if(!editingIds&&!planReview&&$('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
+ if(!loadingPreviewRecipe&&!editingIds&&!planReview&&$('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
  if($('format').value!=='svg')quality();refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
 }
 const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);

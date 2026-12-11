@@ -2,6 +2,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {createDocumentImporter,retryFileOperation}=require('./document-import.cjs');
 const {documentSelection}=require('./document-selection.cjs');
+const {inspectDocument}=require('./document-hints.cjs');
 const {supported,videoSupported,saveUnique}=require('./files.cjs');
 const {VIDEO_LIMIT,processVideo}=require('./video.cjs');
 const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf}=require('./ffmpeg.cjs');
@@ -9,7 +10,7 @@ const {exclusionReason,scanFolder,prepareBatch,saveFolderImage,verifyFile,finger
 const {registerMetadataHandlers}=require('./metadata-service.cjs');
 // One media session per application process. No renderer or editor dependencies.
 function createMediaService({app,dialog,shell,getWindow,operations}){
-const documentImporter=createDocumentImporter(),pendingDocuments=new Map();
+const documentImporter=createDocumentImporter(),pendingDocuments=new Map(),folderDocuments=new Map();
 const inputs = new Map();
 const roots = new Map();
 let outputFolder = null;
@@ -53,7 +54,17 @@ async function register(paths, metadataOnly=false,extractPdf=false) {
         const root = await scanFolder(file);
         roots.set(root.id, root); addedRoots.push({ id: root.id, name: root.name, images: root.images, videos: root.videos, preserved: root.preserved.length });
         for (const entry of root.entries) if (entry.image || entry.video) addEntry(entry, root);
-        skipped += root.skipped; for(const e of root.exclusions) exclusions.push({...e,root:root.name}); for(const e of root.preserved) preserved.push({...e,root:root.name,rootId:root.id});
+        skipped += root.skipped; for(const e of root.exclusions) exclusions.push({...e,root:root.name});
+        const entriesByName=new Map(root.entries.map(entry=>[entry.relative,entry]));let inspected=0;
+        for(const record of root.preserved){
+          const entry=entriesByName.get(record.name),out={...record,root:root.name,rootId:root.id};
+          if(entry&&!entry.directory&&/\.(pdf|eps|ai)$/i.test(entry.path)&&entry.snapshot.size<=128*1024*1024){
+            const id=randomUUID();folderDocuments.set(id,entry);out.extractId=id;
+            if(inspected++<80)out.documentHint=await inspectDocument(entry);
+            else out.documentHint='Document or artwork · contents unverified';
+          }
+          preserved.push(out);
+        }
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf|ai)$/i.test(file)){
         if(!extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': Document exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'Document exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
         const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
@@ -87,7 +98,17 @@ function registerHandlers(handle){
     if (!Array.isArray(paths) || paths.length > 10000 || paths.some(p => typeof p !== 'string')) throw new Error('Invalid file list.');
     return register(paths,metadataOnly===true,extractPdf===true);
   });
-  handle('extract-pending-pdfs',async ids=>{if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)))throw Error('Invalid PDF selection.');const paths=ids.map(id=>pendingDocuments.get(id));const result=await register(paths,false,true);return result;});
+  handle('extract-pending-pdfs',async ids=>{
+    if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)&&!folderDocuments.has(id)))throw Error('Invalid PDF selection.');
+    const selected=[...new Set(ids)],paths=[];
+    for(const id of selected){
+      const entry=folderDocuments.get(id);if(entry)await verifyFile(entry);
+      paths.push(entry?.path||pendingDocuments.get(id));
+    }
+    const result=await register([...new Set(paths)],false,true);
+    for(const id of selected){const entry=folderDocuments.get(id);if(entry&&result.files.some(f=>f.key?.startsWith(entry.path+'::'))){folderDocuments.delete(id);result.resolvedPending.push(id);}}
+    return result;
+  });
   handle('read-image', async id => {
     if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
     const entry = inputs.get(id);
@@ -103,7 +124,7 @@ function registerHandlers(handle){
     // Removing a media item excludes it from processing, not from the folder copy.
     // Folder manifests remain until the batch is explicitly cleared.
   });
-  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); await documentImporter.clear(); });
+  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); folderDocuments.clear(); await documentImporter.clear(); });
   handle('begin-batch', async ({ ids, mode, maxBytes, maxBytesById }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');

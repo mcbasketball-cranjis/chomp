@@ -133,10 +133,10 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
   for(const e of entries.slice(0,Math.max(0,limit-fileRows.length))){
    const row=document.createElement('div');row.className='batch-preserved';
    const glyph=document.createElement('span');glyph.className='batch-thumb document-thumb';glyph.textContent=(e.name.split('.').at(-1)||'FILE').slice(0,5).toUpperCase();
-   const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');title.textContent=e.name;title.title=[e.root,e.name].filter(Boolean).join(' / ');detail.textContent=[e.root,e.reason].filter(Boolean).join(' · ');name.append(title,detail);
+   const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');title.textContent=e.name;title.title=[e.root,e.name].filter(Boolean).join(' / ');detail.textContent=[e.root,e.documentHint||e.reason].filter(Boolean).join(' · ');name.append(title,detail);
    const status=document.createElement('span');status.className='batch-assignment';status.textContent=e.status;
    row.append(glyph,name,status);
-   if(e.pending&&onExtract){const b=document.createElement('button');b.type='button';b.className='batch-preview';b.textContent='Extract';b.disabled=isBusy();b.onclick=()=>onExtract([e.id]);row.append(b);}
+   if((e.pending||e.extractId)&&onExtract){const b=document.createElement('button');b.type='button';b.className='batch-preview';b.textContent='Extract';b.title='Create separate artwork files; keep the original document unchanged';b.disabled=isBusy();b.onclick=()=>onExtract([e.extractId||e.id]);row.append(b);}
    list.append(row);
   }
   if(!list.childElementCount){const empty=document.createElement('p');empty.className='batch-empty';empty.textContent='No matching files';list.append(empty);}
