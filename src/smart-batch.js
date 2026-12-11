@@ -98,7 +98,7 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getPlans,o
    const name=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');
    title.textContent=i.relative||i.name;detail.textContent=groupLabels[groupOf(i)]+' · '+i.format.toUpperCase()+' · '+(i.size/1024).toFixed(0)+' KB';name.append(title,detail);
    const plan=document.createElement('span');plan.className='batch-assignment';plan.textContent=plans.get(i.id)?.recipe.name||'Unassigned';
-   const preview=document.createElement('button');preview.type='button';preview.textContent='Preview / edit';preview.onclick=()=>onPreview(i);
+   const preview=document.createElement('button');preview.type='button';preview.textContent=plans.get(i.id)?.settings.format==='svg'?'Preview SVG':'Preview / edit';preview.setAttribute('aria-label',plans.get(i.id)?.settings.format==='svg'?'Preview SVG for '+i.name:'Preview / edit');preview.onclick=()=>onPreview(i);
    row.append(check,name,plan,preview);return row;
   }));
   q('[data-more]').hidden=matches.length<=limit;updateActions();

@@ -28,7 +28,7 @@ export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp
 const $ = id => document.getElementById(id);
 let guide=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
 const recentKey='chomp.convert.recents.v1';
-const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,analysisRunning=false;
+const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,analysisRunning=false,loadingPreviewRecipe=false;
 async function analyzeBatch(){
  if(!guided||!api||analysisRunning)return;
  analysisRunning=true;
@@ -47,9 +47,9 @@ function configureBatch(selection){
  if(running||scanning||!selection.length)return;
  editingIds=new Set(selection.map(i=>i.id));planReview=false;
  const first=selection[0],existing=batchPlans.get(first.id);
- if(existing)applyRecipe(existing.recipe);
- else setWorkspace(selection.every(i=>i.kind==='video')?'video':selection.every(i=>i.batchGroup==='logo'||i.batchGroup==='vector')?'vectorize':'compress');
- selectItem(first);showGuide(false);buttonState();
+ showGuide(false);
+ openBatchPreview(first,existing?.recipe,selection.every(i=>i.kind==='video')?'video':selection.every(i=>i.batchGroup==='logo'||i.batchGroup==='vector')?'vectorize':'compress');
+ buttonState();
 }
 function stageAdvanced(){
  if(!editingIds||running||scanning)return;
@@ -63,12 +63,24 @@ function stageAdvanced(){
   showGuide(true);buttonState();
  }catch(e){notice(e.message);}
 }
+// Hydrate one file's complete recipe without rendering intermediate states.
+function openBatchPreview(item,recipe,fallback='compress'){
+ if(!item||running||scanning)return;
+ loadingPreviewRecipe=true;
+ try{
+  selectItem(item);
+  if(recipe)applyRecipe(recipe);else setWorkspace(fallback);
+ }finally{loadingPreviewRecipe=false;}
+ const target=$('format').value==='original'?item.format:$('format').value;
+ if(target==='svg')$('result-view').click();
+ queuePreview();buttonState();
+}
 function reviewBatch(){
  if(running||scanning||!batchPlans.size)return;
  editingIds=null;planReview=true;
  if(isFolderBatch())document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
  const first=items.find(i=>batchPlans.has(i.id));if(!first)return;
- applyRecipe(batchPlans.get(first.id).recipe);selectItem(first);showGuide(false);buttonState();
+ showGuide(false);openBatchPreview(first,batchPlans.get(first.id).recipe);
 }
 
 function recentRecipes(){try{return parseRecipes(localStorage.getItem(recentKey)||'{"version":1,"presets":[]}');}catch{return [];}}
@@ -317,7 +329,7 @@ function vectorSignature(){
   });
 }
 function currentVectorEditor(item=selectedItem()){
-  if (!item || !item.vectorEditor || item.vectorEditor.signature!==vectorSignature()) return null;
+  if (!item || !item.vectorEditor || item.vectorEditor.signature!==vectorSignature() || ($('format').value!=='svg'&& !($('format').value==='original'&&item.format==='svg'))) return null;
   return item.vectorEditor.doc;
 }
 function closeVectorEditor(){
@@ -909,7 +921,7 @@ function selectItem(item){
   if(item)queuePreview();
 }
 function queuePreview(){
-  if(!selectedItem()||!api||running||scanning)return;
+  if(loadingPreviewRecipe||!selectedItem()||!api||running||scanning)return;
   const item=selectedItem();
   if(item.kind==='video'){
     stopPreview();releasePreviewUrls();
@@ -926,10 +938,10 @@ function queuePreview(){
     return;
   }
   $('video-preview').hidden=true;
-  if(item.vectorEditor && item.vectorEditor.signature!==vectorSignature()){
-    delete item.vectorEditor;
+  const target=$('format').value==='original'?item.format:$('format').value;
+  if(target==='svg'&&item.vectorEditor && item.vectorEditor.signature!==vectorSignature()&&editorActive){
     closeVectorEditor();
-    notice('Tracing settings changed. Previous shape edits were cleared.');
+    notice('Tracing settings changed. The previous edited trace is retained until a new edit is made.');
   }
   sampleContext=null;sampleCanvas=null;sampleImageId=null;
   stopPreview();$('preview-status').textContent='Rendering…';
@@ -971,7 +983,7 @@ async function renderPreview(){
     if(token!==previewVersion||running){bitmap?.close();return;}
     const local=new Worker(new URL('./codec.worker.js',import.meta.url),{type:'module'});
     previewWorker=local;
-    local.onmessage=({data:result})=>{
+    local.onmessage=async ({data:result})=>{
       if(token!==previewVersion)return;
       previewWorker=null;local.terminate();
       if(result.error){
@@ -1003,7 +1015,14 @@ async function renderPreview(){
         }
       }
       previewResultUrl=URL.createObjectURL(new Blob([result.bytes],{type:MIME[target]}));
-      $('result-img').src=previewResultUrl;$('result-img').hidden=false;
+      const resultImage=$('result-img');resultImage.src=previewResultUrl;resultImage.hidden=false;
+      try{await resultImage.decode();}catch{
+        if(token!==previewVersion)return;
+        editorPending=false;resultImage.hidden=true;
+        $('preview-status').textContent='Could not display the '+target.toUpperCase()+' preview. Try a different tracing setting.';
+        buttonState();return;
+      }
+      if(token!==previewVersion||selectedId!==item.id||running)return;
       $('metric-output').textContent=bytes(result.bytes.byteLength);
       const percent=Math.round((1-result.bytes.byteLength/item.size)*100);
       $('metric-savings').textContent=percent>=0?percent+'% smaller':Math.abs(percent)+'% larger';
@@ -1141,7 +1160,17 @@ function buttonState() {
 function row(item) {
   const el=document.createElement('div');el.className='image-row';el.dataset.id=item.id;
   el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label','Preview '+item.name);
-  const preview=()=>{if(running)return;if(planReview&&batchPlans.has(item.id))applyRecipe(batchPlans.get(item.id).recipe);selectItem(item);};
+  const preview=()=>{
+    if(running||scanning)return;
+    if(guided&&guide&&!guide.hidden){configureBatch([item]);return;}
+    if(planReview){
+      const job=batchPlans.get(item.id);
+      if(!job){notice('This file is not in the current plan. Return to the batch to inspect or assign it.');return;}
+      openBatchPreview(item,job.recipe);return;
+    }
+    if(editingIds&&!editingIds.has(item.id)){configureBatch([item]);return;}
+    selectItem(item);
+  };
   el.onclick=preview;
   el.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===el){e.preventDefault();preview();}};
   const thumb = document.createElement('div'); thumb.className = 'thumbnail'; thumb.innerHTML = icon(item.kind==='video'?'video':'image');
@@ -1519,10 +1548,12 @@ $('trace-reset').onclick=()=>{
 };
 $('format').onchange = () => {
   const format = $('format').value;
-  const svgPassthrough = format === 'svg' && items.length > 0 && items.every(item => item.format === 'svg');
+  const scope=editingIds?items.filter(i=>editingIds.has(i.id)):planReview&&selectedItem()?[selectedItem()]:items;
+  const images=scope.filter(item=>item.kind!=='video'&&item.kind!=='metadata');
+  const svgPassthrough = format === 'svg' && images.length > 0 && images.every(item => item.format === 'svg');
   const lossless = format === 'png' || format === 'svg' || format === 'ico' ||
-    (format === 'original' && items.length > 0 && items.every(item => ['png','svg','ico'].includes(item.format)));
-  const opaque = format === 'jpg' || (format === 'original' && items.some(item => item.format === 'jpg'));
+    (format === 'original' && images.length > 0 && images.every(item => ['png','svg','ico'].includes(item.format)));
+  const opaque = format === 'jpg' || (format === 'original' && images.some(item => item.format === 'jpg'));
   // Preserve each workspace's last valid non-destructive output format.
   if(mode()!=='replace'&&availableFormats().includes(format))
     preferredFormats[workspaceMode]=format;
@@ -1784,7 +1815,7 @@ function applyRecipe(p){
  for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
  $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
  if(!editingIds&&!planReview&&$('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
- quality();refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
+ if($('format').value!=='svg')quality();refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
 }
 const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);
 const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('status').textContent=msg;
