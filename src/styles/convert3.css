@@ -290,3 +290,5 @@
 .inline-trace-resolution select{width:auto;max-width:60%}
 .inline-trace p{font-size:11px;line-height:1.45;color:var(--muted);margin:0}
 .inline-trace:not([hidden])~[data-inspect-hint]{display:none}
+
+.batch-file .batch-filename{position:relative;gap:0}.batch-file:has(.batch-category) .batch-file-focus>span:last-child>span{padding-right:0}.batch-category{font-size:10px;line-height:1.2;margin-top:1px}.batch-file .batch-file-focus>span:last-child{flex:1}.batch-file .batch-file-focus strong{font-size:12px;font-weight:650}.convert-clear-trigger:disabled{opacity:.4;cursor:default}

@@ -175,7 +175,7 @@ function renderGuide(){
  for(const p of [...recipes.filter(p=>p.favorite),...recipes.filter(p=>!p.favorite)].slice(0,6))card(p.name,presetSummary(p),()=>applyRecipe(p),true,saved);
  for(const p of recentRecipes().slice(0,3))card(p.name,presetSummary(p),()=>applyRecipe(p),true,recent);
  guide.querySelector('[data-saved-section]').hidden=!saved.childElementCount;guide.querySelector('[data-recent-section]').hidden=!recent.childElementCount;
- guide.querySelector('[data-details]').hidden=false;guide.querySelector('[data-clear]').hidden=!populated;const folderOutput=guide.querySelector('[data-folder-output]');folderOutput.hidden=!isFolderBatch();guide.querySelector('[data-folder-output-mode]').value=mode()==='images'?'images':'copy';
+ guide.querySelector('[data-details]').hidden=false;guide.querySelector('[data-clear]').hidden=!populated;guide.querySelector('[data-clear]').disabled=running||scanning;const folderOutput=guide.querySelector('[data-folder-output]');folderOutput.hidden=!isFolderBatch();guide.querySelector('[data-folder-output-mode]').value=mode()==='images'?'images':'copy';
  refreshImportReport();refreshInlinePreview();guide.querySelector('[data-plan]').textContent=populated?'Originals stay untouched unless you explicitly choose replacement.':'Private by design. All processing happens on your device.';
 }
 function mountGuide(){
@@ -196,7 +196,7 @@ function mountGuide(){
  for(const field of tracePanel.querySelectorAll('[data-inline-trace-field]')){const update=()=>updateInlineTrace({[field.dataset.inlineTraceField]:field.value});field.addEventListener(field.type==='range'?'input':'change',update);}
  convertWorkspace.q('[data-trace-reset-inline]').onclick=()=>{const item=items.find(i=>i.id===inlineFocusId);updateInlineTrace({'trace-detail':'balanced','trace-mode':item?.batchGroup==='logo'?'logo':'auto','trace-colors':'0','trace-smoothing':'50','trace-corners':'50','trace-cleanup':'50','trace-resolution':'standard'});};
  convertWorkspace.q('[data-trace-edit-shapes]').onclick=()=>{const item=items.find(i=>i.id===inlineFocusId);if(item){configureBatch([item]);$('vector-edit-open').click();}};
- convertWorkspace.q('[data-folder-output-mode]').onchange=e=>{const value=e.target.value;if(!isFolderBatch()||running||scanning)return;document.querySelector('[name="folder-mode"][value="'+value+'"]').checked=true;refreshImportReport();buttonState();};
+ convertWorkspace.q('[data-folder-output-mode]').onchange=e=>{const value=e.target.value;if(!isFolderBatch()||running||scanning)return;document.querySelector('[name="folder-mode"][value="'+value+'"]').checked=true;refreshImportReport();batchPanel.render();buttonState();};
  for(const button of guide.querySelectorAll('[data-launch-tool]'))button.onclick=()=>{if(running||scanning)return;showGuide(false);setWorkspace(button.dataset.launchTool);};
  convertWorkspace.q('[data-launch-preset]').onclick=()=>{if(!running&&!scanning)wizard.open();};
  convertWorkspace.q('[data-inspect-edit]').onclick=()=>{const i=items.find(i=>i.id===inlineFocusId);if(i)configureBatch([i]);};
