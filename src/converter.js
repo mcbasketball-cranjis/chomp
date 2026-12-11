@@ -21,15 +21,60 @@ import {icon} from './app-icons.js';
 import {mountConverterShell} from './converter-shell.js';
 import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './convert-intent.js';
 import {mountIntentQuestions} from './convert-questions.js';
+import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
 const $ = id => document.getElementById(id);
 let guide=null, questions=null, guidedIgnored=0, guidedSkipped=0, importExclusions=[], preservedFiles=[], importReport=null;
 const recentKey='chomp.convert.recents.v1';
+const batchPlans=new Map();let batchPanel=null,editingIds=null,planReview=false,analysisRunning=false;
+async function analyzeBatch(){
+ if(!guided||!api||analysisRunning)return;
+ analysisRunning=true;
+ try{for(const i of items.slice()){
+  if(running||scanning)break;
+  if(i.batchAnalyzed)continue;
+  i.batchGroup=await inspectImage(i,id=>api.readImage(id));i.batchAnalyzed=true;
+  if(guide&&!guide.hidden)batchPanel?.render();
+ }}finally{analysisRunning=false;}
+}
+function stageQuick(action,selection){
+ if(running||scanning)return;
+ let n=0;for(const i of selection){const recipe=quickRecipe(action,i);if(!recipe)continue;const job=jobFromRecipe(recipe);if(canStage(i,job)){batchPlans.set(i.id,job);i.status='ready';n++;}}
+ notice(n?n+' file(s) assigned. Review the plan before exporting.':'No compatible files selected.');
+}
+function configureBatch(selection){
+ if(running||scanning||!selection.length)return;
+ editingIds=new Set(selection.map(i=>i.id));planReview=false;
+ const first=selection[0],existing=batchPlans.get(first.id);
+ if(existing)applyRecipe(existing.recipe);
+ else setWorkspace(selection.every(i=>i.kind==='video')?'video':'compress');
+ selectItem(first);showGuide(false);buttonState();
+}
+function stageAdvanced(){
+ if(!editingIds||running||scanning)return;
+ try{
+  const captured=captureRecipe(workspaceCopy[workspaceMode][0]+' · custom');
+  captured.media={images:workspaceMode!=='video',videos:['compress','video'].includes(workspaceMode)};
+  const job=jobFromRecipe(captured);
+  const chosen=items.filter(i=>editingIds.has(i.id)&&canStage(i,job));
+  if(!chosen.length)throw Error('No compatible files selected for this tool.');
+  for(const i of chosen){batchPlans.set(i.id,job);i.status='ready';}
+  showGuide(true);buttonState();
+ }catch(e){notice(e.message);}
+}
+function reviewBatch(){
+ if(running||scanning||!batchPlans.size)return;
+ editingIds=null;planReview=true;
+ if(isFolderBatch())document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
+ const first=items.find(i=>batchPlans.has(i.id));if(!first)return;
+ applyRecipe(batchPlans.get(first.id).recipe);selectItem(first);showGuide(false);buttonState();
+}
+
 function recentRecipes(){try{return parseRecipes(localStorage.getItem(recentKey)||'{"version":1,"presets":[]}');}catch{return [];}}
 function rememberRecipe(){if(!guided||!presetWorkspaces.includes(workspaceMode))return;try{const p=captureRecipe('Last '+workspaceMode+' workflow');const old=recentRecipes();localStorage.setItem(recentKey,JSON.stringify({version:1,presets:[p,...old.filter(a=>a.workspace!==p.workspace||JSON.stringify(a.values)!==JSON.stringify(p.values))].slice(0,8)}));}catch{}}
-function showGuide(value){if(!guide)return;guide.hidden=!value;document.documentElement.dataset.guided=value?'home':'details';if(value)renderGuide();}
+function showGuide(value){if(!guide)return;guide.hidden=!value;document.documentElement.dataset.guided=value?'home':'details';if(value){editingIds=null;planReview=false;renderGuide();}buttonState();}
 function refreshImportReport(){
  const count=importExclusions.length, kept=preservedFiles.length;
  for(const button of document.querySelectorAll('[data-import-report]')){
@@ -66,7 +111,7 @@ function renderGuide(){
  if(!guide)return;
  const inventory=describeBatch(items,pendingPdfs,folderRoots,guidedIgnored,guidedSkipped);
  guide.querySelector('[data-inventory]').textContent=inventory.summary||'Drop files or folders to see available workflows.';
- const title=guide.querySelector('h1');title.textContent=inventory.total?'What would you like to do?':'What would you like to do?';
+ const title=guide.querySelector('h1');title.textContent=inventory.total?'What would you like to do?':'Start with your files';batchPanel?.render();
  const choices=guide.querySelector('[data-intents]'),saved=guide.querySelector('[data-saved]'),recent=guide.querySelector('[data-recent]');choices.replaceChildren();saved.replaceChildren();recent.replaceChildren();
  guide.dataset.hasFiles=String(inventory.total>0);guide.querySelector('[data-drop-label]').textContent=inventory.total?'Add to this batch':'Drop media or a folder anywhere';guide.querySelector('[data-files]').textContent=inventory.total?'Add files':'Choose files';guide.querySelector('[data-folders]').textContent=inventory.total?'Add folder':'Choose folders';guide.querySelector('[data-files]').classList.toggle('primary',!inventory.total);guide.querySelector('[data-files]').classList.toggle('secondary',!!inventory.total);guide.querySelector('[data-suggestions]').hidden=!inventory.total;
  const media=guide.querySelector('[data-media-chips]');media.replaceChildren();for(const [count,label] of [[inventory.raster,'Images'],[inventory.vectors,'Vectors'],[inventory.videos,'Videos'],[inventory.metadata,'Metadata'],[inventory.pending,'PDFs']]){if(!count)continue;const chip=document.createElement('span');chip.textContent=count+' '+label;media.append(chip);}media.hidden=!inventory.total;
@@ -82,10 +127,14 @@ function mountGuide(){
  questions=mountIntentQuestions({apply:(intent,answer,saveName)=>{const p=intentRecipe(intent,answer);if(saveName&&recipes.length>=100)throw Error('Preset library is full.');applyRecipe(p);if(saveName){persistRecipes([...recipes,cleanRecipe({...p,name:saveName,id:crypto.randomUUID()})]);}showGuide(false);},getFolderMode:()=>mode()});
  guide=document.createElement('section');guide.className='convert-guide';
  guide.innerHTML='<div class="guide-title"><h1>What would you like to do?</h1><p data-inventory></p><div class="guide-media-chips" data-media-chips hidden></div><button type="button" class="text-button import-report-link" data-import-report hidden></button></div><div class="guide-drop"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></svg><strong data-drop-label>Drop media or a folder anywhere</strong><div><button class="button primary" data-files>Choose files</button> <button class="button secondary" data-folders>Choose folders</button></div></div><div class="guide-section" data-suggestions hidden><h2>What do you want to achieve?</h2><div data-intents class="intent-list"></div></div><div class="guide-section" data-saved-section hidden><h2>Your workflows</h2><div data-saved class="intent-list"></div></div><div class="guide-section" data-recent-section hidden><h2>Recently used</h2><div data-recent class="intent-list"></div></div><p data-plan class="guide-plan"></p><div class="guide-actions"><button class="button secondary" data-details>Configure manually</button><button class="button secondary" data-new-preset>Build a personal workflow</button><button class="button secondary" data-library>Manage presets</button></div>';
+ batchPanel=mountBatchWorkspace({getItems:()=>items,getPreserved:()=>preservedFiles,getPending:()=>pendingPdfs,getPlans:()=>batchPlans,onQuick:stageQuick,onAdvanced:configureBatch,onPreview:i=>configureBatch([i]),onReview:reviewBatch,onUnassign:selection=>{for(const i of selection)batchPlans.delete(i.id);},isBusy:()=>running||scanning});
+ guide.querySelector('[data-suggestions]').before(batchPanel.el);
+ const staged=document.createElement('div');staged.id='batch-stage-controls';staged.hidden=true;staged.innerHTML='<p data-scope></p><button type="button" class="button primary" data-stage>Apply settings to selection</button><button type="button" class="button secondary" data-back>Back to batch</button>';
+ $('compress').before(staged);staged.querySelector('[data-stage]').onclick=stageAdvanced;staged.querySelector('[data-back]').onclick=()=>showGuide(true);
  $('processing-workspace').prepend(guide);const reportButton=document.createElement('button');reportButton.type='button';reportButton.className='text-button import-report-link';reportButton.dataset.importReport='';reportButton.hidden=true;$('notice').after(reportButton);mountImportReport();
  const review=document.createElement('p');review.id='intent-review';review.className='hint';review.setAttribute('role','status');$('compress').before(review);buttonState();
  guide.querySelector('[data-files]').onclick=pick;guide.querySelector('[data-folders]').onclick=()=>$('add-folder').click();guide.querySelector('[data-details]').onclick=()=>showGuide(false);guide.querySelector('[data-new-preset]').onclick=()=>wizard.open();guide.querySelector('[data-library]').onclick=()=>openPresets();
- const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='← Workflows';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
+ const home=document.createElement('button');home.type='button';home.className='button secondary';home.textContent='← Batch';home.onclick=()=>{if(!running&&!scanning)showGuide(true);};document.querySelector('.header-actions').prepend(home);
  showGuide(true);
 }
 const api=scopeDesktop(desktop,['shared','media','metadata']);
@@ -192,6 +241,7 @@ function syncOutputFormats(){
 }
 function selectedItem(){return items.find(item=>item.id===selectedId)||null;}
 function eligibleItems(){
+  if(planReview)return items.filter(item=>batchPlans.has(item.id));
   if(activeRecipe&&workspaceMode!=='metadata')return items.filter(item=>matchesRecipe(item,activeRecipe));
   return items.filter(item => workspaceMode==='metadata' ? metadataEligible(item) : item.kind==='metadata' ? false : workspaceMode==='video' ? item.kind==='video' :
     workspaceMode==='compress' ? true : item.kind!=='video');
@@ -1027,12 +1077,12 @@ function updatePreviewSplit(){
 const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 function notice(message) { $('notice').textContent = message; }
 function buttonState() {
-  const containsVideo=!!activeRecipe||items.some(item=>!item.rootId||item.kind==='video'||item.format==='ico');
+  const containsVideo=planReview||!!activeRecipe||items.some(item=>!item.rootId||item.kind==='video'||item.format==='ico');
   if(containsVideo && mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
   const eligible=eligibleItems();
-  $('compress').disabled = running || scanning || editorPending ||
+  $('compress').disabled = running || scanning || editorPending || !!editingIds ||
     (!replacing && !output) || !eligible.length;
   const amount=eligible.length+' file'+(eligible.length===1?'':'s');
   const label=replacing?'Replace original images':
@@ -1041,7 +1091,8 @@ function buttonState() {
     workspaceMode==='convert'?'Convert '+amount:
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
-  $('compress').innerHTML=icon('upload')+' '+label;
+  $('compress').innerHTML=icon('upload')+' '+(planReview?'Export '+amount+' in plan':label);
+  if($('batch-stage-controls')){const panel=$('batch-stage-controls');panel.hidden=!editingIds&&!planReview;panel.querySelector('[data-stage]').hidden=!editingIds;panel.querySelector('[data-stage]').disabled=running||scanning||editorPending||workspaceMode==='metadata';panel.querySelector('[data-back]').disabled=running||scanning;panel.querySelector('[data-scope]').textContent=editingIds?editingIds.size+' selected · Adjust settings, then apply to the selection.':batchPlans.size+' planned files · Settings are saved individually. Choose the output folder to export.';}
   if(guided&&$('intent-review')){const remaining=items.length-eligible.length;const outputMode=mode();$('intent-review').textContent=eligible.length+' selected for this operation'+(remaining?' · '+remaining+' other supported file(s) not processed':'')+(outputMode==='copy'?' · Complete folder copy; '+preservedFiles.length+' other file(s) kept unchanged':outputMode==='replace'?' · WARNING: original files will be replaced':' · Original files retained');}
   $('clear').disabled = running || scanning || (!items.length && !folderRoots.length&&!pendingPdfs.length&&!importExclusions.length);
   $('new-batch').hidden = !items.length && !folderRoots.length&&!pendingPdfs.length&&!importExclusions.length;
@@ -1058,7 +1109,7 @@ function buttonState() {
   $('add-sidebar').disabled=running||scanning;
   document.querySelectorAll('button[data-workspace]').forEach(el=>el.disabled=running);
   $('folder-modes').disabled = running || scanning;
-  $('settings').disabled = running;
+  $('settings').disabled = running || planReview;
   updateProvenanceBanner();
   $('total').textContent = items.length ? `${items.filter(i=>i.kind!=='video').length} image(s) · ${items.filter(i=>i.kind==='video').length} video(s) · ${bytes(items.reduce((s, i) => s + i.size, 0))}` : 'No files added yet';
   $('count').textContent = items.length;
@@ -1078,7 +1129,7 @@ function buttonState() {
     (!replacing && eligible.length && !output) ? 'Choose an output folder.' :
     workspaceMode==='video' && !eligible.length ? 'Add videos to begin.' :
     eligible.some(i=>i.kind==='video') && !videoEngineReady ? 'Video compression unavailable.' : '';
-  if(workspaceMode==='metadata'){$('compress').disabled=running||scanning||!api?.saveMetadataSidecar||!metadataEligible()||!selectedItem()?.metadataRead;$('compress').innerHTML=icon('upload')+' Save XMP sidecar';$('action-note').textContent=metadataEligible()?'Original file is unchanged.':'Select a JPEG, PNG, WebP, AVIF or HEIC image.';}
+  if(workspaceMode==='metadata'&&!planReview){$('compress').disabled=running||scanning||!api?.saveMetadataSidecar||!metadataEligible()||!selectedItem()?.metadataRead;$('compress').innerHTML=icon('upload')+' Save XMP sidecar';$('action-note').textContent=metadataEligible()?'Original file is unchanged.':'Select a JPEG, PNG, WebP, AVIF or HEIC image.';}
   updateMetadataControls();
   $('action-note').hidden = !$('action-note').textContent;
   const editable=workspaceMode==='vectorize' && $('format').value==='svg' &&
@@ -1090,8 +1141,9 @@ function buttonState() {
 function row(item) {
   const el=document.createElement('div');el.className='image-row';el.dataset.id=item.id;
   el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label','Preview '+item.name);
-  el.onclick=()=>{if(!running)selectItem(item);};
-  el.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===el){e.preventDefault();if(!running)selectItem(item);}};
+  const preview=()=>{if(running)return;if(planReview&&batchPlans.has(item.id))applyRecipe(batchPlans.get(item.id).recipe);selectItem(item);};
+  el.onclick=preview;
+  el.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===el){e.preventDefault();preview();}};
   const thumb = document.createElement('div'); thumb.className = 'thumbnail'; thumb.innerHTML = icon(item.kind==='video'?'video':'image');
   const info = document.createElement('div'); info.className = 'image-info';
   const name = document.createElement('strong'); name.textContent = item.rootId ? item.relative : item.name; name.title = item.relative || item.name;
@@ -1100,7 +1152,7 @@ function row(item) {
   const status = document.createElement('span'); status.className = 'status'; status.textContent = 'Ready';
   const remove = document.createElement('button'); remove.className = 'remove'; remove.innerHTML = icon('x'); remove.setAttribute('aria-label', `Remove ${item.name}`);
   remove.onclick=async e=>{e.stopPropagation();if(running)return;
-    items=items.filter(i=>i!==item);await api.forgetImages([item.id]);
+    items=items.filter(i=>i!==item);batchPlans.delete(item.id);editingIds?.delete(item.id);await api.forgetImages([item.id]);
     if(item.url){URL.revokeObjectURL(item.url);urls.delete(item.url);}
     el.remove();
     // Keep the folder manifest: removing a media target leaves its original in the copy.
@@ -1126,7 +1178,7 @@ async function add(result) {
       api.forgetImages([existing.id]); existing.el.remove(); items = items.filter(item => item !== existing);
       if (existing.url) { URL.revokeObjectURL(existing.url); urls.delete(existing.url); }
     } else if (existing) { duplicates++; if(guided)importExclusions.push({name:file.relative||file.name,reason:'Already in the queue'}); api.forgetImages([file.id]); continue; }
-    const item = { ...file, status: 'ready' }; items.push(item); $('queue').append(row(item));
+    const item = { ...file, status: 'ready',batchGroup:initialGroup(file) }; items.push(item); $('queue').append(row(item));
   }
   if (firstFolder && isFolderBatch()) {
     document.querySelector('[name="folder-mode"][value="copy"]').checked = true;
@@ -1140,10 +1192,10 @@ async function add(result) {
   if(!selectedItem()&&items.length)selectItem(items[0]);
   notice([result.ignored ? `${result.ignored} individually added file(s) could not be processed.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No optimizable media found. Other folder contents are unchanged.' : ''].filter(Boolean).join(' '));
 }
-async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); } }
+async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); if(guided)void analyzeBatch(); } }
 async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } await importFiles(() => api.pickImages(workspaceMode==='metadata',$('pdf-import-toggle').checked)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
-document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{setWorkspace(el.dataset.workspace);showGuide(false);});
+document.querySelectorAll('button[data-workspace]').forEach(el=>el.onclick=()=>{if(planReview){planReview=false;editingIds=null;}setWorkspace(el.dataset.workspace);showGuide(false);});
 $('compare-slider').oninput=updatePreviewSplit;
 $('vector-move-mode').onclick=()=>{
   if(!editorActive||!editorSelection||!currentVectorEditor())return;
@@ -1394,7 +1446,7 @@ async function clearBatch() {
   try {
     await api.clearInputs();
     for (const url of urls) URL.revokeObjectURL(url);
-    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];$('pdf-import-toggle').checked=activeRecipe?.values['pdf-import-toggle']===true;
+    urls.clear(); items = []; folderRoots = [];pendingPdfs=[];batchPlans.clear();editingIds=null;planReview=false;batchPanel?.reset();$('pdf-import-toggle').checked=activeRecipe?.values['pdf-import-toggle']===true;
     $('queue').replaceChildren(); $('summary').hidden = true;
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
@@ -1505,14 +1557,15 @@ async function encode(data, settings) {
 function updateItem(item, text, state) { item.status = state; item.el.querySelector('.status').textContent = text; item.el.querySelector('.status').className = `status ${state}`; }
 $('cancel').onclick = () => { stopped = true; api.stopPreparation(); api.stopVideo?.(); $('cancel').disabled = true; $('cancel').textContent = 'Stopping…'; };
 $('compress').onclick = async () => {
- if(workspaceMode==='metadata'){const item=selectedItem();if(!metadataEligible(item)||!item.metadataRead||!api?.saveMetadataSidecar||running)return;running=true;buttonState();renderMetadataEditor(item);try{const saved=await api.saveMetadataSidecar({id:item.id,fields:{...item.metadataDraft}});if(saved)notice('Saved '+saved.filename+' · Original unchanged.');}catch(error){notice(error.message||'Could not save metadata.');}finally{running=false;buttonState();renderMetadataEditor();}return;}
+ if(editingIds)return;
+ if(workspaceMode==='metadata'&&!planReview){const item=selectedItem();if(!metadataEligible(item)||!item.metadataRead||!api?.saveMetadataSidecar||running)return;running=true;buttonState();renderMetadataEditor(item);try{const saved=await api.saveMetadataSidecar({id:item.id,fields:{...item.metadataDraft}});if(saved)notice('Saved '+saved.filename+' · Original unchanged.');}catch(error){notice(error.message||'Could not save metadata.');}finally{running=false;buttonState();renderMetadataEditor();}return;}
  const maxSize = Number($('max-size').value);
-  if (workspaceMode!=='video' && $('resize').checked && $('resize-mode').value==='edge' && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
+  if (!planReview && workspaceMode!=='video' && $('resize').checked && $('resize-mode').value==='edge' && (!Number.isInteger(maxSize) || maxSize < 64 || maxSize > 32768)) { notice('Enter a maximum edge between 64 and 32,768 pixels.'); $('max-size').focus(); return; }
   const maxBytes = workspaceMode!=='video' && $('format').value !== 'svg' && $('limit-size').checked ? Math.floor(Number($('max-bytes').value) * Number($('size-unit').value)) : null;
-  if (workspaceMode!=='video' && maxBytes !== null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) { notice('Set a file size between 1 KB and 512 MB.'); $('max-bytes').focus(); return; }
-  const recipe=currentResizeRecipe();if(recipe&&(!Number.isInteger(recipe.width)||!Number.isInteger(recipe.height)||recipe.width<1||recipe.height<1||recipe.width>32768||recipe.height>32768||recipe.width*recipe.height>160000000)){notice('Enter valid target dimensions (maximum 160 megapixels).');return;}
+  if (!planReview && workspaceMode!=='video' && maxBytes !== null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) { notice('Set a file size between 1 KB and 512 MB.'); $('max-bytes').focus(); return; }
+  const recipe=currentResizeRecipe();if(!planReview&&recipe&&(!Number.isInteger(recipe.width)||!Number.isInteger(recipe.height)||recipe.width<1||recipe.height<1||recipe.width>32768||recipe.height>32768||recipe.width*recipe.height>160000000)){notice('Enter valid target dimensions (maximum 160 megapixels).');return;}
   const settings = { resizeRecipe:recipe, format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
-  if (workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
+  if (!planReview && workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
   const outputMode = mode();
   const eligible=eligibleItems();
   if(!eligible.length){notice('Add files supported by this tool first.');return;}
@@ -1534,19 +1587,21 @@ $('compress').onclick = async () => {
   $('progress').value = 0;
   try {
     $('progress-text').textContent = outputMode === 'copy' ? 'Copying folder contents…' : 'Preparing output…'; $('progress-count').textContent = '';
-    batch = await api.beginBatch({ ids: pending.map(item => item.id), mode: outputMode, maxBytes });
+    batch = await api.beginBatch({ ids: pending.map(item => item.id), mode: outputMode, maxBytes:planReview?null:maxBytes, ...(planReview?{maxBytesById:Object.fromEntries(pending.map(i=>[i.id,batchPlans.get(i.id).settings.maxBytes]))}:{}) });
     for (const item of pending) {
       if (stopped) break;
       updateItem(item, 'Processing…', 'working');
       $('progress-text').textContent = item.kind==='video' ? 'Encoding video' : 'Processing images';
       $('progress-count').textContent = `${completed + failed + 1} / ${pending.length}`;
       try {
+        const job=planReview?batchPlans.get(item.id):null;
+        const itemSettings=job?.settings||settings;
         if(item.kind==='video'){
           currentVideoProgress={ id:item.id, processed:completed+failed, total:pending.length };
           const saved=await api.compressVideo({
             id:item.id, batchId:batch.id,
-            format:$('video-format').value, preset:$('video-preset').value,
-            codec:$('video-codec').value
+            format:job?.video.format||$('video-format').value, preset:job?.video.preset||$('video-preset').value,
+            codec:job?.video.codec||$('video-codec').value
           });
           item.outputSize=saved.size;
           const savings=Math.round((1-item.outputSize/item.size)*100);
@@ -1558,16 +1613,16 @@ $('compress').onclick = async () => {
         } else {
         const data = await api.readImage(item.id);
         const inputSize = data.byteLength;
-        const format = settings.format === 'original' ? item.format : settings.format;
+        const format = itemSettings.format === 'original' ? item.format : itemSettings.format;
         const cache=item.vectorEditor;
         let result;
-        if(cache && cache.signature===vectorSignature() && format==='svg'){
+        if(cache && cache.signature===(job?.signature||vectorSignature()) && format==='svg'){
           const hash=await sourceSha256(data);
           if(hash!==cache.sourceHash)
             throw new Error('Source image changed since editing. Remove and add the image again.');
           result={bytes:editedSvgBytes(cache.doc),width:cache.doc.width,height:cache.doc.height};
         }else{
-          result=await encode(data, { ...settings, format, sourceFormat: item.format });
+          result=await encode(data, { ...itemSettings, format, sourceFormat: item.format });
         }
         const saved = await api.saveImage({ id: item.id, batchId: batch.id, format, bytes: result.bytes });
         item.outputSize = result.bytes.byteLength;
@@ -1596,7 +1651,7 @@ $('compress').onclick = async () => {
     running = false;currentVideoProgress=null; if (worker) { worker.terminate(); worker = null; }
     $('compress').hidden = false; $('cancel').hidden = true; $('progress-wrap').hidden = true;
     document.querySelectorAll('.remove').forEach(el => el.disabled = false); buttonState(); $('format').onchange();
-    if(completed>0)rememberRecipe();
+    if(completed>0&&!planReview)rememberRecipe();
     const delta = original - compressed;
     $('summary').replaceChildren();
     const mark = document.createElement('span'); mark.className = 'summary-icon'; mark.innerHTML = icon('check');
@@ -1727,8 +1782,8 @@ function applyRecipe(p){
  document.querySelector('[name="bg-mode"][value="'+p.bgMode+'"]').checked=true;
  for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
  $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
- if($('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
- refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
+ if(!editingIds&&!planReview&&$('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
+ quality();refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
 }
 const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);
 const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('status').textContent=msg;

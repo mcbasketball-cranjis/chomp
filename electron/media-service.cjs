@@ -104,19 +104,27 @@ function registerHandlers(handle){
     // Folder manifests remain until the batch is explicitly cleared.
   });
   handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); await documentImporter.clear(); });
-  handle('begin-batch', async ({ ids, mode, maxBytes }) => {
+  handle('begin-batch', async ({ ids, mode, maxBytes, maxBytesById }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');
     const selected = new Set(ids.map(id => inputs.get(id).rootId).filter(Boolean));
     if (!['copy', 'images', 'replace', 'files'].includes(mode)) throw new Error('Invalid output mode.');
     if (maxBytes != null && (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 512 * 1024 * 1024)) throw new Error('Size limit must be between 1 KB and 512 MB.');
+    const perFileLimits=new Map();
+    if(maxBytesById!==undefined){
+      if(!maxBytesById||typeof maxBytesById!=='object'||Array.isArray(maxBytesById))throw Error('Invalid per-file size limits.');
+      for(const [id,n] of Object.entries(maxBytesById)){
+        if(!ids.includes(id)||n!==null&&(!Number.isInteger(n)||n<1024||n>512*1024*1024))throw Error('Invalid per-file size limit.');
+        if(n!==null)perFileLimits.set(id,n);
+      }
+    }
     if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || (inputs.get(id).kind === 'video'||inputs.get(id).format==='ico'))) throw new Error('In-place video and icon compression is disabled to protect the source. Use Duplicate folder or Media only.');
     if (mode !== 'replace' && !outputFolder) throw new Error('Choose an output folder first.');
     preparing = true; cancelPreparation = false;
     try {
       const selectedRoots = mode==='copy'?[...roots.values()]:[...selected].map(id => roots.get(id));
       const plan = mode === 'files' ? { mode, destinations: new Map(), paths: [outputFolder] } : await prepareBatch(selectedRoots, outputFolder, mode, () => cancelPreparation);
-      activeBatch = { ...plan, id: randomUUID(), ids: new Set(ids), maxBytes };
+      activeBatch = { ...plan, id: randomUUID(), ids: new Set(ids), maxBytes, perFileLimits };
       lastPaths = plan.paths.length ? plan.paths : [outputFolder];
       const selectedEntries=new Set(ids.map(id=>inputs.get(id))); const preservedCount=mode==='copy'?selectedRoots.reduce((sum,root)=>sum+root.entries.filter(entry=>!entry.directory&&!selectedEntries.has(entry)).length,0):0;
       return { id: activeBatch.id, paths: lastPaths, preservedCount };
@@ -133,7 +141,8 @@ function registerHandlers(handle){
   handle('save-image', async ({ id, batchId, format, bytes }) => {
     if (!activeBatch || activeBatch.id !== batchId || !activeBatch.ids.has(id) || !inputs.has(id)) throw new Error('Invalid batch.');
     if (!(bytes instanceof Uint8Array) || bytes.length > 600 * 1024 * 1024) throw new Error('Invalid image data.');
-    if (activeBatch.maxBytes && bytes.length > activeBatch.maxBytes) throw new Error('Image exceeds the selected size limit. Original was not replaced.');
+    const limit=activeBatch.perFileLimits?.get(id)??activeBatch.maxBytes;
+    if (limit && bytes.length > limit) throw new Error('Image exceeds the selected size limit. Original was not replaced.');
     operations.writes++;
     try {
       const entry = inputs.get(id);

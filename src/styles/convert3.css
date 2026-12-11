@@ -71,3 +71,27 @@
 .import-report li{display:grid;gap:4px;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .import-report li strong{font-size:13px;font-weight:600}
 .import-report li span{font-size:12px;color:var(--muted)}
+
+/* A batch is a plan, not a modal wizard. */
+:root[data-product=convert] .convert-guide[data-has-files=true]{max-width:1100px}
+.smart-batch{order:1;display:grid;gap:12px;margin:0 0 24px;padding:18px;border-radius:20px;background:var(--surface);border:1px solid var(--line)}
+.smart-batch[hidden]{display:none}
+.smart-batch header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.smart-batch h2{font-size:18px;margin:0 0 4px;letter-spacing:-.35px}
+.smart-batch p{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
+.smart-batch nav,.batch-actions,.batch-tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.smart-batch nav button,.batch-actions button,.batch-tools button,.batch-file button{border:1px solid var(--line);background:var(--raised);color:var(--ink);padding:7px 11px;border-radius:20px;font-size:12px}
+.smart-batch nav button[aria-pressed=true]{background:var(--soft);color:var(--accent-ink);border-color:var(--accent)}
+.smart-batch button:disabled{opacity:.45;cursor:default}
+.batch-tools input{min-width:120px;flex:1;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--raised);color:var(--ink)}
+.batch-tools span{font-size:12px;color:var(--muted)}
+.batch-list{display:grid;max-height:290px;overflow:auto;border-radius:12px;background:var(--raised)}
+.batch-file{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(80px,auto) auto;align-items:center;gap:9px;padding:9px 11px;border-bottom:1px solid var(--line)}
+.batch-file>div{min-width:0;display:grid;gap:2px}
+.batch-file strong,.batch-file>div span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-file strong{font-size:12px}.batch-file>div span,.batch-assignment{font-size:11px;color:var(--muted)}
+.batch-assignment{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+#batch-stage-controls{display:grid;gap:8px;margin:0 0 10px}
+#batch-stage-controls[hidden]{display:none}
+#batch-stage-controls p{font-size:12px;color:var(--muted);line-height:1.4}
+@media(max-width:850px){.smart-batch{padding:12px}.batch-file{grid-template-columns:auto minmax(0,1fr) auto}.batch-assignment{grid-column:2}.batch-file button{grid-column:3;grid-row:1/3}}
