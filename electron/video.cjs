@@ -25,7 +25,7 @@ async function uniqueVideoTarget(directory, sourceName, extension, replaceStem =
 }
 async function processVideo({ entry, directory, format, preset,
   copiedOriginal = null, copySnapshot = null, verifySource, onProgress = () => {},
-  onJob = () => {}, encodeVideo, codec }) {
+  onJob = () => {}, encodeVideo, codec, exactTarget=null }) {
   const settings = { format, preset, codec };
   if (!Object.hasOwn(OUTPUT_FORMATS,format) || !OUTPUT_FORMATS[format].includes(codec) || !Object.hasOwn(QUALITY,preset))
     throw new Error('Unsupported video settings.');
@@ -34,9 +34,10 @@ async function processVideo({ entry, directory, format, preset,
   if (!videoSupported.test(source)) throw new Error('Unsupported video format.');
   await verifySource();
   const destination = await fs.realpath(directory);
-  const target = copiedOriginal && path.extname(copiedOriginal).slice(1).toLowerCase() === format
+  const target = exactTarget || (copiedOriginal && path.extname(copiedOriginal).slice(1).toLowerCase() === format
     ? copiedOriginal
-    : await uniqueVideoTarget(destination, copiedOriginal ? path.basename(copiedOriginal) : path.basename(source), format, !!copiedOriginal);
+    : await uniqueVideoTarget(destination, copiedOriginal ? path.basename(copiedOriginal) : path.basename(source), format, !!copiedOriginal));
+  if(exactTarget&&path.dirname(exactTarget)!==destination)throw Error('Invalid video output path.');
   // Encode into a fresh private directory, using a filename that does not exist.
   // FFmpeg creates the temporary output; final publication is no-clobber.
   const tempDirectory=await fs.mkdtemp(path.join(destination,'.chomp-video-'));
@@ -74,6 +75,7 @@ async function processVideo({ entry, directory, format, preset,
               if (copyError.code !== 'EEXIST') throw copyError;
             }
           } else if (error.code !== 'EEXIST') throw error;
+          if(exactTarget)throw Error('That filename already exists. Export again with a different name; existing files are protected.');
           final = await uniqueVideoTarget(destination,
             copiedOriginal ? path.basename(copiedOriginal) : path.basename(source), format, !!copiedOriginal);
         }
