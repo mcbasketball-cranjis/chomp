@@ -21,8 +21,17 @@ export function openVectorDocument(svgText) {
   if (![width, height, boxWidth, boxHeight].every(n => Number.isSafeInteger(n) && n > 0 && n <= 32768))
     throw new Error('Invalid SVG dimensions.');
   let body=contents,gradient=null;
-  const defs=body.match(/^<defs><linearGradient id="chomp-gradient" gradientUnits="userSpaceOnUse" x1="(-?\d+(?:\.\d+)?)" y1="(-?\d+(?:\.\d+)?)" x2="(-?\d+(?:\.\d+)?)" y2="(-?\d+(?:\.\d+)?)">([\s\S]*?)<\/linearGradient><\/defs>/);
-  if(defs){const coords=defs.slice(1,5).map(Number),pattern=/<stop offset="(\d+(?:\.\d+)?)" stop-color="(#[\da-fA-F]{6})"\/>/g,stops=[...defs[5].matchAll(pattern)].map(m=>({offset:Number(m[1]),color:m[2].toLowerCase()}));if(coords.some(n=>!Number.isFinite(n)||Math.abs(n)>1000000)||stops.length<2||stops.length>32||defs[5].replace(pattern,'')||stops.some((s,i)=>s.offset<0||s.offset>1||i&&s.offset<stops[i-1].offset))throw Error('Invalid editable gradient.');gradient={x1:coords[0],y1:coords[1],x2:coords[2],y2:coords[3],stops};body=body.slice(defs[0].length);}
+  const defs=body.match(/^<defs>([\s\S]*?)<\/defs>/);
+  if(defs){
+    const linear=defs[1].match(/^<linearGradient id="chomp-gradient" gradientUnits="userSpaceOnUse" x1="(-?\d+(?:\.\d+)?)" y1="(-?\d+(?:\.\d+)?)" x2="(-?\d+(?:\.\d+)?)" y2="(-?\d+(?:\.\d+)?)">([\s\S]*?)<\/linearGradient>$/);
+    const radial=defs[1].match(/^<radialGradient id="chomp-gradient" gradientUnits="userSpaceOnUse" cx="(-?\d+(?:\.\d+)?)" cy="(-?\d+(?:\.\d+)?)" r="(\d+(?:\.\d+)?)">([\s\S]*?)<\/radialGradient>$/);
+    const match=linear||radial;if(!match)throw Error('Invalid editable gradient.');
+    const coords=match.slice(1,-1).map(Number),raw=match.at(-1),pattern=/<stop offset="(\d+(?:\.\d+)?)" stop-color="(#[\da-fA-F]{6})"\/>/g;
+    const stops=[...raw.matchAll(pattern)].map(m=>({offset:Number(m[1]),color:m[2].toLowerCase()}));
+    if(coords.some(n=>!Number.isFinite(n)||Math.abs(n)>1000000)||radial&&coords[2]<=0||stops.length<2||stops.length>32||raw.replace(pattern,'')||stops.some((s,i)=>s.offset<0||s.offset>1||i&&s.offset<stops[i-1].offset))throw Error('Invalid editable gradient.');
+    gradient=linear?{type:'linear',x1:coords[0],y1:coords[1],x2:coords[2],y2:coords[3],stops}:{type:'radial',cx:coords[0],cy:coords[1],r:coords[2],stops};
+    body=body.slice(defs[0].length);
+  }
   const shapes = [];
   let previousNumber = -1;
   for (const match of body.matchAll(SVG_PATH)) {
