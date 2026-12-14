@@ -86,3 +86,47 @@ export function gradientMarkup(g,id='chomp-gradient'){
   const radial=g.type==='radial',tag=radial?'radialGradient':'linearGradient',keys=radial?['cx','cy','r']:['x1','y1','x2','y2'];
   return '<'+tag+' id="'+id+'" gradientUnits="userSpaceOnUse" '+keys.map(k=>k+'="'+g[k]+'"').join(' ')+'>'+g.stops.map(s=>'<stop offset="'+s.offset+'" stop-color="'+s.color+'"/>').join('')+'</'+tag+'>';
 }
+
+// Separate independent paint regions when a single field cannot explain the
+// artwork. The non-gradient remainder still goes through the solid tracer.
+export function gradientRegions(image){
+  const {width:w,height:h,data:d}=image,n=w*h;
+  if(n<128)return null;
+  let transparent=0;for(let i=3;i<d.length;i+=4)if(d[i]<16)transparent++;
+  let matte=null;
+  if(transparent<n*.005){
+    const corners=[0,w-1,(h-1)*w,n-1],seed=Array.from(d.slice(0,3));
+    if(!corners.every(i=>d[i*4+3]>=245&&rgbDistance(d.subarray(i*4,i*4+3),seed)<18))return null;
+    matte=seed;
+  }
+  const labels=new Uint32Array(n),queue=new Int32Array(n),components=[];
+  const foreground=i=>d[i*4+3]>16&&(!matte||rgbDistance(d.subarray(i*4,i*4+3),matte)>25);
+  let id=0;
+  for(let first=0;first<n;first++){
+    if(labels[first]||!foreground(first))continue;
+    id++;let head=0,tail=1;queue[0]=first;labels[first]=id;
+    while(head<tail){
+      const i=queue[head++],x=i%w;
+      for(const j of [x?i-1:-1,x+1<w?i+1:-1,i>=w?i-w:-1,i+w<n?i+w:-1]){
+        if(j>=0&&!labels[j]&&foreground(j)){labels[j]=id;queue[tail++]=j;}
+      }
+    }
+    if(tail>=Math.max(64,Math.ceil(n/1000)))components.push({id,size:tail});
+  }
+  if(!components.length)return null;
+  // Bound work and memory for photographs and very fragmented artwork.
+  const selected=components.sort((a,b)=>b.size-a.size).slice(0,Math.max(2,Math.min(8,Math.floor(6_000_000/n))));
+  const layers=[],remainder=new Uint8ClampedArray(d);
+  for(const part of selected){
+    const mask=new Uint8Array(n);
+    for(let i=0;i<n;i++)if(labels[i]===part.id)mask[i]=1;
+    const fitted=fitField(image,mask);
+    if(!fitted)continue;
+    layers.push(fitted);
+    for(let i=0;i<n;i++)if(mask[i]){
+      const p=i*4;
+      if(matte)remainder.set([...matte,255],p);else remainder[p+3]=0;
+    }
+  }
+  return layers.length?{layers,remainder:{width:w,height:h,data:remainder}}:null;
+}
