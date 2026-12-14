@@ -92,6 +92,8 @@ await expect(page.locator('#original-img')).toHaveAttribute('data-vector','true'
 await expect.poll(()=>page.locator('#result-img').evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
 for(let n=0;n<6;n++)await page.locator('#zoom-in').click();
 await expect(page.locator('#zoom-value')).toHaveText('400%');
+await page.locator('#compare-view').click();
+await expect(page.locator('#original-img')).toBeVisible();
 const geometry=await page.locator('#result-img').evaluate(img=>{
  const stage=img.closest('.preview-stage'),style=getComputedStyle(img),original=stage.querySelector('#original-img');
  return {ratio:img.getBoundingClientRect().width/stage.clientWidth,transform:style.transform,filter:style.filter,originalWidth:original.offsetWidth,resultWidth:img.offsetWidth,vector:img.dataset.vector};
