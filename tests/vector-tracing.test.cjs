@@ -310,7 +310,7 @@ test('supported circles reconstruct four cubic spans rather than pixel stair ste
  const {smoothColorContours}=await import('../src/smooth-contours.js');
  const w=96,h=96,indices=new Int16Array(w*h).fill(-1);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(Math.hypot(x+.5-48,y+.5-48)<32)indices[y*w+x]=0;
- const path=smoothColorContours(indices,w,h,0,1.15,.5);
+ const path=smoothColorContours(indices,w,h,1.15,.5);
  assert.equal((path.match(/C/g)||[]).length,4);
 });
 test('coverage cleanup removes weak isolated artifacts but protects thin connected strokes',async()=>{
@@ -318,4 +318,20 @@ test('coverage cleanup removes weak isolated artifacts but protects thin connect
  const w=32,h=32,a=new Uint8Array(w*h);a[4*w+4]=160;a[8*w+8]=255;
  for(let y=10;y<25;y++)a[y*w+20]=200;
  const result=cleanTraceCoverage(a,w,h,50);assert.equal(result[4*w+4],0);assert.equal(result[8*w+8],255);assert.equal(result[15*w+20],200);assert.equal(a[4*w+4],160);
+});
+
+test('mixed artwork preserves independent gradients and a flat shape through editing and export',async()=>{
+ const {traceImageData}=await vector,{openVectorDocument,serializeVectorDocument,modifyVectorShape,undoVectorEdit}=await import('../src/vector-editor.js');
+ const img=image(200,100);
+ for(let y=10;y<90;y++)for(let x=8;x<68;x++){const t=(x-8)/59;pixel(img,x,y,[Math.round(250-190*t),50,Math.round(20+200*t),255]);}
+ for(let y=10;y<90;y++)for(let x=85;x<145;x++){const t=(y-10)/79;pixel(img,x,y,[40,Math.round(50+190*t),Math.round(240-180*t),255]);}
+ for(let y=30;y<70;y++)for(let x=160;x<190;x++)pixel(img,x,y,[240,160,30,255]);
+ const svg=traceImageData(img,{traceOptions:{mode:'artwork',colors:4},editable:true}),doc=openVectorDocument(svg);
+ assert.equal(Object.keys(doc.gradients).length,2);
+ assert.ok(doc.shapes.some(s=>!s.gradient));
+ const id=doc.shapes.find(s=>s.gradient).id,original=doc.shapes.find(s=>s.id===id).gradientId;
+ modifyVectorShape(doc,id,{fill:'#ffffff'});undoVectorEdit(doc);
+ const reopened=openVectorDocument(serializeVectorDocument(doc));
+ assert.equal(reopened.shapes.find(s=>s.id===id).gradientId,original);
+ assert.equal(Object.keys(reopened.gradients).length,2);
 });
