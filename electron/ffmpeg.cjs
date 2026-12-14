@@ -173,6 +173,20 @@ async function detectFFmpeg(paths,{requireLGPL=false}={}) {
     return null;
   }
 }
-module.exports={CODEC_ENCODERS,OUTPUT_FORMATS,QUALITY,bundledPaths,detectEncoders,
+// Short local preview, never an export. Bounded output, runtime and protocols.
+function previewClipArgs(source,encoder){
+  if(!['libvpx','libvpx-vp9'].includes(encoder))throw Error('Unsupported preview encoder.');
+  return ['-hide_banner','-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',source,
+    '-map','0:v:0','-an','-sn','-dn','-t','8','-vf',"fps=20,scale=w='min(iw,640)':h='min(ih,480)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+    '-c:v',encoder,'-b:v','700k','-deadline','realtime','-threads','2','-fs','8388608','-f','webm','pipe:1'];
+}
+async function createPreviewClip(engine,source){
+  const encoder=['libvpx','libvpx-vp9'].find(v=>engine?.encoders?.includes(v));
+  if(!encoder)throw Error('This video cannot be previewed on this device. Export is still available.');
+  const {stdout}=await runFile(engine.executable,previewClipArgs(source,encoder),{encoding:'buffer',timeout:20000,maxBuffer:10*1024*1024,windowsHide:true});
+  if(!stdout.length||stdout.length>8*1024*1024)throw Error('Could not create a bounded video preview.');
+  return new Uint8Array(stdout);
+}
+module.exports={previewClipArgs,createPreviewClip,CODEC_ENCODERS,OUTPUT_FORMATS,QUALITY,bundledPaths,detectEncoders,
   codecsForEncoders,supportedContainers,selectEncoder,validateVideoSettings,
   ffmpegArgs,progressFromFFmpeg,transcodeFFmpeg,durationOf,detectFFmpeg};
