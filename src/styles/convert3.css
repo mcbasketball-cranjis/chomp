@@ -424,3 +424,24 @@
 .convert-workspace[data-has-files=true] .batch-category{max-width:calc(100% - 43px);width:auto}
 @media(max-width:1050px){.convert-workspace[data-has-files=true] .smart-batch{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.convert-workspace[data-has-files=true] .batch-nav{padding:6px 8px;max-height:72px}.convert-workspace[data-has-files=true] .batch-nav nav{display:flex;flex-wrap:wrap}.convert-workspace[data-has-files=true] .batch-nav-title{display:none}}
 @media(max-width:660px){.convert-workspace[data-has-files=true] .convert-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(120px,1fr) minmax(120px,1fr)}.convert-workspace[data-has-files=true] .convert-body:has([data-inspect][hidden]){grid-template-rows:minmax(0,1fr)}.convert-workspace[data-has-files=true] .convert-topbar{flex-wrap:nowrap}}
+
+/* Compact, progressive vector settings; keep the canvas a separate interaction surface. */
+.trace-recommendation{display:flex;align-items:center;gap:9px;min-width:0;padding:10px 11px;background:var(--raised);border-radius:12px}
+.trace-recommendation-icon{display:grid;place-items:center;width:27px;height:27px;flex:none;color:var(--accent-ink)}
+.trace-recommendation-icon svg{width:19px;height:19px}
+.trace-recommendation>div{display:grid;gap:3px;min-width:0}
+.trace-recommendation strong{font-size:12px;line-height:1.35;font-weight:650}
+.trace-recommendation small{font-size:11px;line-height:1.4;color:var(--muted)}
+.focused-trace-recommendation{margin-bottom:12px}
+.inline-trace{gap:10px;padding:12px}
+.inline-trace-heading button:disabled{opacity:.4;cursor:default}
+.inline-trace-advanced{border-radius:12px;background:var(--raised);padding:10px 12px}
+.inline-trace-advanced summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:600}
+.inline-trace-advanced[open] summary{margin-bottom:12px}
+.inline-trace-advanced .inline-trace-resolution{margin-top:10px}
+.inline-trace-advanced select{background:var(--surface)}
+:root[data-product=convert] .preview-stage{overscroll-behavior:contain}
+:root[data-product=convert] .preview-stage.preview-updating #result-img{opacity:.72}
+:root[data-product=convert] .preview-heading-right{min-width:0;flex-wrap:wrap;row-gap:4px}
+:root[data-product=convert] #preview-badge{white-space:normal;max-width:100%}
+:root[data-product=convert] #preview-status{font-size:11px}
