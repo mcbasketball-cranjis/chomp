@@ -62,3 +62,14 @@ test('FFmpeg progress parses microsecond timestamps and clamps before finish',()
   assert.equal(progressFromFFmpeg('no progress',3),null);
   assert.equal(progressFromFFmpeg('out_time_us=0',0),null);
 });
+
+test('local preview clip has strict protocol, duration, size and encoder limits',()=>{
+ const {previewClipArgs}=require('../electron/ffmpeg.cjs');
+ const args=previewClipArgs('/local/video with spaces.mov','libvpx-vp9');
+ assert.equal(args[args.indexOf('-i')+1],'/local/video with spaces.mov');
+ assert.equal(args[args.indexOf('-protocol_whitelist')+1],'file,pipe');
+ assert.equal(args[args.indexOf('-t')+1],'8');
+ assert.equal(args[args.indexOf('-fs')+1],'8388608');
+ assert.equal(args.at(-1),'pipe:1');assert.ok(args.includes('-an'));
+ assert.throws(()=>previewClipArgs('source','--help'),/Unsupported/);
+});
