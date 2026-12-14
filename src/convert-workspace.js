@@ -28,6 +28,11 @@ export function createConvertWorkspace(){
   <aside class="convert-inspect" data-inspect hidden>
    <div class="inspect-heading"><div><span>PREVIEW</span><strong data-inspect-name></strong></div><div class="inspect-actions"><button type="button" class="button secondary" data-inspect-edit>Adjust…</button><button type="button" class="inspect-icon" data-inspect-metadata title="Edit metadata" aria-label="Edit metadata" hidden>${icon('shield')}</button><button type="button" class="inspect-icon inspect-remove" data-inspect-remove title="Remove file from batch" aria-label="Remove file from batch">${icon('x')}</button></div></div>
    <div data-preview-host></div>
+   <section class="inline-job" data-inline-job hidden>
+    <header><strong data-job-title>Output settings</strong><small data-job-summary></small></header>
+    <div data-job-image hidden><div class="inline-job-grid"><label>Format<select data-job-field="format"><option value="original">Keep original</option><option value="webp">WebP</option><option value="jpg">JPEG</option><option value="png">PNG</option><option value="avif">AVIF</option><option value="ico">ICO</option></select></label><label data-job-quality>Quality <output data-job-quality-value></output><input data-job-field="quality" type="range" min="1" max="100"></label></div><label class="inline-job-toggle"><input data-job-field="resize" type="checkbox"> Resize image</label><label data-job-size hidden>Maximum long edge (px)<input data-job-field="max-size" type="number" min="64" max="32768"></label><small data-job-size-note hidden>Custom dimensions are set in Adjust.</small></div>
+    <div data-job-video hidden class="inline-job-grid"><label>Priority<select data-job-field="video-preset"><option value="small">Small file</option><option value="balanced">Balanced</option><option value="quality">Higher quality</option></select></label><label>Container<select data-job-field="video-format"><option value="mp4">MP4</option><option value="mov">MOV</option><option value="mkv">MKV</option><option value="webm">WebM</option><option value="gif">GIF</option></select></label><label>Codec<select data-job-field="video-codec"></select></label></div>
+   </section>
    <div class="inline-trace" data-inline-trace hidden>
     <div class="inline-trace-heading"><strong>Vectorize</strong><button type="button" data-trace-reset-inline title="Restore recommended settings">Smart reset</button></div>
     <div class="trace-recommendation"><span class="trace-recommendation-icon" aria-hidden="true">${icon('spark')}</span><div><strong data-trace-recommendation>Automatic tracing</strong><small data-trace-recommendation-state></small></div></div>
@@ -60,6 +65,6 @@ export function createConvertWorkspace(){
  return {root,q,movePreview,setLaunch,setFocus(item,planned){
   q('[data-inspect]').hidden=!item;
   q('[data-inspect-name]').textContent=item?(item.relative||item.name):'';
-  q('[data-inspect-hint]').textContent=planned?'Preview uses this file’s assigned operation. Adjust settings to refine only this file.':'Original file. Choose an operation to see its result.';
+  q('[data-inspect-hint]').textContent=planned?'Settings apply to this file.':'Choose an operation beside the file to start.';
  }};
 }
