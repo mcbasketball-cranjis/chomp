@@ -108,7 +108,10 @@ await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:f
 await expect(page.locator('#compress')).toContainText('Export');
 await page.locator('#compress').click();
 await expect(page.locator('#summary')).toContainText('1 saved',{timeout:90000});
-assert.match(await fs.readFile(aiExport,'utf8'),/<svg[\\s>]/);
+const exportedSvg=await fs.readFile(aiExport,'utf8');
+assert.match(exportedSvg,/<svg\b/);
+assert.match(exportedSvg,/<path\b/);
+assert.doesNotMatch(exportedSvg,/<image\b/);
 assert.deepEqual(await fs.readFile(illustrator),fixture);
 await page.getByRole('button',{name:'← Batch',exact:true}).click();
 await page.locator('.guide-utility [data-clear]').click();
