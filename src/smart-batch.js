@@ -63,7 +63,8 @@ export async function inspectImage(item,read){
   const c=document.createElement('canvas');c.width=w;c.height=h;
   const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,w,h);
   item.batchThumbnail=c.toDataURL('image/png');
-  return classifyPixels(ctx.getImageData(0,0,w,h).data,item.relative||item.name,w,h);
+  const pixels=ctx.getImageData(0,0,w,h).data;item.sourceHasAlpha=false;for(let i=3;i<pixels.length;i+=4)if(pixels[i]<250){item.sourceHasAlpha=true;break;}
+  return classifyPixels(pixels,item.relative||item.name,w,h);
  }catch{return 'unknown';}finally{sample?.close();bitmap?.close();}
 }
 // Advisory, reversible settings; never remove a background or change source
@@ -76,6 +77,20 @@ export function recommendedImageFormat(item={}){
  if(group==='photo')return {format:'webp',label:'WebP',reason:'Efficient photo compression'};
  if(group==='graphic')return {format:'png',label:'PNG',reason:'Preserve colors and sharp edges'};
  return {format:'webp',label:'WebP',reason:'Compact general-purpose image format'};
+}
+// A quality suggestion is a starting point, not an estimate of visual
+// similarity or byte savings. Never silently change dimensions or format.
+export function recommendedCompression(item={},target='original'){
+ if(item.kind!=='image')return null;
+ const format=target==='original'?item.format:target;
+ if(!['jpg','webp','avif'].includes(format))return null;
+ const group=item.batchGroup||initialGroup(item);
+ const pixels=(item.sourceWidth||0)*(item.sourceHeight||0);
+ const density=pixels&&item.size>0?item.size/pixels:null;
+ const alreadyCompact=density!==null&&density<.15&&['jpg','webp','avif'].includes(item.format);
+ const quality=group==='logo'||group==='graphic'?92:alreadyCompact?90:group==='photo'?82:85;
+ const reason=group==='logo'||group==='graphic'?'Preserve fine lettering and sharp edges':alreadyCompact?'Already compact; avoid aggressive recompression':group==='photo'?'Balance photographic detail and file size':'Conservative starting quality for unclassified artwork';
+ return {quality,reason,alphaWarning:format==='jpg'&&item.sourceHasAlpha===true};
 }
 export function recommendedTraceValues(item={}){
  const group=item.batchGroup||initialGroup(item),edge=Math.max(item.sourceWidth||0,item.sourceHeight||0);
