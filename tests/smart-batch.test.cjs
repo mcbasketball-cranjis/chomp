@@ -88,3 +88,10 @@ test('compression advice protects detail, distinguishes already compressed photo
  assert.equal(recommendedCompression({kind:'image',format:'jpg',batchGroup:'photo'},'webp').quality,82);
  assert.equal(recommendedCompression({kind:'video',format:'mp4'},'webp'),null);
 });
+
+test('direct SVG export is offered for imported Illustrator or EPS vectors without tracing raster fallbacks',async()=>{
+ const {importedVector,quickRecipe,jobFromRecipe}=await import('../src/smart-batch.js');
+ for(const source of ['ai','eps']){const item={kind:'image',format:'svg',documentSource:source};assert.equal(importedVector(item),true);const job=jobFromRecipe(quickRecipe('export-svg',item));assert.equal(job.settings.format,'svg');assert.equal(job.settings.resizeRecipe,null);assert.equal(job.settings.maxSize,null);assert.equal(job.settings.removeBackground,false);}
+ assert.equal(quickRecipe('export-svg',{kind:'image',format:'png',documentSource:'ai'}),null);
+ assert.equal(quickRecipe('export-svg',{kind:'image',format:'svg'}),null);
+});
