@@ -49,6 +49,38 @@ function areaOf(points) {
   return Math.abs(area / 2);
 }
 function format(n) { return String(Math.round(n * 100) / 100); }
+// Model selection precedes freeform curve fitting. Only reconstruct a primitive
+// when almost the entire measured outline supports it; never round arbitrary
+// typography, intentional notches, or complex contours into a guessed shape.
+function primitivePath(ring,tolerance){
+  if(ring.length<12)return null;
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const [x,y] of ring){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+  const w=x1-x0,h=y1-y0,small=Math.min(w,h);
+  if(small<12)return null;
+  const area=areaOf(ring),limit=Math.min(1.5,Math.max(.65,tolerance));
+  const conforms=errors=>{
+    let sum=0,good=0,peak=0;
+    for(const e of errors){sum+=e*e;peak=Math.max(peak,e);if(e<=limit)good++;}
+    return good/errors.length>=.96&&Math.sqrt(sum/errors.length)<=limit*.75&&peak<=limit*2.2;
+  };
+  const rectError=ring.map(([x,y])=>Math.min(x-x0,x1-x,y-y0,y1-y));
+  if(area/(w*h)>.965&&conforms(rectError)){
+    return 'M'+format(x0)+' '+format(y0)+'L'+format(x1)+' '+format(y0)+'L'+format(x1)+' '+format(y1)+'L'+format(x0)+' '+format(y1)+'Z';
+  }
+  // Estimate the ellipse from the full boundary, not the staircase nodes.
+  // Bound eccentricity and reject any outline with meaningful deviations.
+  const rx=w/2,ry=h/2,cx=x0+rx,cy=y0+ry,k=.5522847498307936;
+  if(Math.max(rx,ry)/Math.min(rx,ry)>5||Math.abs(area/(Math.PI*rx*ry)-1)>.09)return null;
+  const errors=ring.map(([x,y])=>Math.abs(Math.hypot((x-cx)/rx,(y-cy)/ry)-1)*Math.min(rx,ry));
+  if(!conforms(errors))return null;
+  const p=(x,y)=>format(x)+' '+format(y),curve=(a,b,c)=>'C'+p(...a)+' '+p(...b)+' '+p(...c);
+  return 'M'+p(cx+rx,cy)+
+    curve([cx+rx,cy+k*ry],[cx+k*rx,cy+ry],[cx,cy+ry])+
+    curve([cx-k*rx,cy+ry],[cx-rx,cy+k*ry],[cx-rx,cy])+
+    curve([cx-rx,cy-k*ry],[cx-k*rx,cy-ry],[cx,cy-ry])+
+    curve([cx+k*rx,cy-ry],[cx+rx,cy-k*ry],[cx+rx,cy])+'Z';
+}
 function curvePath(points, minCornerLength = 1.65, maxBend = Infinity, cornerSharpness = 50) {
   const n = points.length;
   if (n < 3) return '';
@@ -227,7 +259,7 @@ export function smoothColorContours(indices, width, height, color, tolerance, mi
     if (!closed || ring.length < 3 || areaOf(ring) < minArea) continue;
     const simplified = simplifyRing(ring, tolerance);
     if (simplified.length >= 3) {
-      const path = curvePath(simplified, 1.65, Infinity, cornerSharpness);
+      const path = primitivePath(ring,tolerance) || curvePath(simplified, 1.65, Infinity, cornerSharpness);
       paths.push(separateRegions ? {points: simplified, path} : path);
     }
   }
@@ -342,7 +374,7 @@ export function smoothCoverageContours(coverage, width, height, tolerance = .35,
     const rectilinear = areaOf(ring) >= 400 && perimeter && axisAligned / perimeter > .88;
     const simplified = simplifyRing(ring, rectilinear ? Math.max(.9, tolerance) : tolerance);
     if (simplified.length >= 3) {
-      const path = curvePath(simplified, 1.05, maxCurveBend, cornerSharpness);
+      const path = primitivePath(ring,tolerance) || curvePath(simplified, 1.05, maxCurveBend, cornerSharpness);
       paths.push(separateRegions ? {points: simplified, path} : path);
     }
   }
