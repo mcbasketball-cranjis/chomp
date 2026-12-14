@@ -1363,8 +1363,8 @@ function buttonState() {
     workspaceMode==='video'?'Compress '+eligible.length+' video'+(eligible.length===1?'':'s'):
     'Compress '+amount;
   $('compress').hidden=!!editingIds||running;
-  $('compress').innerHTML=icon('upload')+' '+(!replacing&&!output?'Choose destination…':planReview?'Export '+amount:label);
-  if($('batch-stage-controls')){const panel=$('batch-stage-controls');panel.hidden=!editingIds&&!planReview;panel.querySelector('[data-stage]').hidden=!editingIds;panel.querySelector('[data-stage]').disabled=running||scanning||editorPending||workspaceMode==='metadata';panel.querySelector('[data-back]').disabled=running||scanning;panel.querySelector('[data-scope]').textContent=editingIds?editingIds.size+' selected · Adjust settings, then apply to the selection.':batchPlans.size+' planned files · Settings are saved individually. Choose the output folder to export.';}
+  $('compress').innerHTML=icon('upload')+' '+(replacing?label:eligible.length&&eligible.every(i=>i.status==='done')?'Export again':eligible.length>1?'Export '+amount:'Export');
+  if($('batch-stage-controls')){const panel=$('batch-stage-controls');panel.hidden=!editingIds&&!planReview;panel.querySelector('[data-stage]').hidden=!editingIds;panel.querySelector('[data-stage]').disabled=running||scanning||editorPending||workspaceMode==='metadata';panel.querySelector('[data-back]').disabled=running||scanning;panel.querySelector('[data-scope]').textContent=editingIds?editingIds.size+' selected · Adjust settings, then apply to the selection.':batchPlans.size+' planned files · Settings are saved individually. Export to choose your destination.';}
   if(guided&&$('intent-review')){const remaining=items.length-eligible.length;const outputMode=mode();$('intent-review').textContent=eligible.length+' selected for this operation'+(remaining?' · '+remaining+' other supported file(s) not processed':'')+(outputMode==='copy'?' · Complete folder copy; '+preservedFiles.length+' other file(s) kept unchanged':outputMode==='replace'?' · WARNING: original files will be replaced':' · Original files retained');}
   $('clear').disabled = running || scanning || (!items.length && !folderRoots.length&&!pendingPdfs.length&&!importExclusions.length);
   $('new-batch').hidden = !items.length && !folderRoots.length&&!pendingPdfs.length&&!importExclusions.length;
@@ -1395,11 +1395,11 @@ function buttonState() {
   $('folder-count').textContent = `${folderRoots.length} folder${folderRoots.length === 1 ? '' : 's'}`;
   $('source-folders').textContent = folderRoots.map(root => root.name).join(' · ');
   const actuallyReplacing=mode()==='replace';
-  $('output-controls').hidden = actuallyReplacing;
+  $('output-controls').hidden = true;
   $('replace-warning').hidden = !actuallyReplacing;
   $('format').disabled = actuallyReplacing;
   $('action-note').textContent = scanning ? 'Scanning…' :
-    (!replacing && eligible.length && !output) ? 'Choose where to save your files before exporting.' :
+    
     workspaceMode==='video' && !eligible.length ? 'Add videos to begin.' :
     eligible.some(i=>i.kind==='video') && !videoEngineReady ? 'Video compression unavailable.' : '';
   if(workspaceMode==='metadata'&&!planReview){$('compress').disabled=running||scanning||!api?.saveMetadataSidecar||!metadataEligible()||!selectedItem()?.metadataRead;$('compress').innerHTML=icon('upload')+' Save XMP sidecar';$('action-note').textContent=metadataEligible()?'Original file is unchanged.':'Select a JPEG, PNG, WebP, AVIF or HEIC image.';}
@@ -1895,8 +1895,7 @@ $('compress').onclick = async () => {
   const recipe=currentResizeRecipe();if(!planReview&&recipe&&(!Number.isInteger(recipe.width)||!Number.isInteger(recipe.height)||recipe.width<1||recipe.height<1||recipe.width>32768||recipe.height>32768||recipe.width*recipe.height>160000000)){notice('Enter valid target dimensions (maximum 160 megapixels).');return;}
   const settings = { resizeRecipe:recipe, format: $('format').value, quality: Number($('quality').value), maxSize: $('resize').checked ? maxSize : null, maxBytes, traceDetail: $('trace-detail').value, traceOptions:traceControls(), removeBackground: $('remove-bg').checked, bgTolerance: Number($('bg-tolerance').value), bgMode: document.querySelector('[name="bg-mode"]:checked').value, bgColor:$('bg-color-source').value==='manual'?$('bg-color').value:null };
   if (!planReview && workspaceMode!=='video' && settings.removeBackground && settings.format === 'original' && eligibleItems().some(item => item.format === 'jpg')) { notice('JPEG cannot save transparency. Choose PNG, WebP, AVIF or SVG to remove the background.'); return; }
-  const outputMode = mode();
-  if(outputMode!=='replace'&&!output){await $('folder').onclick();return;}
+  const requestedMode = mode();
   const eligible=eligibleItems();
   if(!eligible.length){notice('Add files supported by this tool first.');return;}
   if(eligible.some(item=>item.kind==='video')){
@@ -1906,18 +1905,24 @@ $('compress').onclick = async () => {
     updateVideoChoices();updateVideoControls();
     if(!videoEngineReady){notice('Video compression is unavailable. Try restarting Chomp.');return;}
   }
-  if(outputMode==='replace' && items.some(item=>!item.rootId || item.kind==='video'||item.format==='ico')){
+  if(requestedMode==='replace' && items.some(item=>!item.rootId || item.kind==='video'||item.format==='ico')){
     notice('Video files cannot be replaced in place. Choose Duplicate folder or Media only.');
     return;
   }
+  const pending = folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done');
+  const outputMode=requestedMode==='images'&&pending.length===1?'files':requestedMode;
+  const single=pending.length===1&&outputMode==='files'?pending[0]:null;
+  const singleJob=single&&planReview?batchPlans.get(single.id):null;
+  const singleFormat=single?(single.kind==='video'?(singleJob?.video.format||$('video-format').value):((singleJob?.settings||settings).format==='original'?single.format:(singleJob?.settings||settings).format)):null;
   $('video-source-player').pause();resetVideoComparison();closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
   $('compress').hidden = true; $('cancel').hidden = false; $('cancel').disabled = false; $('cancel').textContent = 'Stop'; $('progress-wrap').hidden = false;
   document.querySelectorAll('.remove').forEach(el => el.disabled = true);
-  const pending = folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done'); let completed = 0, failed = 0, original = 0, compressed = 0, batch = null, startupError = null;
+  let destinationCanceled=false, completed = 0, failed = 0, original = 0, compressed = 0, batch = null, startupError = null;
   $('progress').value = 0;
   try {
     $('progress-text').textContent = outputMode === 'copy' ? 'Copying folder contents…' : 'Preparing output…'; $('progress-count').textContent = '';
-    batch = await api.beginBatch({ ids: pending.map(item => item.id), mode: outputMode, maxBytes:planReview?null:maxBytes, ...(planReview?{maxBytesById:Object.fromEntries(pending.map(i=>[i.id,batchPlans.get(i.id).settings.maxBytes]))}:{}) });
+    batch = await api.beginBatch({ ids: pending.map(item => item.id), mode: outputMode, chooseDestination:true, singleFormat, maxBytes:planReview?null:maxBytes, ...(planReview?{maxBytesById:Object.fromEntries(pending.map(i=>[i.id,batchPlans.get(i.id).settings.maxBytes]))}:{}) });
+    if(!batch){destinationCanceled=true;return;}
     for (const item of pending) {
       if (stopped) break;
       updateItem(item, 'Processing…', 'working');
@@ -1981,6 +1986,7 @@ $('compress').onclick = async () => {
     running = false;currentVideoProgress=null; if (worker) { worker.terminate(); worker = null; }
     $('compress').hidden = false; $('cancel').hidden = true; $('progress-wrap').hidden = true;
     document.querySelectorAll('.remove').forEach(el => el.disabled = false); buttonState(); $('format').onchange();
+    if(destinationCanceled){if(selectedItem())queuePreview();return;}
     if(completed>0&&!planReview)rememberRecipe();
     if(completed>0&&planReview)rememberPlannedRecipes(pending.filter(i=>i.status==='done'));
     if(guided)void analyzeBatch();
@@ -2124,7 +2130,7 @@ function applyRecipe(p){
  for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
  $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
  if(!loadingPreviewRecipe&&!editingIds&&!planReview&&$('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
- syncTraceDetail();if($('format').value!=='svg')quality();refreshRecipes(p.id);if(!loadingPreviewRecipe)notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
+ syncTraceDetail();if($('format').value!=='svg')quality();refreshRecipes(p.id);if(!loadingPreviewRecipe)notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Select Export when ready.');queuePreview();buttonState();
 }
 const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);
 const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('status').textContent=msg;
