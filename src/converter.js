@@ -1048,7 +1048,27 @@ function updateProvenanceBanner(item=selectedItem()){
   if(result.possibleProvenance)parts.push('Possible content credentials (not verified)');
   $('provenance-detail').textContent=parts.join(' · ')+(result.complete?'':' · Partial scan')+' — raster exports generally omit source metadata.';
 }
+let videoPreviewUrl=null,videoPreviewId=null,videoPreviewToken=0;
+function resetVideoPreview(){
+  videoPreviewToken++;videoPreviewId=null;
+  const player=$('video-source-player');player.pause();player.removeAttribute('src');player.load();player.hidden=true;
+  if(videoPreviewUrl)URL.revokeObjectURL(videoPreviewUrl);videoPreviewUrl=null;
+  $('video-preview-load').hidden=false;$('video-preview-load').disabled=false;$('video-preview-load').textContent='Preview video';$('video-preview-note').textContent='';
+}
+async function loadVideoPreview(clip=false){
+  const item=selectedItem();if(!item||item.kind!=='video'||running||scanning||!api?.readVideoPreview)return;
+  const token=++videoPreviewToken,player=$('video-source-player'),button=$('video-preview-load'),note=$('video-preview-note');
+  button.disabled=true;note.textContent='Preparing local preview…';
+  try{
+    const result=await api.readVideoPreview(item.id,clip);if(token!==videoPreviewToken||selectedId!==item.id)return;
+    if(videoPreviewUrl)URL.revokeObjectURL(videoPreviewUrl);videoPreviewUrl=URL.createObjectURL(new Blob([result.data],{type:result.type}));videoPreviewId=item.id;
+    player.hidden=false;player.src=videoPreviewUrl;button.hidden=true;note.textContent=result.excerpt?'Silent preview · first 8 seconds of original':'Original video · not the encoded output';
+    player.onerror=()=>{if(token!==videoPreviewToken)return;player.onerror=null;player.hidden=true;button.hidden=false;button.disabled=false;if(!result.excerpt){button.textContent='Try compatible preview';button.dataset.clip='true';note.textContent='Original codec cannot be played here.';}else note.textContent='Preview unavailable. Export is still available.';};
+  }catch(e){if(token===videoPreviewToken){button.hidden=false;note.textContent=e.message||'Preview unavailable. Export is still available.';}}finally{if(token===videoPreviewToken)button.disabled=false;}
+}
+$('video-preview-load').onclick=()=>loadVideoPreview($('video-preview-load').dataset.clip==='true');
 function selectItem(item){
+  if(item?.id!==selectedId){resetVideoPreview();delete $('video-preview-load').dataset.clip;}
   closeVectorEditor();
   selectedId=item?.id??null;
   $('focused-trace-recommendation').textContent=traceRecommendationLabel(item||{});
@@ -1073,6 +1093,7 @@ function queuePreview(){
     stopPreview();releasePreviewUrls();
     $('original-img').hidden=true;$('result-img').hidden=true;
     $('video-preview').hidden=false;
+    $('video-preview-load').hidden=videoPreviewId===item.id||!api.readVideoPreview;
     $('video-preview-name').textContent=item.name;
     $('video-preview-info').textContent=item.format.toUpperCase()+' · '+bytes(item.size)+' → '+$('video-format').value.toUpperCase()+' / '+$('video-codec').value.toUpperCase();
     $('preview-status').textContent='Ready';
@@ -1810,7 +1831,7 @@ $('compress').onclick = async () => {
     notice('Video files cannot be replaced in place. Choose Duplicate folder or Media only.');
     return;
   }
-  closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
+  $('video-source-player').pause();closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
   $('compress').hidden = true; $('cancel').hidden = false; $('cancel').disabled = false; $('cancel').textContent = 'Stop'; $('progress-wrap').hidden = false;
   document.querySelectorAll('.remove').forEach(el => el.disabled = true);
   const pending = folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done'); let completed = 0, failed = 0, original = 0, compressed = 0, batch = null, startupError = null;
