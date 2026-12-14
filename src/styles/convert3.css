@@ -524,3 +524,14 @@
 
 /* Never let toolbar/footer compression leave an unclickable file list. */
 @media(max-height:820px){.convert-workspace[data-has-files=true] .batch-toolbar{padding:10px 10px 6px;gap:6px}.convert-workspace[data-has-files=true] .batch-column-head{padding:5px 10px}.convert-workspace[data-has-files=true] .batch-footer{padding:8px;gap:6px}.convert-workspace[data-has-files=true] .batch-actions{gap:4px}.convert-workspace[data-has-files=true] .batch-actions button{padding:6px 8px}.convert-workspace[data-has-files=true] .guide-workflows[open]{max-height:16vh}}
+
+/* Playback is an interactive surface, not the old decorative placeholder. */
+:root[data-product=convert] .preview-stage.video-selected .video-preview{pointer-events:auto;inset:6px;justify-content:safe center;align-items:center;z-index:5;min-height:0;min-width:0}
+:root[data-product=convert] .video-preview>*{flex-shrink:0}
+:root[data-product=convert] .video-preview button{cursor:pointer}
+:root[data-product=convert] .video-preview-icon{width:36px;height:36px;border-radius:10px}
+:root[data-product=convert] .video-preview-icon svg{width:21px;height:21px}
+:root[data-product=convert] .video-preview #video-preview-info{overflow-wrap:anywhere;max-width:100%}
+:root[data-product=convert] .video-preview:has(#video-comparison:not([hidden])){justify-content:flex-start}
+:root[data-product=convert] .video-compare-grid>div>strong{font-size:11px;max-width:100%}
+.convert-inspect .video-preview .button{min-height:28px;padding:5px 10px;font-size:11px}
