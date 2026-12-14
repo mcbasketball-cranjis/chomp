@@ -1,13 +1,3 @@
-# Chomp Convert 3.0 Alpha 3
+# Chomp Convert 3.0 Alpha 8
 
-- Restore standalone Alpha-channel update discovery, verified downloads, and installation. Only matching Chomp Convert releases and architecture-specific assets are accepted.
-- macOS uses the converter-specific bundle replacement helper; Windows launches the verified Setup installer. Active processing must finish before installation.
-- Correct the misleading installed-app message and remove the inapplicable legacy channel controls.
-- Alpha 1/2 require a one-time manual upgrade; subsequent converter alphas can be installed from the app.
-
-Apple Silicon is cross-built with static verification; native launch testing remains unavailable. Windows and Intel macOS retain packaged launch tests. Automatic legacy updater feeds remain disabled by design; the standalone updater uses exact GitHub asset digests.
-
-## Next development changes
-- Folder contents are preserved by default, with distinct passthrough and import-issue reporting.
-- Document artwork extraction is opt-in; no automatic extraction for PDF-only selections.
-- Complete folder copies retain every selected root, including roots with no optimizable media.
+App-wide usability and interface refinements: smarter file classification and optional format and compression recommendations, direct per-file image and video settings, more reliable selection and preview navigation, responsive scrolling and keyboard shortcuts, improved geometry reconstruction and automatic linear/radial gradient detection, local original video playback and bounded encoded-sample comparison. Recommendations and tracing are heuristic, and video comparisons use scaled silent proxies rather than full-resolution playback. Free testing prerelease; back up important files. Windows and Intel macOS packaged launch tests are required for publication; Apple Silicon is cross-built and statically verified. Installers are not represented as Developer ID signed/notarized. Source and third-party notices accompany this release.
