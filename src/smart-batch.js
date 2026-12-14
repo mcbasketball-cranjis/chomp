@@ -185,12 +185,14 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
   q('[data-group-title]').textContent=chosen[1];q('[data-group-note]').textContent=chosen[2]+' file'+(chosen[2]===1?'':'s');
   q('[data-groups]').replaceChildren(...groups.map(([id,label,n])=>{const b=document.createElement('button');b.type='button';const name=document.createElement('span'),count=document.createElement('span');name.textContent=label;count.textContent=n;count.className='batch-group-count';b.append(name,count);b.setAttribute('aria-pressed',String(group===id));b.onclick=()=>showGroup(id);return b;}));
   const matches=matching(),list=q('[data-list]'),scroll=list.scrollTop;
+  const active=document.activeElement,activeRow=active?.closest?.('.batch-file'),focusId=activeRow?.dataset.fileId;
+  const focusControl=activeRow&&active?.matches?.('input,button,select')?Array.from(activeRow.querySelectorAll('input,button,select')).indexOf(active):-1;
   const meta=(group==='all'||group==='metadata')?metadata.filter(i=>matchesText(i.name,i.relative)):[];
   const entries=[...(group==='all'||group==='preserved'?kept:[]),...(group==='all'||group==='issues'?issues.map(e=>({...e,status:'Not added'})):[])].filter(e=>matchesText(e.root,e.name,e.reason,e.status));
   list.replaceChildren();
   const fileRows=[...matches,...meta].slice(0,limit);
   for(const i of fileRows){
-   const row=document.createElement('div');row.className='batch-file';row.dataset.selected=String(selected.has(i.id));row.dataset.focused=String(getFocus()===i.id);
+   const row=document.createElement('div');row.className='batch-file';row.dataset.fileId=i.id;row.dataset.selected=String(selected.has(i.id));row.dataset.focused=String(getFocus()===i.id);
    const check=document.createElement('input');check.type='checkbox';check.checked=selected.has(i.id);check.hidden=i.kind==='metadata';check.disabled=isBusy();check.setAttribute('aria-label','Select '+i.name);
    check.onchange=()=>{if(check.checked)selected.add(i.id);else selected.delete(i.id);row.dataset.selected=String(check.checked);updateActions();};
    const name=document.createElement('div');name.className='batch-filename';
@@ -218,7 +220,9 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
    list.append(row);
   }
   if(!list.childElementCount){const empty=document.createElement('p');empty.className='batch-empty';empty.textContent='No matching files';list.append(empty);}
-  list.scrollTop=scroll;q('[data-more]').hidden=matches.length+meta.length+entries.length<=limit;updateActions();
+  list.scrollTop=scroll;
+  if(focusId&&focusControl>=0&&document.activeElement===document.body){const restored=[...list.querySelectorAll('.batch-file')].find(row=>row.dataset.fileId===focusId);restored?.querySelectorAll('input,button,select')[focusControl]?.focus({preventScroll:true});}
+  q('[data-more]').hidden=matches.length+meta.length+entries.length<=limit;updateActions();
  }
  q('[data-search]').oninput=()=>{limit=100;render();};q('[data-more]').onclick=()=>{limit+=100;render();};
  q('[data-all]').onclick=()=>{matching().forEach(i=>selected.add(i.id));render();};q('[data-none]').onclick=()=>{selected.clear();render();};
