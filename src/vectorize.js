@@ -144,6 +144,30 @@ export function traceImageData(image, options = {}) {
   const preset = tracePreset(options.detail);
   const advanced = normalizeTraceOptions(options.traceOptions);
   const geometry = contourSettings(options.detail, advanced);
+  const docWidth = Math.max(1, Math.round(options.outputWidth || width));
+  const docHeight = Math.max(1, Math.round(options.outputHeight || height));
+  const editable = options.editable === true;
+  let shapeNumber = 0;
+  let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + docWidth + '" height="' + docHeight +
+    '" viewBox="0 0 ' + width + ' ' + height + '">';
+  // Color limits apply to solid paints, not continuous gradient stops.
+  // Always attempt gradient recovery before allocating a quantized palette.
+  const g=gradientArtwork(image);
+  if(g){
+    const path=smoothCoverageContours(g.coverage,width,height,Math.min(.9,geometry.coverageTolerance),geometry.coverageMinArea,.35,geometry.corners,editable);
+    if(path&&path.length){
+      const regions=editable?path:[path];
+      if(regions.length+(g.background?1:0)<=4096){
+        const base=svg;
+        svg+='<defs>'+gradientMarkup(g.gradient)+'</defs>';
+        if(g.background)svg+='<path '+(editable?'data-chomp-shape="s'+shapeNumber+++'" ':'')+'fill="'+g.background+'" fill-rule="evenodd" d="M0 0H'+width+'V'+height+'H0Z"/>';
+        const opacity=g.opacity<1?' fill-opacity="'+g.opacity.toFixed(3)+'"':'';
+        for(const region of regions)svg+='<path '+(editable?'data-chomp-shape="s'+shapeNumber+++'" ':'')+'fill="url(#chomp-gradient)"'+opacity+' fill-rule="evenodd" d="'+region+'"/>';
+        if(svg.length<=12_000_000)return svg+'</svg>';
+        svg=base;shapeNumber=0;
+      }
+    }
+  }
   const analysis=analyzeTrace(image);
   const line=advanced.mode==='lineart'?lineArtLayer(image,options.threshold):null;
   const logo = ['artwork','lineart','photo'].includes(advanced.mode) ? null : flatLogoLayers(image, options.detail, options.matteColor, {
@@ -152,29 +176,6 @@ export function traceImageData(image, options = {}) {
   const segmented=!logo&&!line?quantizeArtwork(image,advanced.colors||preset.colors,{photo:advanced.mode==='photo'||advanced.mode==='auto'&&analysis.colors>75,cleanup:advanced.cleanup}):null;
   const palette = line?[line.color]:logo ? logo.colors : segmented.palette;
   const indices = line?null:logo ? logo.indices : segmented.indices;
-  const docWidth = Math.max(1, Math.round(options.outputWidth || width));
-  const docHeight = Math.max(1, Math.round(options.outputHeight || height));
-  const editable = options.editable === true;
-  let shapeNumber = 0;
-  let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + docWidth + '" height="' + docHeight +
-    '" viewBox="0 0 ' + width + ' ' + height + '">';
-  // A real SVG gradient follows one continuous alpha silhouette, avoiding
-  // independently antialiased quantization bands and the gaps between them.
-  if(!advanced.colors&&['auto','logo','artwork'].includes(advanced.mode)){
-    const g=gradientArtwork(image);
-    if(g){
-      const path=smoothCoverageContours(g.coverage,width,height,Math.min(.65,geometry.coverageTolerance),geometry.coverageMinArea,.25,geometry.corners,editable);
-      if(path&&path.length){
-        const regions=editable?path:[path];
-        if(regions.length<=4096){
-          svg+='<defs>'+gradientMarkup(g.gradient)+'</defs>';
-          for(const region of regions)svg+='<path '+(editable?'data-chomp-shape="s'+shapeNumber+++'" ':'')+'fill="url(#chomp-gradient)" fill-rule="evenodd" d="'+region+'"/>';
-          if(svg.length<=12_000_000)return svg+'</svg>';
-          svg=svg.slice(0,svg.indexOf('<defs>'));shapeNumber=0;
-        }
-      }
-    }
-  }
   if (logo?.background) {
     const hex = '#' + logo.background.map(n => n.toString(16).padStart(2, '0')).join('');
     svg += editable
