@@ -126,8 +126,7 @@ function registerHandlers(handle){
       const mime={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',ogv:'video/ogg'};
       let data,type,excerpt=false;
       if(!clip&&mime[entry.format]&&entry.snapshot.size<=48*1024*1024){
-        data=new Uint8Array(await fs.readFile(entry.path));type=mime[entry.format];
-        if(data.byteLength>48*1024*1024)throw Error('Video changed. Add it again.');
+        const file=await fs.open(entry.path,'r');try{const buffer=new Uint8Array(entry.snapshot.size+1);let offset=0;while(offset<buffer.length){const {bytesRead}=await file.read(buffer,offset,buffer.length-offset,offset);if(!bytesRead)break;offset+=bytesRead;}if(offset!==entry.snapshot.size)throw Error('Video changed. Add it again.');data=buffer.subarray(0,offset);}finally{await file.close();}type=mime[entry.format];
       }else{
         data=await createPreviewClip(await videoEngine(),entry.path);type='video/webm';excerpt=true;
       }
