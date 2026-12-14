@@ -24,7 +24,7 @@ import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './con
 import {mountIntentQuestions} from './convert-questions.js';
 import {createConvertWorkspace} from './convert-workspace.js';
 import {mountFocusedWorkspace} from './convert-focused-workspace.js';
-import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg,recommendedImageFormat} from './smart-batch.js';
+import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg,recommendedImageFormat,recommendedCompression} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
@@ -133,6 +133,10 @@ function syncInlineJob(item,job){
  const recommendation=image?recommendedImageFormat(item):null;
  const recommendationButton=q('[data-format-recommendation]');recommendationButton.hidden=!recommendation||recommendation.format===target;
  if(recommendation){recommendationButton.dataset.format=recommendation.format;q('[data-format-recommendation-title]').textContent=recommendation.label+' recommended';q('[data-format-recommendation-reason]').textContent=recommendation.reason;}
+ const advice=image?recommendedCompression(item,target):null;
+ const adviceButton=q('[data-compression-advice]');adviceButton.hidden=!advice||String(advice.quality)===String(v.quality);
+ if(advice){adviceButton.dataset.quality=String(advice.quality);q('[data-compression-title]').textContent='Quality '+advice.quality+'%';q('[data-compression-reason]').textContent=advice.reason;}
+ q('[data-alpha-warning]').hidden=!(advice?.alphaWarning);
  const custom=v.resize&&v['resize-mode']!=='edge';
  q('[data-job-size]').hidden=!v.resize||custom;q('[data-job-size-note]').hidden=!custom;
 }
@@ -256,6 +260,7 @@ function mountGuide(){
  convertWorkspace.q('[data-clear]').onclick=clearBatch;
  const jobPanel=convertWorkspace.q('[data-inline-job]');for(const field of jobPanel.querySelectorAll('[data-job-field]'))field.addEventListener('change',()=>updateInlineJob(field));
  convertWorkspace.q('[data-format-recommendation]').onclick=()=>{const field=jobPanel.querySelector('[data-job-field="format"]');field.value=convertWorkspace.q('[data-format-recommendation]').dataset.format;updateInlineJob(field);};
+ convertWorkspace.q('[data-compression-advice]').onclick=()=>{const field=jobPanel.querySelector('[data-job-field="quality"]');field.value=convertWorkspace.q('[data-compression-advice]').dataset.quality;updateInlineJob(field);};
  const qualitySlider=jobPanel.querySelector('[data-job-field="quality"]');qualitySlider.addEventListener('input',()=>convertWorkspace.q('[data-job-quality-value]').textContent=qualitySlider.value+'%');
  const tracePanel=convertWorkspace.q('[data-inline-trace]');for(const b of tracePanel.querySelectorAll('[data-inline-detail]'))b.onclick=()=>updateInlineTrace({'trace-detail':b.dataset.inlineDetail});
  for(const field of tracePanel.querySelectorAll('[data-inline-trace-field]')){const update=()=>updateInlineTrace({[field.dataset.inlineTraceField]:field.value});field.addEventListener(field.type==='range'?'input':'change',update);}
@@ -1116,7 +1121,7 @@ function selectItem(item){
   if(item?.id!==selectedId){resetVideoPreview();delete $('video-preview-load').dataset.clip;}
   closeVectorEditor();
   selectedId=item?.id??null;
-  $('focused-trace-recommendation').textContent=traceRecommendationLabel(item||{});
+  $('focused-trace-recommendation').textContent=traceRecommendationLabel(item||{});syncCompressionAdvice();
   updateProvenanceBanner(item);renderMetadataEditor(item);
   previewPanMode=false;previewPointer=null;setZoom(1);
   document.querySelectorAll('.image-row').forEach(el=>el.classList.toggle('selected',el.dataset.id===String(selectedId)));
@@ -1760,7 +1765,13 @@ async function clearBatch() {
 $('clear').onclick = clearBatch;
 $('new-batch').onclick = clearBatch;
 $('folder').onclick = async () => { if (!api) return; try { const folder = await api.pickOutput(); if (folder) { output = folder; $('folder-label').textContent = folder.split(/[\\/]/).filter(Boolean).pop() || folder; $('folder').title = folder; buttonState(); } } catch (e) { notice(e.message); } };
-function quality() { if($('quality').disabled)return; $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
+function syncCompressionAdvice(){
+ const button=$('compression-advice'),advice=recommendedCompression(selectedItem()||{},$('format').value);
+ button.hidden=!advice||$('quality').disabled||String(advice.quality)===$('quality').value;
+ if(advice){button.dataset.quality=String(advice.quality);$('compression-advice-title').textContent='Quality '+advice.quality+'%';$('compression-advice-reason').textContent=advice.reason;}
+}
+$('compression-advice').onclick=()=>{$('quality').value=$('compression-advice').dataset.quality;quality();};
+function quality() { syncCompressionAdvice();if($('quality').disabled)return; $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
 $('quality').oninput = quality;
 bindMetadataFields($('metadata-controls'),{getDraft:()=>selectedItem()?.metadataDraft,canEdit:()=>workspaceMode==='metadata'&&!running,changed:()=>renderMetadataEditor()});
 $('metadata-save-embedded').onclick=async()=>{const item=selectedItem();if(running||item?.format!=='jpg'||!item.metadataDraft||!api?.saveMetadataEmbedded)return;
@@ -1847,6 +1858,7 @@ $('format').onchange = () => {
   $('format-hint').textContent = svgPassthrough ? 'Original SVG paths preserved.' :
     opaque ? 'JPEG does not support transparency.' : '';
   $('format-hint').hidden = !svgPassthrough && !opaque;
+  syncCompressionAdvice();
   queuePreview();buttonState();
 };
 async function encode(data, settings) {
