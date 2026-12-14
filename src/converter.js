@@ -141,7 +141,7 @@ function updateInlineJob(field){
  if(field.type==='number'&&!field.reportValidity())return;
  try{
    const values={...old.recipe.values,[key]:value};
-   if(key==='format'&&value==='jpg')values['remove-bg']=false;
+   if(key==='format'&&(value==='jpg'||value==='original'&&item.format==='jpg'))values['remove-bg']=false;
    if(key==='video-format'&&!VIDEO_COMPAT[value]?.includes(values['video-codec']))values['video-codec']=VIDEO_COMPAT[value][0];
    const workspace=item.kind==='video'?'video':values.format==='original'?'compress':'convert';
    const recipe={...old.recipe,workspace,values};
@@ -374,6 +374,10 @@ function syncOutputFormats(){
   $('format').onchange();
 }
 function selectedItem(){return items.find(item=>item.id===selectedId)||null;}
+function ensureToolSelection(){
+  if(!guided||!guide||!guide.hidden||loadingPreviewRecipe||editingIds||planReview)return;
+  const eligible=eligibleItems();if(!eligible.includes(selectedItem()))selectItem(eligible[0]||null);
+}
 function eligibleItems(){
   if(planReview)return items.filter(item=>batchPlans.has(item.id));
   const scope=editingIds?items.filter(item=>editingIds.has(item.id)):items;
@@ -1251,6 +1255,7 @@ function setWorkspace(next,keepRecipe=false){
     el.setAttribute('aria-current',el.dataset.workspace===next?'page':'false');
   });
   syncOutputFormats();updateVideoControls();buttonState();$('processing-presets').hidden=!presetWorkspaces.includes(next);
+  ensureToolSelection();
   if(next==='video' || next==='compress')refreshVideoEngine();
 }
 function updatePreviewSplit(){
@@ -1266,7 +1271,7 @@ function buttonState() {
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
   const eligible=eligibleItems();
-  $('compress').disabled = running || scanning || editorPending || !!editingIds || !eligible.length;
+  $('compress').disabled = running || scanning || editorPending || !!editingIds || !eligible.length||!api;
   const amount=eligible.length+' file'+(eligible.length===1?'':'s');
   const label=replacing?'Replace original images':
     eligible.length && eligible.every(i=>i.status==='done')?'Export again':
@@ -1299,7 +1304,7 @@ function buttonState() {
   $('total').textContent = items.length ? `${items.filter(i=>i.kind!=='video').length} image(s) · ${items.filter(i=>i.kind==='video').length} video(s) · ${bytes(items.reduce((s, i) => s + i.size, 0))}` : 'No files added yet';
   $('count').textContent = items.length;
   $('empty-note').hidden = items.length > 0;
-  $('drop').hidden=items.length>0;
+  $('drop').hidden=guided&&guide?.hidden&&!editingIds&&!planReview?eligible.length>0:items.length>0;
   $('preview-stage').classList.toggle('is-empty',!selectedItem());
   $('quick-panel').hidden = !isFolderBatch();
   document.querySelector('[name="folder-mode"][value="replace"]').disabled=containsVideo;
@@ -1323,7 +1328,7 @@ function buttonState() {
   $('vector-edit-open').hidden=!editable || editorActive;
   $('vector-edit-open').disabled=!editable || scanning || running || editorPending;
   if(focusedWorkspace){
-    const scope=planReview?items.filter(i=>batchPlans.has(i.id)):editingIds?items.filter(i=>editingIds.has(i.id)):items;
+    const scope=planReview?items.filter(i=>batchPlans.has(i.id)):editingIds?items.filter(i=>editingIds.has(i.id)):guide?.hidden?eligible:items;
     const scopeIds=new Set(scope.map(i=>i.id));
     for(const i of items){i.el.hidden=!scopeIds.has(i.id);const remove=i.el.querySelector('.remove');remove.disabled=running||scanning||planReview||!!editingIds;}
     focusedWorkspace.sync({tool:workspaceMode,review:planReview,editing:!!editingIds,count:scope.length,eligible:eligible.length,busy:running||scanning,hasBatch:!!(items.length||folderRoots.length||pendingPdfs.length||importExclusions.length),updateAvailable:!$('update-indicator').hidden});
@@ -1367,6 +1372,7 @@ async function removeFile(item){
   if(!isFolderBatch()&&mode()==='replace')document.querySelector('[name="folder-mode"][value="images"]').checked=true;
   syncOutputFormats();
   if(selectedId===item.id)selectItem(items[0]||null);else buttonState();
+  ensureToolSelection();
   if(guide&&!guide.hidden){renderGuide();refreshInlinePreview();}
   notice('Removed from batch. Original file is unchanged.');
  }catch(e){notice(e.message||'Could not remove file.');}
@@ -1398,6 +1404,7 @@ async function add(result) {
   }
   $('summary').hidden=true;updateVideoControls();buttonState();
   if(!selectedItem()&&items.length)selectItem(items[0]);
+  ensureToolSelection();
   notice([result.ignored ? `${result.ignored} individually added file(s) could not be processed.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No optimizable media found. Other folder contents are unchanged.' : ''].filter(Boolean).join(' '));
 }
 async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); if(guided)void analyzeBatch(); } }
