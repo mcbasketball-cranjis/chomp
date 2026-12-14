@@ -3,7 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=requ
 const {createDocumentImporter,retryFileOperation}=require('./document-import.cjs');
 const {documentSelection}=require('./document-selection.cjs');
 const {inspectDocument}=require('./document-hints.cjs');
-const {supported,videoSupported,saveUnique}=require('./files.cjs');
+const {supported,videoSupported,saveUnique,safeStem,exportFilename,saveExact}=require('./files.cjs');
 const {VIDEO_LIMIT,processVideo}=require('./video.cjs');
 const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf,createPreviewClip,createVideoComparison}=require('./ffmpeg.cjs');
 const {exclusionReason,scanFolder,prepareBatch,saveFolderImage,verifyFile,fingerprint,formatFor,contained}=require('./folders.cjs');
@@ -155,7 +155,7 @@ function registerHandlers(handle){
     // Folder manifests remain until the batch is explicitly cleared.
   });
   handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); folderDocuments.clear(); await documentImporter.clear(); });
-  handle('begin-batch', async ({ ids, mode, maxBytes, maxBytesById }) => {
+  handle('begin-batch', async ({ ids, mode, maxBytes, maxBytesById, chooseDestination=false, singleFormat=null }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');
     const selected = new Set(ids.map(id => inputs.get(id).rootId).filter(Boolean));
@@ -170,12 +170,32 @@ function registerHandlers(handle){
       }
     }
     if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || (inputs.get(id).kind === 'video'||inputs.get(id).format==='ico'))) throw new Error('In-place video and icon compression is disabled to protect the source. Use Duplicate folder or Media only.');
-    if (mode !== 'replace' && !outputFolder) throw new Error('Choose an output folder first.');
+    if (mode !== 'replace' && !chooseDestination && !outputFolder) throw new Error('Choose an output folder first.');
     preparing = true; cancelPreparation = false;
     try {
+      let exactTarget=null;
+      if(chooseDestination===true&&mode!=='replace'){
+        if(mode==='files'&&ids.length===1&&singleFormat){
+          const entry=inputs.get(ids[0]);
+          const formats=entry.kind==='video'?['mp4','mkv','mov','webm','gif']:['jpg','png','webp','avif','svg','ico'];
+          if(!formats.includes(singleFormat))throw Error('Unsupported export format.');
+          const stem=safeStem(path.basename(entry.path));
+          const pick=await dialog.showSaveDialog(getWindow(),{title:'Export file',defaultPath:path.join(outputFolder||app.getPath('downloads'),stem+(entry.format===singleFormat?'-compressed':'')+'.'+singleFormat),filters:[{name:singleFormat.toUpperCase(),extensions:singleFormat==='jpg'?['jpg','jpeg']:[singleFormat]}]});
+          if(pick.canceled||!pick.filePath)return null;
+          const file=exportFilename(pick.filePath,singleFormat);
+          outputFolder=await fs.realpath(path.dirname(file));
+          exactTarget=path.join(outputFolder,path.basename(file));
+          try{await fs.lstat(exactTarget);throw Error('That filename already exists. Choose a different name; existing files are protected.');}catch(error){if(error.code!=='ENOENT')throw error;}
+        }else{
+          const pick=await dialog.showOpenDialog(getWindow(),{title:'Export files to folder',properties:['openDirectory','createDirectory'],...(outputFolder?{defaultPath:outputFolder}:{})});
+          if(pick.canceled||!pick.filePaths[0])return null;
+          outputFolder=await fs.realpath(pick.filePaths[0]);
+        }
+        if(cancelPreparation)return null;
+      }
       const selectedRoots = mode==='copy'?[...roots.values()]:[...selected].map(id => roots.get(id));
       const plan = mode === 'files' ? { mode, destinations: new Map(), paths: [outputFolder] } : await prepareBatch(selectedRoots, outputFolder, mode, () => cancelPreparation);
-      activeBatch = { ...plan, id: randomUUID(), ids: new Set(ids), maxBytes, perFileLimits };
+      activeBatch = { ...plan, id: randomUUID(), ids: new Set(ids), maxBytes, perFileLimits, exactTarget, exactFormat:exactTarget?singleFormat:null };
       lastPaths = plan.paths.length ? plan.paths : [outputFolder];
       const selectedEntries=new Set(ids.map(id=>inputs.get(id))); const preservedCount=mode==='copy'?selectedRoots.reduce((sum,root)=>sum+root.entries.filter(entry=>!entry.directory&&!selectedEntries.has(entry)).length,0):0;
       return { id: activeBatch.id, paths: lastPaths, preservedCount };
@@ -199,6 +219,7 @@ function registerHandlers(handle){
       const entry = inputs.get(id);
       if (entry.rootId && activeBatch.mode !== 'files') return await saveFolderImage(activeBatch, roots.get(entry.rootId), entry, format, bytes);
       await verifyFile(entry, entry.readSnapshot || entry.snapshot);
+      if(activeBatch.exactTarget){if(format!==activeBatch.exactFormat)throw Error('Output format changed.');return await saveExact(activeBatch.exactTarget,format,bytes);}
       return await saveUnique(outputFolder, path.basename(entry.path), format, bytes);
     }
     finally { operations.writes--; }
@@ -218,6 +239,7 @@ function registerHandlers(handle){
     if(activeVideoJob)throw new Error('Another video is already compressing.');
     if(activeBatch.mode==='replace')throw new Error('Videos cannot be replaced in place.');
     const entry=inputs.get(id),root=entry.rootId && roots.get(entry.rootId);
+    if(activeBatch.exactTarget&&format!==activeBatch.exactFormat)throw Error('Output format changed.');
     let directory=outputFolder,copiedOriginal=null,copySnapshot=null;
     if(root && activeBatch.mode!=='files'){
       const destination=activeBatch.destinations.get(root.id);
@@ -234,7 +256,7 @@ function registerHandlers(handle){
     try{
       const duration=await durationOf(engine.probe,entry.path);
       return await processVideo({
-        entry,directory,format,preset,codec,
+        entry,directory,format,preset,codec,exactTarget:activeBatch.exactTarget,
         copiedOriginal,copySnapshot,verifySource:()=>verifyFile(entry),
         encodeVideo:(source,target,options,onProgress)=>
           transcodeFFmpeg({...engine,duration},source,target,options,onProgress),
