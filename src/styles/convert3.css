@@ -445,3 +445,40 @@
 :root[data-product=convert] .preview-heading-right{min-width:0;flex-wrap:wrap;row-gap:4px}
 :root[data-product=convert] #preview-badge{white-space:normal;max-width:100%}
 :root[data-product=convert] #preview-status{font-size:11px}
+
+/* Beta 8: shared compact inspection and focused workspaces. */
+.inline-job{display:grid;gap:10px;padding:13px 12px;border-top:1px solid var(--line)}
+.inline-job header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.inline-job header strong{font-size:13px;font-weight:650}
+.inline-job small,.inline-job label{font-size:12px;color:var(--muted)}
+.inline-job-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.inline-job label:not(.inline-job-toggle){display:grid;gap:6px;min-width:0}
+.inline-job label>output{font-variant-numeric:tabular-nums;color:var(--ink)}
+.inline-job select,.inline-job input[type=number]{min-width:0;width:100%;padding:8px;border:0;border-radius:10px;background:var(--raised);color:var(--ink);font:inherit}
+.inline-job input[type=range]{width:100%;margin:3px 0;accent-color:var(--accent)}
+.inline-job-toggle{display:flex;align-items:center;gap:7px;margin:10px 0 0}
+.inline-job-toggle input{accent-color:var(--accent)}
+.inline-job [data-job-size]{margin-top:9px}
+.inline-job [data-job-size-note]{display:block;margin-top:8px}
+.inline-job:not([hidden])~[data-inspect-hint]{display:none}
+.convert-workspace[data-busy=true] button:disabled{cursor:wait}
+.convert-workspace .batch-file-focus{min-width:0}
+.convert-workspace .batch-tools{flex:1;justify-content:flex-end}
+.convert-workspace .batch-tools input{flex:1 1 100px;max-width:220px}
+.convert-workspace .batch-actions button{padding:7px 10px;font-size:11px}
+.convert-workspace .batch-context>strong{font-variant-numeric:tabular-nums}
+:root[data-product=convert] :is(button,select,input,textarea,summary):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+:root[data-product=convert] .convert-settings-scroll{overscroll-behavior:contain;scrollbar-gutter:auto}
+:root[data-product=convert] .convert-settings-scroll:has([data-settings-page="feedback"]:not([hidden])) .feedback-composer textarea{min-height:90px;resize:vertical}
+.convert-settings-scroll .pref-description{margin-bottom:17px}
+.convert-settings-scroll .feedback-composer{gap:12px}
+.convert-settings-scroll .feedback-actions{flex-wrap:wrap;gap:10px}
+:root[data-product=convert] .convert-focused-body .settings-panel{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 148px);align-self:stretch;overflow:hidden}
+:root[data-product=convert] .convert-focused-body .settings-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:auto}
+:root[data-product=convert] .convert-focused-body .settings-footer{flex:0 0 auto;border-top:1px solid var(--line);background:var(--surface)}
+:root[data-product=convert] .convert-focused-body .settings-footer #quick-panel{max-height:22vh;overflow:auto;overscroll-behavior:contain}
+:root[data-product=convert] .convert-focused-body .settings-footer .action-note{margin-bottom:0}
+@media(min-width:761px){:root[data-product=convert] .convert-focused-body{align-items:start}.convert-focused-body .settings-panel{position:sticky;top:0}}
+@media(max-width:760px){:root[data-product=convert] .convert-focused-body .settings-panel{max-height:none}.convert-focused-body .settings-scroll{overflow:visible!important}}
+@media(max-height:650px){:root[data-product=convert] .convert-focused-body .settings-panel{max-height:none}.convert-focused-body .settings-scroll{overflow:visible!important}}
+@media(prefers-reduced-motion:reduce){:root[data-product=convert] *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
