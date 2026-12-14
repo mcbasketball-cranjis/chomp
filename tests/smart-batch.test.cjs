@@ -28,3 +28,25 @@ test('artwork classification uses folder context and ignores dominant matte back
  const g=new Uint8ClampedArray(128*128*4);let seed=19;for(let i=0;i<g.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;g[i]=seed&255;g[i+1]=(seed>>>8)&255;g[i+2]=(seed>>>16)&255;g[i+3]=255;}
  assert.notEqual(classifyPixels(g,'Logos/uncertain.png',128,128),'logo');
 });
+
+test('smart trace recommendations adapt to classified artwork without changing output policy',async()=>{
+ const {recommendedTraceValues,traceRecommendationLabel,quickRecipe,jobFromRecipe}=await import('../src/smart-batch.js');
+ const logo={kind:'image',format:'png',batchGroup:'logo',sourceWidth:1800,sourceHeight:400};
+ const photo={kind:'image',format:'jpg',batchGroup:'photo'};
+ const unknown={kind:'image',format:'png'};
+ assert.equal(recommendedTraceValues(logo)['trace-resolution'],'high');
+ assert.equal(recommendedTraceValues(logo)['trace-detail'],'detailed');
+ assert.equal(recommendedTraceValues(photo)['trace-mode'],'photo');
+ assert.equal(recommendedTraceValues(unknown)['trace-mode'],'auto');
+ assert.match(traceRecommendationLabel(logo),/Logo/);
+ const job=jobFromRecipe(quickRecipe('vector',logo));
+ assert.equal(job.settings.removeBackground,false);
+ assert.equal(job.settings.maxSize,null);
+ assert.equal(job.settings.traceOptions.colors,0);
+ assert.equal(job.settings.traceOptions.corners,70);
+});
+test('trace preview statistics report actual SVG paints rather than quantization colors',async()=>{
+ const {summarizeTraceSvg}=await import('../src/smart-batch.js');
+ assert.deepEqual(summarizeTraceSvg('<svg><defs><linearGradient id="g"></linearGradient><radialGradient id="h"></radialGradient></defs><path d="M0 0L2 2Z M1 1L2 1Z"/><path d="M0 0Z"/></svg>'),{shapes:2,gradients:2,regions:3});
+ assert.equal(summarizeTraceSvg(null),null);
+});
