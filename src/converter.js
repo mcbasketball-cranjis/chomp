@@ -106,7 +106,7 @@ function syncInlineTrace(item,job){
  const recommended=recommendedTraceValues(item);
  const custom=Object.entries(recommended).some(([k,v])=>String(job.recipe.values[k]??v)!==v);
  q('[data-trace-recommendation]').textContent=traceRecommendationLabel(item);
- q('[data-trace-recommendation-state]').textContent=custom?'Custom settings · gradients preserved':'Recommended settings · gradients preserved';
+ q('[data-trace-recommendation-state]').textContent=custom?'Custom settings · automatic gradient detection':'Recommended settings · automatic gradient detection';
  q('[data-trace-reset-inline]').disabled=!custom;
  for(const b of panel.querySelectorAll('[data-inline-detail]'))b.setAttribute('aria-pressed',String(b.dataset.inlineDetail===job.recipe.values['trace-detail']));
  for(const field of panel.querySelectorAll('[data-inline-trace-field]')){const key=field.dataset.inlineTraceField;field.value=job.recipe.values[key]??(field.type==='range'?'50':key==='trace-mode'?'auto':key==='trace-resolution'?'standard':'0');const out=panel.querySelector('[data-inline-value="'+key+'"]');if(out)out.textContent=field.value;}
@@ -999,6 +999,7 @@ function updateProvenanceBanner(item=selectedItem()){
 function selectItem(item){
   closeVectorEditor();
   selectedId=item?.id??null;
+  $('focused-trace-recommendation').textContent=traceRecommendationLabel(item||{});
   updateProvenanceBanner(item);renderMetadataEditor(item);
   previewPanMode=false;previewPointer=null;setZoom(1);
   document.querySelectorAll('.image-row').forEach(el=>el.classList.toggle('selected',el.dataset.id===String(selectedId)));
@@ -1056,10 +1057,10 @@ async function renderPreview(){
     if(item.kind==='metadata'){$('original-img').hidden=true;$('result-img').hidden=true;$('preview-status').textContent='Metadata loaded · HEIC preview unavailable';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original file unchanged · metadata only';buttonState();return;}
     previewOriginalUrl=URL.createObjectURL(new Blob([data],{type:MIME[item.format]||'application/octet-stream'}));
     $('original-img').src=previewOriginalUrl;$('original-img').hidden=false;
-    if(workspaceMode==='metadata'){$('result-img').src=previewOriginalUrl;$('result-img').hidden=false;$('preview-status').textContent=metadataEligible(item)?'Metadata loaded':'Format not supported';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original image · no pixel changes';buttonState();return;}
+    if(workspaceMode==='metadata'){$('preview-stage').classList.remove('preview-updating');$('result-img').src=previewOriginalUrl;$('result-img').hidden=false;$('preview-status').textContent=metadataEligible(item)?'Metadata loaded':'Format not supported';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original image · no pixel changes';buttonState();return;}
     if(guided&&guide&&!guide.hidden&&!batchPlans.has(item.id)){
       $('result-img').src=previewOriginalUrl;$('result-img').hidden=false;
-      $('preview-status').textContent='Original';
+      $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent='Original';
       $('preview-badge').textContent=item.format.toUpperCase()+' · Original';
       $('stage-caption').textContent=item.name;
       $('metric-output').textContent='—';$('metric-savings').textContent='—';
@@ -1090,7 +1091,7 @@ async function renderPreview(){
       previewWorker=null;local.terminate();
       if(result.error){
         editorPending=false;
-        $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent=result.error;buttonState();return;
+        $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent=result.error+(previewResultUrl?' · showing previous result':'');buttonState();return;
       }
       // Chomp-generated SVGs can be opened again for shape editing. Other SVGs
       // remain valid passthrough inputs, without exposing unsupported tools.
@@ -1117,16 +1118,18 @@ async function renderPreview(){
         }
       }
       const nextUrl=URL.createObjectURL(new Blob([result.bytes],{type:MIME[target]}));
+      const decoded=new Image();decoded.src=nextUrl;
+      try{await decoded.decode();}catch{
+        URL.revokeObjectURL(nextUrl);
+        if(token!==previewVersion)return;
+        editorPending=false;$('preview-stage').classList.remove('preview-updating');
+        $('preview-status').textContent='Could not display the '+target.toUpperCase()+' preview'+(previewResultUrl?' · showing previous result':'');
+        buttonState();return;
+      }
+      if(token!==previewVersion||selectedId!==item.id||running){URL.revokeObjectURL(nextUrl);return;}
       const previousUrl=previewResultUrl;previewResultUrl=nextUrl;
       const resultImage=$('result-img');resultImage.src=nextUrl;resultImage.hidden=false;
       if(previousUrl)URL.revokeObjectURL(previousUrl);
-      try{await resultImage.decode();}catch{
-        if(token!==previewVersion)return;
-        editorPending=false;resultImage.hidden=true;
-        $('preview-status').textContent='Could not display the '+target.toUpperCase()+' preview. Try a different tracing setting.';
-        buttonState();return;
-      }
-      if(token!==previewVersion||selectedId!==item.id||running)return;
       $('metric-output').textContent=bytes(result.bytes.byteLength);
       const percent=Math.round((1-result.bytes.byteLength/item.size)*100);
       $('metric-savings').textContent=percent>=0?percent+'% smaller':Math.abs(percent)+'% larger';
@@ -1185,7 +1188,14 @@ function setWorkspace(next,keepRecipe=false){
   // conversion workspace uses a complete copy instead of overwriting.
   if(next!=='compress'&&mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
+  const enteringVector=next==='vectorize'&&workspaceMode!=='vectorize'&&!activeRecipe&&!keepRecipe;
   workspaceMode=next;document.documentElement.dataset.activeWorkspace=next;renderMetadataEditor();
+  if(enteringVector){
+    for(const [id,value] of Object.entries(recommendedTraceValues(selectedItem()||{}))){
+      $(id).value=value;const output=$(id+'-value');if(output)output.textContent=value;
+    }
+    syncTraceDetail();
+  }
   const [title,settingsTitle]=workspaceCopy[next];
   $('workspace-title').textContent=title;$('settings-title').textContent=settingsTitle;
   document.querySelectorAll('button[data-workspace]').forEach(el=>{
