@@ -113,7 +113,7 @@ document.querySelector('#app').innerHTML = `
               <select id="video-format"><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="mov">MOV</option><option value="webm">WebM</option><option value="gif">GIF</option></select>
             </section>
             <section id="trace-controls" class="settings-section">
-              <div class="trace-recommendation focused-trace-recommendation"><span class="trace-recommendation-icon" aria-hidden="true">${icon('spark')}</span><div><strong id="focused-trace-recommendation">Automatic tracing</strong><small>Gradients are preserved automatically</small></div></div><label class="field-label" for="trace-detail">Tracing detail</label>
+              <div class="trace-recommendation focused-trace-recommendation"><span class="trace-recommendation-icon" aria-hidden="true">${icon('spark')}</span><div><strong id="focused-trace-recommendation">Automatic tracing</strong><small>Automatic gradient detection</small></div></div><label class="field-label" for="trace-detail">Tracing detail</label>
               <select id="trace-detail" class="visually-hidden"><option value="simple">Simple</option><option value="balanced" selected>Balanced</option><option value="detailed">Detailed</option></select>
               <div class="presets trace-presets" aria-label="Tracing detail"><button type="button" data-trace="simple">Simple</button><button type="button" class="selected" data-trace="balanced">Balanced</button><button type="button" data-trace="detailed">Detailed</button></div>
               <details id="trace-advanced" class="trace-advanced">
