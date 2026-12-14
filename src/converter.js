@@ -39,7 +39,8 @@ async function analyzeBatch(){
  try{while(!running&&!scanning){
   const i=items.find(item=>!item.batchAnalyzed);if(!i)break;
   const inferred=await inspectImage(i,id=>api.readImage(id));if(!i.batchGroupOverride)i.batchGroup=inferred;i.batchAnalyzed=true;
-  if(guide&&!guide.hidden&&items.includes(i))batchPanel?.render();
+  if(guide&&!guide.hidden&&items.includes(i)){batchPanel?.render();if(i.id===inlineFocusId){const job=batchPlans.get(i.id);syncInlineJob(i,job);syncInlineTrace(i,job);}}
+  if(i.id===selectedId)syncCompressionAdvice();
  }}finally{analysisRunning=false;}
 }
 function stageQuick(action,selection){
@@ -1756,6 +1757,7 @@ async function clearBatch() {
     for (const url of urls) URL.revokeObjectURL(url);
     urls.clear(); items = []; folderRoots = [];pendingPdfs=[];batchPlans.clear();editingIds=null;planReview=false;inlineFocusId=null;inlineRecipe=null;batchPanel?.reset();$('pdf-import-toggle').checked=activeRecipe?.values['pdf-import-toggle']===true;
     $('queue').replaceChildren(); $('summary').hidden = true;
+    if(convertWorkspace)convertWorkspace.q('[data-workflows]').open=false;
     // A sampled matte belongs to the current batch, not to unrelated images
     // imported next. Keep manual choice while editing this batch only.
     if(!activeRecipe){$('bg-color-source').value='auto';$('bg-manual-controls').hidden=true;$('bg-color').value='#ffffff';}
