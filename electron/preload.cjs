@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('desktop', {
   pickFolders: () => ipcRenderer.invoke('pick-folders'),
   dropImages: (files,metadataOnly,extractPdf,library) => ipcRenderer.invoke('drop-images', files.map(file => webUtils.getPathForFile(file)),metadataOnly===true,extractPdf===true,library===true),
   extractPendingPdfs:ids=>ipcRenderer.invoke('extract-pending-pdfs',ids),
+  readVideoPreview:(id,clip=false)=>ipcRenderer.invoke('read-video-preview',id,clip===true),
   readImage: id => ipcRenderer.invoke('read-image', id),
   openMetadataSidecar: id => ipcRenderer.invoke('open-metadata-sidecar',id),
   saveMetadataEmbedded: payload => ipcRenderer.invoke('save-metadata-embedded',payload),
