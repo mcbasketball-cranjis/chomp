@@ -1,3 +1,4 @@
+import {resolveRecipeValues} from './processing-presets.js';
 
 import {normalizeTraceOptions} from './trace-options.js';
 export const groupLabels={logo:'Likely logos & icons',photo:'Likely photographs',graphic:'Graphics & other images',vector:'Vector artwork',video:'Videos',metadata:'Metadata only',unknown:'Unclassified images'};
@@ -99,7 +100,7 @@ export function quickRecipe(action,item){
  }};
 }
 export function jobFromRecipe(recipe){
- const v=recipe.values,format=v.format||'original';
+ const v=resolveRecipeValues(recipe),format=v.format||'original';
  const resizeRecipe=v.resize&&v['resize-mode']!=='edge'?{mode:v['resize-mode'],width:Number(v['target-width']),height:Number(v['target-height'])}:null;
  const maxSize=v.resize?Number(v['max-size']):null;
  const maxBytes=v['limit-size']&&format!=='svg'?Math.floor(Number(v['max-bytes'])*Number(v['size-unit'])):null;
@@ -108,7 +109,7 @@ export function jobFromRecipe(recipe){
  if(maxBytes!==null&&(!Number.isInteger(maxBytes)||maxBytes<1024||maxBytes>512*1024*1024))throw Error('Set a file size between 1 KB and 512 MB.');
  const traceOptions=normalizeTraceOptions({mode:v['trace-mode'],colors:v['trace-colors'],smoothing:v['trace-smoothing'],corners:v['trace-corners'],cleanup:v['trace-cleanup'],resolution:v['trace-resolution']});
  const settings={format,quality:Number(v.quality),maxSize,resizeRecipe,maxBytes,traceDetail:v['trace-detail'],traceOptions,removeBackground:v['remove-bg']===true,bgTolerance:Number(v['bg-tolerance']),bgMode:recipe.bgMode,bgColor:v['bg-color-source']==='manual'?v['bg-color']:null};
- return {recipe,settings,video:{format:v['video-format'],preset:v['video-preset'],codec:v['video-codec']},signature:JSON.stringify({detail:settings.traceDetail,options:traceOptions,removeBackground:settings.removeBackground,tolerance:v['bg-tolerance'],area:recipe.bgMode,background:settings.bgColor,resize:v.resize?[v['max-size'],resizeRecipe]:null})};
+ return {recipe:{...recipe,values:v},settings,video:{format:v['video-format'],preset:v['video-preset'],codec:v['video-codec']},signature:JSON.stringify({detail:settings.traceDetail,options:traceOptions,removeBackground:settings.removeBackground,tolerance:v['bg-tolerance'],area:recipe.bgMode,background:settings.bgColor,resize:v.resize?[v['max-size'],resizeRecipe]:null})};
 }
 export function canStage(item,job){
  if(item.kind==='metadata')return false;
