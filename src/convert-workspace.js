@@ -65,6 +65,6 @@ export function createConvertWorkspace(){
  return {root,q,movePreview,setLaunch,setFocus(item,planned){
   q('[data-inspect]').hidden=!item;
   q('[data-inspect-name]').textContent=item?(item.relative||item.name):'';
-  q('[data-inspect-hint]').textContent=planned?'Settings apply to this file.':'Choose an operation beside the file to start.';
+  q('[data-inspect-hint]').textContent=planned&&item?.format==='svg'&&['ai','eps'].includes(item.documentSource)?'SVG ready to export · no raster tracing needed. Choose Review & export.':item?.documentSource&&item?.format==='png'?'This page required a raster fallback. Choose Vectorize only if you want to trace it.':planned?'Settings apply to this file.':'Choose an operation beside the file to start.';
  }};
 }
