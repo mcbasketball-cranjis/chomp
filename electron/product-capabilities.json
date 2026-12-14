@@ -28,6 +28,7 @@
     "extractPendingPdfs",
     "readImage",
     "readVideoPreview",
+    "compareVideoPreview",
     "forgetImages",
     "clearInputs",
     "beginBatch",
