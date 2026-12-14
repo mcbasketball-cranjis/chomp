@@ -401,8 +401,8 @@
 .convert-workspace[data-has-files=true] [data-browser]{display:flex;min-height:0;overflow:hidden}
 .convert-workspace[data-has-files=true] .smart-batch{flex:1;min-height:0;max-height:100%;grid-template-columns:minmax(100px,22%) minmax(0,1fr)}
 .convert-workspace[data-has-files=true] .batch-nav{overflow:auto;overscroll-behavior:contain;padding:12px 7px}
-.convert-workspace[data-has-files=true] .batch-main{min-height:0;overflow:hidden}
-.convert-workspace[data-has-files=true] .batch-list{flex:1 1 0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
+.convert-workspace[data-has-files=true] .batch-main{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:auto}
+.convert-workspace[data-has-files=true] .batch-list{flex:1 0 112px;min-height:112px;max-height:none;overflow:auto;overscroll-behavior:contain}
 .convert-workspace[data-has-files=true] .batch-toolbar,.convert-workspace[data-has-files=true] .batch-column-head,.convert-workspace[data-has-files=true] .batch-footer{flex:none}
 .convert-workspace[data-has-files=true] .batch-footer{padding:11px;gap:8px}
 .convert-workspace[data-has-files=true] .batch-context p{display:none}
@@ -521,3 +521,6 @@
 .inline-compression-advice:hover{background:var(--soft)}
 .inline-job [data-alpha-warning]:not([hidden]){display:block;color:var(--ink);line-height:1.4;margin:8px 0}
 @media(prefers-reduced-motion:reduce){:root[data-product=convert] .inline-compression-advice{transition:none}}
+
+/* Never let toolbar/footer compression leave an unclickable file list. */
+@media(max-height:820px){.convert-workspace[data-has-files=true] .batch-toolbar{padding:10px 10px 6px;gap:6px}.convert-workspace[data-has-files=true] .batch-column-head{padding:5px 10px}.convert-workspace[data-has-files=true] .batch-footer{padding:8px;gap:6px}.convert-workspace[data-has-files=true] .batch-actions{gap:4px}.convert-workspace[data-has-files=true] .batch-actions button{padding:6px 8px}.convert-workspace[data-has-files=true] .guide-workflows[open]{max-height:16vh}}
