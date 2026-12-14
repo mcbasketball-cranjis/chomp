@@ -1,5 +1,5 @@
 import {mountPresetWizard} from './preset-wizard.js';
-import {recipeFields,workspaces as presetWorkspaces,cleanRecipe,parseRecipes,presetSummary,mediaRules,matchesRecipe} from './processing-presets.js';
+import {recipeFields,workspaces as presetWorkspaces,cleanRecipe,parseRecipes,presetSummary,mediaRules,matchesRecipe,resolveRecipeValues} from './processing-presets.js';
 import { decodeSvgBitmap } from './svg-input.js';
 import { decodeIco } from './ico.js';
 import { inspectMetadata } from './metadata-inspect.js';
@@ -1677,7 +1677,7 @@ async function clearBatch() {
 $('clear').onclick = clearBatch;
 $('new-batch').onclick = clearBatch;
 $('folder').onclick = async () => { if (!api) return; try { const folder = await api.pickOutput(); if (folder) { output = folder; $('folder-label').textContent = folder.split(/[\\/]/).filter(Boolean).pop() || folder; $('folder').title = folder; buttonState(); } } catch (e) { notice(e.message); } };
-function quality() { $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
+function quality() { if($('quality').disabled)return; $('quality-value').innerHTML = `${$('quality').value}<span>%</span>`; document.querySelectorAll('[data-quality]').forEach(el => el.classList.toggle('selected', el.dataset.quality === $('quality').value));queuePreview(); }
 $('quality').oninput = quality;
 bindMetadataFields($('metadata-controls'),{getDraft:()=>selectedItem()?.metadataDraft,canEdit:()=>workspaceMode==='metadata'&&!running,changed:()=>renderMetadataEditor()});
 $('metadata-save-embedded').onclick=async()=>{const item=selectedItem();if(running||item?.format!=='jpg'||!item.metadataDraft||!api?.saveMetadataEmbedded)return;
@@ -2009,7 +2009,7 @@ function persistRecipes(next){localStorage.setItem(presetKey,JSON.stringify({ver
 function captureRecipe(name,description='',favorite=false,id=crypto.randomUUID()){const values={};for(const k of recipeFields){const el=$(k);values[k]=el.type==='checkbox'?el.checked:el.value;}return cleanRecipe({id,name,description,favorite,workspace:workspaceMode,media:activeRecipe?mediaRules(activeRecipe):undefined,values,bgMode:document.querySelector('[name="bg-mode"]:checked').value});}
 function refreshRecipes(selected=''){const select=$('preset-select');select.replaceChildren(new Option('Choose a preset…',''),...[...recipes].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name)).map(p=>new Option((p.favorite?'★ ':'')+p.name,p.id)));select.value=selected;$('preset-summary').textContent=recipes.find(p=>p.id===selected)?presetSummary(recipes.find(p=>p.id===selected)):'Save your current settings to reuse them in one click.';}
 function applyRecipe(p){
- if(running||scanning)return;const v=p.values;const folder=document.querySelector('[name="folder-mode"][value="copy"]');if(mode()==='replace')folder.checked=true;
+ if(running||scanning)return;const v=resolveRecipeValues(p);const folder=document.querySelector('[name="folder-mode"][value="copy"]');if(mode()==='replace')folder.checked=true;
  activeRecipe=p;const m=mediaRules(p);setWorkspace(m.images&&m.videos?'compress':m.videos?'video':v.format==='svg'?'vectorize':p.workspace==='video'?'convert':p.workspace,true);
  for(const k of recipeFields){if(k==='pdf-import-toggle'||k==='format'||!Object.hasOwn(v,k))continue;const el=$(k),value=v[k];if(el.type==='checkbox'){if(typeof value==='boolean')el.checked=value;}else if(el.tagName==='SELECT'){if([...el.options].some(o=>o.value===value))el.value=value;}else if(el.type==='color'){if(/^#[a-f0-9]{6}$/i.test(value))el.value=value;}else if(typeof value==='string'&&Number.isFinite(Number(value))&&value.trim()&&(!el.min||Number(value)>=Number(el.min))&&(!el.max||Number(value)<=Number(el.max)))el.value=value;}
  if([...$('format').options].some(o=>o.value===v.format))$('format').value=v.format;
@@ -2017,7 +2017,7 @@ function applyRecipe(p){
  for(const k of ['resize','limit-size','remove-bg','bg-color-source','format','video-codec'])$(k).onchange?.();document.querySelector('[name="bg-mode"]:checked').onchange?.();for(const k of ['bg-tolerance','trace-smoothing','trace-corners','trace-cleanup'])$(k).oninput?.();
  $('pdf-import-toggle').checked=v['pdf-import-toggle']===true;
  if(!loadingPreviewRecipe&&!editingIds&&!planReview&&$('pdf-import-toggle').checked&&pendingPdfs.length)$('pdf-import-toggle').onchange?.();
- syncTraceDetail();if($('format').value!=='svg')quality();refreshRecipes(p.id);notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
+ syncTraceDetail();if($('format').value!=='svg')quality();refreshRecipes(p.id);if(!loadingPreviewRecipe)notice('Workflow applied: '+p.name+' · '+(m.images?'Images':'')+(m.images&&m.videos?' + ':'')+(m.videos?'Videos':'')+'. Choose your output folder when ready.');queuePreview();buttonState();
 }
 const presetDialog=document.createElement('dialog');presetDialog.className='chomp-dialog preset-dialog';presetDialog.innerHTML='<header><h2>Personal presets</h2><button data-close aria-label="Close">×</button></header><section class="extras-body"><p class="hint">Save a complete processing recipe. Applying it never starts an export or overwrites originals.</p><label>Name<input id="preset-name" maxlength="80" placeholder="Isometrics · PNG 1080"></label><label>Description<textarea id="preset-description" maxlength="240" rows="2" placeholder="Optional notes"></textarea></label><label><input id="preset-favorite" type="checkbox"> Favorite</label><button id="preset-create" class="button primary" type="button">Save current settings as new preset</button><div id="preset-library"></div><div class="preset-transfer"><button id="preset-export" type="button">Export library</button><button id="preset-import" type="button">Import library</button><input id="preset-file" type="file" accept=".json,application/json" hidden></div><p id="preset-status" role="status"></p></section>';document.body.append(presetDialog);
 const pq=id=>presetDialog.querySelector('#preset-'+id),presetStatus=msg=>pq('status').textContent=msg;
