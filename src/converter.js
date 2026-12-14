@@ -24,7 +24,7 @@ import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './con
 import {mountIntentQuestions} from './convert-questions.js';
 import {createConvertWorkspace} from './convert-workspace.js';
 import {mountFocusedWorkspace} from './convert-focused-workspace.js';
-import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage} from './smart-batch.js';
+import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
@@ -103,6 +103,11 @@ function syncInlineTrace(item,job){
  const q=convertWorkspace.q,panel=q('[data-inline-trace]'),traced=!!item&&item.kind==='image'&&item.format!=='svg'&&job?.settings.format==='svg';
  panel.hidden=!traced;
  if(!traced)return;
+ const recommended=recommendedTraceValues(item);
+ const custom=Object.entries(recommended).some(([k,v])=>String(job.recipe.values[k]??v)!==v);
+ q('[data-trace-recommendation]').textContent=traceRecommendationLabel(item);
+ q('[data-trace-recommendation-state]').textContent=custom?'Custom settings · gradients preserved':'Recommended settings · gradients preserved';
+ q('[data-trace-reset-inline]').disabled=!custom;
  for(const b of panel.querySelectorAll('[data-inline-detail]'))b.setAttribute('aria-pressed',String(b.dataset.inlineDetail===job.recipe.values['trace-detail']));
  for(const field of panel.querySelectorAll('[data-inline-trace-field]')){const key=field.dataset.inlineTraceField;field.value=job.recipe.values[key]??(field.type==='range'?'50':key==='trace-mode'?'auto':key==='trace-resolution'?'standard':'0');const out=panel.querySelector('[data-inline-value="'+key+'"]');if(out)out.textContent=field.value;}
 }
@@ -208,7 +213,7 @@ function mountGuide(){
  convertWorkspace.q('[data-clear]').onclick=clearBatch;
  const tracePanel=convertWorkspace.q('[data-inline-trace]');for(const b of tracePanel.querySelectorAll('[data-inline-detail]'))b.onclick=()=>updateInlineTrace({'trace-detail':b.dataset.inlineDetail});
  for(const field of tracePanel.querySelectorAll('[data-inline-trace-field]')){const update=()=>updateInlineTrace({[field.dataset.inlineTraceField]:field.value});field.addEventListener(field.type==='range'?'input':'change',update);}
- convertWorkspace.q('[data-trace-reset-inline]').onclick=()=>{const item=items.find(i=>i.id===inlineFocusId);updateInlineTrace({'trace-detail':'balanced','trace-mode':item?.batchGroup==='logo'?'logo':'auto','trace-colors':'0','trace-smoothing':'50','trace-corners':'50','trace-cleanup':'50','trace-resolution':'standard'});};
+ convertWorkspace.q('[data-trace-reset-inline]').onclick=()=>{const item=items.find(i=>i.id===inlineFocusId);updateInlineTrace(recommendedTraceValues(item||{}));};
  convertWorkspace.q('[data-trace-edit-shapes]').onclick=()=>{const item=items.find(i=>i.id===inlineFocusId);if(item){configureBatch([item]);$('vector-edit-open').click();}};
  convertWorkspace.q('[data-folder-output-mode]').onchange=e=>{const value=e.target.value;if(!isFolderBatch()||running||scanning)return;document.querySelector('[name="folder-mode"][value="'+value+'"]').checked=true;refreshImportReport();batchPanel.render();buttonState();};
  for(const button of guide.querySelectorAll('[data-launch-tool]'))button.onclick=()=>{if(running||scanning)return;showGuide(false);setWorkspace(button.dataset.launchTool);};
@@ -1005,7 +1010,7 @@ function selectItem(item){
   $('preview-stage').classList.toggle('video-selected',item?.kind==='video');
   $('original-img').hidden=true;$('result-img').hidden=true;
   $('video-preview').hidden=!item || item.kind!=='video';
-  releasePreviewUrls();stopPreview();buttonState();
+  releasePreviewUrls();stopPreview();$('preview-stage').classList.remove('preview-updating');$('preview-badge').textContent=item?item.format.toUpperCase():'Preview';buttonState();
   if(item)queuePreview();
 }
 function queuePreview(){
@@ -1033,7 +1038,8 @@ function queuePreview(){
   }
   sampleContext=null;sampleCanvas=null;sampleImageId=null;
   stopPreview();$('preview-status').textContent=target==='svg'?'Tracing…':'Rendering…';
-  $('metric-output').textContent='—';$('metric-savings').textContent='—';
+  $('preview-stage').classList.toggle('preview-updating',!!previewResultUrl);
+  if(!previewResultUrl){$('metric-output').textContent='—';$('metric-savings').textContent='—';}
   previewTimer=setTimeout(renderPreview,350);
 }
 async function renderPreview(){
@@ -1046,7 +1052,7 @@ async function renderPreview(){
     const data=await api.readImage(item.id);
     if(token!==previewVersion||selectedId!==item.id||running)return;
     item.metadataInspection=inspectMetadata(data);if(metadataEligible(item)){item.cameraMetadata=readCameraMetadata(data);item.metadataRead=true;}updateProvenanceBanner(item);renderMetadataEditor(item);
-    releasePreviewUrls();
+    if(previewOriginalUrl)URL.revokeObjectURL(previewOriginalUrl);previewOriginalUrl=null;
     if(item.kind==='metadata'){$('original-img').hidden=true;$('result-img').hidden=true;$('preview-status').textContent='Metadata loaded · HEIC preview unavailable';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original file unchanged · metadata only';buttonState();return;}
     previewOriginalUrl=URL.createObjectURL(new Blob([data],{type:MIME[item.format]||'application/octet-stream'}));
     $('original-img').src=previewOriginalUrl;$('original-img').hidden=false;
@@ -1084,7 +1090,7 @@ async function renderPreview(){
       previewWorker=null;local.terminate();
       if(result.error){
         editorPending=false;
-        $('preview-status').textContent=result.error;buttonState();return;
+        $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent=result.error;buttonState();return;
       }
       // Chomp-generated SVGs can be opened again for shape editing. Other SVGs
       // remain valid passthrough inputs, without exposing unsupported tools.
@@ -1110,8 +1116,10 @@ async function renderPreview(){
           buttonState();return;
         }
       }
-      previewResultUrl=URL.createObjectURL(new Blob([result.bytes],{type:MIME[target]}));
-      const resultImage=$('result-img');resultImage.src=previewResultUrl;resultImage.hidden=false;
+      const nextUrl=URL.createObjectURL(new Blob([result.bytes],{type:MIME[target]}));
+      const previousUrl=previewResultUrl;previewResultUrl=nextUrl;
+      const resultImage=$('result-img');resultImage.src=nextUrl;resultImage.hidden=false;
+      if(previousUrl)URL.revokeObjectURL(previousUrl);
       try{await resultImage.decode();}catch{
         if(token!==previewVersion)return;
         editorPending=false;resultImage.hidden=true;
@@ -1122,7 +1130,11 @@ async function renderPreview(){
       $('metric-output').textContent=bytes(result.bytes.byteLength);
       const percent=Math.round((1-result.bytes.byteLength/item.size)*100);
       $('metric-savings').textContent=percent>=0?percent+'% smaller':Math.abs(percent)+'% larger';
+      $('preview-stage').classList.remove('preview-updating');
       $('preview-status').textContent='Preview ready';
+      const summary=target==='svg'&&item.format!=='svg'?summarizeTraceSvg(new TextDecoder().decode(result.bytes)):null;
+      if(summary)$('preview-badge').textContent='SVG · '+summary.shapes+' '+(summary.shapes===1?'path':'paths')+(summary.gradients?' · '+summary.gradients+' '+(summary.gradients===1?'gradient':'gradients'):'');
+      else $('preview-badge').textContent=target.toUpperCase();
       $('stage-caption').textContent=item.format.toUpperCase()+' · '+result.width+' × '+result.height;
       if(editorPending && currentVectorEditor(item)){
         editorPending=false;
@@ -1141,7 +1153,7 @@ async function renderPreview(){
     local.onerror=()=>{
       if(token!==previewVersion)return;
       editorPending=false;
-      previewWorker=null;local.terminate();$('preview-status').textContent='Preview unavailable';
+      previewWorker=null;local.terminate();$('preview-stage').classList.remove('preview-updating');$('preview-status').textContent='Preview unavailable';
       buttonState();
     };
     const payload={
@@ -1156,7 +1168,7 @@ async function renderPreview(){
   }catch(error){
     if(token===previewVersion){
       editorPending=false;
-      $('preview-status').textContent=error.message||'Preview unavailable';
+      $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent=error.message||'Preview unavailable';
       buttonState();
     }
   }
@@ -1525,6 +1537,18 @@ $('zoom-out').onclick=()=>setZoom(previewZoom-.5);
 $('zoom-fit').onclick=()=>setZoom(1);
 $('zoom-pan').onclick=()=>{previewPanMode=!previewPanMode;renderZoom();};
 const previewStage=$('preview-stage');
+previewStage.addEventListener('wheel',e=>{
+  if(!guided||!selectedItem()||selectedItem().kind!=='image'||previewStage.classList.contains('is-empty'))return;
+  // Wheel over the canvas is a canvas gesture, never a window scroll.
+  e.preventDefault();
+  if(e.shiftKey&&!e.ctrlKey&&!e.metaKey&&previewZoom>1){previewX-=e.deltaY;limitPan();renderZoom();return;}
+  const delta=e.deltaY||e.deltaX;if(!delta)return;
+  const oldZoom=previewZoom,next=Math.max(1,Math.min(8,Math.round((oldZoom+(delta<0?.25:-.25))*4)/4));
+  if(next===oldZoom)return;
+  const rect=previewStage.getBoundingClientRect(),x=e.clientX-rect.left-rect.width/2,y=e.clientY-rect.top-rect.height/2;
+  previewX=x-(x-previewX)*next/oldZoom;previewY=y-(y-previewY)*next/oldZoom;
+  setZoom(next);limitPan();renderZoom();
+},{passive:false});
 previewStage.addEventListener('pointerdown',async event=>{
   if(!backgroundColorPick || event.button!==0)return;
   event.preventDefault();event.stopPropagation();
@@ -1648,11 +1672,10 @@ for(const id of ['trace-smoothing','trace-corners','trace-cleanup']){
   };
 }
 $('trace-reset').onclick=()=>{
-  $('trace-mode').value='auto';$('trace-colors').value='0';
-  $('trace-resolution').value='standard';
-  for(const id of ['trace-smoothing','trace-corners','trace-cleanup']){
-    $(id).value='50';$(id+'-value').textContent='50';
+  for(const [id,value] of Object.entries(recommendedTraceValues(selectedItem()||{}))){
+    $(id).value=value;const output=$(id+'-value');if(output)output.textContent=value;
   }
+  syncTraceDetail();
   queuePreview();
 };
 $('format').onchange = () => {
@@ -1670,7 +1693,7 @@ $('format').onchange = () => {
   document.querySelectorAll('[data-quality]').forEach(el => el.disabled = lossless);
   $('quality-value').innerHTML = format === 'svg' ? '<span>Vector</span>' : lossless ? '<span>Lossless</span>' : `${$('quality').value}<span>%</span>`;
   $('trace-controls').hidden = workspaceMode==='video' || format !== 'svg' || svgPassthrough;
-  if(format==='svg'&&!svgPassthrough)$('trace-advanced').open=true;
+  // Advanced controls remain collapsed unless the user opens them.
   $('compression-controls').hidden=workspaceMode==='video' || lossless;
   $('limit-section').hidden = workspaceMode==='video' || format === 'svg';
   $('advanced-settings').hidden = ['video','metadata'].includes(workspaceMode);
