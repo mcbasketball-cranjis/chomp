@@ -27,6 +27,7 @@
     "dropImages",
     "extractPendingPdfs",
     "readImage",
+    "readVideoPreview",
     "forgetImages",
     "clearInputs",
     "beginBatch",
