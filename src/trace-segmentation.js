@@ -34,8 +34,49 @@ export function quantizeArtwork(image,count,{photo=false,cleanup=50}={}){
  const choose=color=>{let best=Infinity,index=0;for(let i=0;i<palette.length;i++){const v=distance(color,palette[i]);if(v<best){best=v;index=i;}}return index;};
  for(let iter=0;iter<5;iter++){const sums=palette.map(()=>[0,0,0,0,0]);for(const b of bins){const s=sums[choose(b.c)];for(let j=0;j<4;j++)s[j]+=b.c[j]*b.n;s[4]+=b.n;}for(let i=0;i<palette.length;i++)if(sums[i][4])palette[i]=sums[i].slice(0,4).map(v=>v/sums[i][4]);}
  const cache=new Map();for(let i=0;i<n;i++){const p=i*4,a=d[p+3];if(a<alphaFloor)continue;const key=((d[p]>>3)*32768+(d[p+1]>>3)*1024+(d[p+2]>>3)*32+(a>>3));let c=cache.get(key);if(c===undefined){c=choose([d[p],d[p+1],d[p+2],a]);cache.set(key,c);}indices[i]=c;}
- // Replace isolated colored noise with a neighboring region, never erase it
- // into transparent holes. Strong color differences and alpha edges survive.
- if(photo&&cleanup>0){const prior=indices.slice(),limit=80+cleanup*7;for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,c=prior[i];if(c<0)continue;const ns=[prior[i-1],prior[i+1],prior[i-w],prior[i+w]];if(ns.includes(c)||ns.includes(-1))continue;const q=ns.find(v=>ns.filter(z=>z===v).length>=3);if(q!==undefined&&distance(palette[c],palette[q])<limit)indices[i]=q;}}
+ // Use spatial support, not just color distance. A rare pixel shade surrounded
+ // by a coherent paint region is often JPEG noise, not an intentional object.
+ // Preserve boundaries, holes, long thin marks and high-contrast details.
+ if(cleanup>0){
+   const prior=indices.slice(),limit=80+cleanup*7;
+   const support=new Uint32Array(palette.length);
+   for(const id of prior)if(id>=0)support[id]++;
+   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+     const i=y*w+x,c=prior[i];if(c<0)continue;
+     const ns=[prior[i-1],prior[i+1],prior[i-w],prior[i+w],prior[i-w-1],prior[i-w+1],prior[i+w-1],prior[i+w+1]];
+     if(ns.includes(-1)||ns.filter(v=>v===c).length>=2)continue;
+     const votes=new Map();for(const v of ns)if(v!==c)votes.set(v,(votes.get(v)||0)+1);
+     const [q,count]=[...votes].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0]||[-1,0];
+     if(count<6||q<0)continue;
+     const dist=distance(palette[c],palette[q]);
+     const rare=support[c]<Math.max(3,n*.00015);
+     if(dist<limit||(cleanup>=65&&rare&&count===8&&dist<limit*4))indices[i]=q;
+   }
+ }
  return {palette:palette.map(c=>c.map(v=>Math.round(v))),indices};
+}
+
+// Remove tiny, unsupported coverage islands without erasing the fractional
+// pixels next to a real stroke. Work in place on a copy only when necessary.
+export function cleanTraceCoverage(coverage,w,h,cleanup=50){
+  if(cleanup<=0)return coverage;
+  const n=w*h,minimum=cleanup>=85?3:cleanup>=35?2:1;
+  if(minimum===1||n<256)return coverage;
+  const seen=new Uint8Array(n),queue=new Int32Array(n),result=coverage.slice();
+  for(let first=0;first<n;first++){
+    if(seen[first]||coverage[first]<128)continue;
+    let head=0,tail=1;queue[0]=first;seen[first]=1;
+    let peak=0;
+    while(head<tail){
+      const i=queue[head++],x=i%w,y=(i-x)/w;peak=Math.max(peak,coverage[i]);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if((!dx&&!dy)||x+dx<0||x+dx>=w||y+dy<0||y+dy>=h)continue;
+        const j=i+dy*w+dx;if(!seen[j]&&coverage[j]>=128){seen[j]=1;queue[tail++]=j;}
+      }
+    }
+    // Weak isolated fragments are artifacts; strong isolated dots survive by
+    // default (periods, accents, fine decorative details).
+    if(tail<minimum&&(peak<220||cleanup>=90))for(let k=0;k<tail;k++)result[queue[k]]=0;
+  }
+  return result;
 }
