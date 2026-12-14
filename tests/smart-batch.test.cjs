@@ -50,3 +50,21 @@ test('trace preview statistics report actual SVG paints rather than quantization
  assert.deepEqual(summarizeTraceSvg('<svg><defs><linearGradient id="g"></linearGradient><radialGradient id="h"></radialGradient></defs><path d="M0 0L2 2Z M1 1L2 1Z"/><path d="M0 0Z"/></svg>'),{shapes:2,gradients:2,regions:3});
  assert.equal(summarizeTraceSvg(null),null);
 });
+
+test('direct format conversion uses a different image format and never stages video conversion',async()=>{
+ const {quickRecipe,jobFromRecipe}=await import('../src/smart-batch.js');
+ const png={kind:'image',format:'png'},jpg={kind:'image',format:'jpg'};
+ assert.equal(jobFromRecipe(quickRecipe('convert',png)).settings.format,'webp');
+ assert.equal(jobFromRecipe(quickRecipe('convert',jpg)).settings.format,'png');
+ assert.equal(quickRecipe('convert',{kind:'video',format:'mp4'}),null);
+ assert.equal(quickRecipe('unknown',png),null);
+});
+test('partial workflows resolve fresh defaults instead of inheriting previous operations',async()=>{
+ const {resolveRecipeValues}=await import('../src/processing-presets.js'),{jobFromRecipe}=await import('../src/smart-batch.js');
+ const p={id:'partial',name:'PNG',workspace:'convert',media:{images:true,videos:false},bgMode:'edges',values:{format:'png'}};
+ const values=resolveRecipeValues(p);
+ assert.equal(values['remove-bg'],false);assert.equal(values['resize-mode'],'edge');assert.equal(values['trace-mode'],'auto');
+ const job=jobFromRecipe(p);
+ assert.equal(job.settings.quality,80);assert.equal(job.settings.maxSize,null);assert.equal(job.settings.maxBytes,null);
+ assert.equal(job.video.format,'mp4');assert.equal(job.recipe.values['bg-tolerance'],'28');
+});
