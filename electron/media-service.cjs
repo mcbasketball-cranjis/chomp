@@ -66,12 +66,12 @@ async function register(paths, metadataOnly=false,extractPdf=false,library=false
           preserved.push(out);
         }
       } else if(!metadataOnly && stat.isFile() && /\.(eps|pdf|ai)$/i.test(file)){
-        if(!extractPdf){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': Document exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'Document exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
+        if(!extractPdf&&!/\.(ai|eps)$/i.test(file)){const canonical=await fs.realpath(file);if(stat.size>128*1024*1024){warnings.push(path.basename(file)+': Document exceeds 128 MB.');exclusions.push({name:path.basename(file),reason:'Document exceeds 128 MB'});continue;}let id=[...pendingDocuments].find(([,entry])=>entry===canonical)?.[0];if(!id){id=randomUUID();pendingDocuments.set(id,canonical);}pending.push({id,name:path.basename(file)});continue;}
         const canonical=await fs.realpath(file),outputs=await documentImporter.convert(canonical);
         for(const [id,value] of pendingDocuments)if(value===canonical){pendingDocuments.delete(id);resolvedPending.push(id);}
         for(const generated of outputs){
           const generatedPath=await fs.realpath(generated),info=await fs.lstat(generatedPath);
-          addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);if(/\.(pdf|ai)$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
+          addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);result.at(-1).documentName=path.basename(file);if(/\.(pdf|ai)$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
         }
         if(!outputs.length){warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');exclusions.push({name:path.basename(file),reason:'No visible page artwork or embedded pictures found'});}
       } else if((metadataOnly||library) && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
@@ -99,7 +99,7 @@ function registerHandlers(handle){
     return register(paths,metadataOnly===true,extractPdf===true,library===true);
   });
   handle('extract-pending-pdfs',async ids=>{
-    if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)&&!folderDocuments.has(id)))throw Error('Invalid PDF selection.');
+    if(!Array.isArray(ids)||ids.length>10000||ids.some(id=>!pendingDocuments.has(id)&&!folderDocuments.has(id)))throw Error('Invalid document selection.');
     const selected=[...new Set(ids)],paths=[];
     for(const id of selected){
       const entry=folderDocuments.get(id);if(entry)await verifyFile(entry);
