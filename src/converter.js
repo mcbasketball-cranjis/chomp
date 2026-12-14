@@ -324,18 +324,29 @@ const traceControls = () => normalizeTraceOptions({
   smoothing:$('trace-smoothing').value,corners:$('trace-corners').value,
   cleanup:$('trace-cleanup').value,resolution:$('trace-resolution').value
 });
+function vectorViewScale(doc){
+  const stage=$('preview-stage'),compact=!!stage.closest('.convert-inspect');
+  const paddingX=compact?24:84,paddingY=compact?24:76;
+  return Math.min(Math.max(1,stage.clientWidth-paddingX)/Math.max(1,doc.boxWidth),
+    Math.max(1,stage.clientHeight-paddingY)/Math.max(1,doc.boxHeight))*previewZoom;
+}
+function showPreviewImage(id,url,format){
+  const image=$(id);
+  image.dataset.vector=String(format==='svg');
+  image.src=url;
+}
 function renderZoom(){
-  const transform='translate('+previewX+'px, '+previewY+'px) scale('+previewZoom+')';
-  $('original-img').style.transform=transform;
-  $('result-img').style.transform=transform;
-  $('vector-source-overlay').style.transform=transform;
+  // Resize the actual SVG image viewport, rather than magnifying a cached
+  // compositor texture. Both comparison layers share the same geometry.
+  const stage=$('preview-stage');
+  stage.style.setProperty('--preview-extent',String(previewZoom*100)+'%');
+  stage.style.setProperty('--preview-scale',String(previewZoom));
+  stage.style.setProperty('--preview-left','calc('+String((1-previewZoom)*50)+'% + '+previewX+'px)');
+  stage.style.setProperty('--preview-top','calc('+String((1-previewZoom)*50)+'% + '+previewY+'px)');
   if(editorSvg){
-    editorSvg.style.transform=transform;
     const doc=currentVectorEditor();
     if(doc){
-      const stage=$('preview-stage');
-      const scale=Math.min(Math.max(1,stage.clientWidth-84)/Math.max(1,doc.boxWidth),
-        Math.max(1,stage.clientHeight-76)/Math.max(1,doc.boxHeight))*previewZoom;
+      const scale=vectorViewScale(doc);
       editorSvg.querySelectorAll('.vector-point-handle').forEach(circle=>{
         const size=circle.classList.contains('anchor')?4.25:3.1;
         circle.setAttribute('r',String(Math.min(80,size/Math.max(.0001,scale))));
@@ -681,7 +692,7 @@ function renderShapeInspector(){
 function updateSourceOverlay(){
   const visible=editorActive && $('vector-overlay-toggle').checked && !!previewOriginalUrl;
   const img=$('vector-source-overlay');
-  if(visible && img.src!==previewOriginalUrl)img.src=previewOriginalUrl;
+  if(visible && img.src!==previewOriginalUrl)showPreviewImage('vector-source-overlay',previewOriginalUrl,selectedItem()?.format);
   img.hidden=!visible;
   img.style.opacity=String(Number($('vector-overlay-opacity').value)/100);
   $('vector-overlay-opacity').disabled=!editorActive || !$('vector-overlay-toggle').checked;
@@ -772,9 +783,7 @@ function renderSelectedPathPoints(svg,shape){
   }
   $('vector-point-help').textContent='Drag anchors or Bézier handles to reshape this path. Arrow keys nudge the selected point.';
   const doc=currentVectorEditor();
-  const stage=$('preview-stage');
-  const scale=Math.min(Math.max(1,stage.clientWidth-84)/Math.max(1,doc.boxWidth),
-    Math.max(1,stage.clientHeight-76)/Math.max(1,doc.boxHeight))*previewZoom;
+  const scale=vectorViewScale(doc);
   const guides=document.createElementNS(SVG_NS,'g');
   guides.classList.add('vector-point-guides');
   const nodes=points.nodes;
@@ -1011,7 +1020,7 @@ function refreshEditedPreview(){
   const data=editedSvgBytes(doc);
   if(previewResultUrl)URL.revokeObjectURL(previewResultUrl);
   previewResultUrl=URL.createObjectURL(new Blob([data],{type:'image/svg+xml'}));
-  $('result-img').src=previewResultUrl;
+  showPreviewImage('result-img',previewResultUrl,'svg');
   $('result-img').hidden=editorActive;
   $('metric-output').textContent=bytes(data.byteLength);
   const item=selectedItem();
@@ -1164,7 +1173,7 @@ function queuePreview(){
     notice('Tracing settings changed. The previous edited trace is retained until a new edit is made.');
   }
   sampleContext=null;sampleCanvas=null;sampleImageId=null;
-  stopPreview();$('preview-status').textContent=target==='svg'?'Tracing…':'Rendering…';
+  stopPreview();$('preview-status').textContent=target==='svg'&&item.format!=='svg'?'Tracing…':'Rendering…';
   $('preview-stage').classList.toggle('preview-updating',!!previewResultUrl);
   if(!previewResultUrl){$('metric-output').textContent='—';$('metric-savings').textContent='—';}
   previewTimer=setTimeout(renderPreview,350);
@@ -1182,10 +1191,10 @@ async function renderPreview(){
     if(previewOriginalUrl)URL.revokeObjectURL(previewOriginalUrl);previewOriginalUrl=null;
     if(item.kind==='metadata'){$('original-img').hidden=true;$('result-img').hidden=true;$('preview-status').textContent='Metadata loaded · HEIC preview unavailable';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original file unchanged · metadata only';buttonState();return;}
     previewOriginalUrl=URL.createObjectURL(new Blob([data],{type:MIME[item.format]||'application/octet-stream'}));
-    $('original-img').src=previewOriginalUrl;$('original-img').hidden=false;
-    if(workspaceMode==='metadata'){$('preview-stage').classList.remove('preview-updating');$('result-img').src=previewOriginalUrl;$('result-img').hidden=false;$('preview-status').textContent=metadataEligible(item)?'Metadata loaded':'Format not supported';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original image · no pixel changes';buttonState();return;}
+    showPreviewImage('original-img',previewOriginalUrl,item.format);$('original-img').hidden=false;
+    if(workspaceMode==='metadata'){$('preview-stage').classList.remove('preview-updating');showPreviewImage('result-img',previewOriginalUrl,item.format);$('result-img').hidden=false;$('preview-status').textContent=metadataEligible(item)?'Metadata loaded':'Format not supported';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original image · no pixel changes';buttonState();return;}
     if(guided&&guide&&!guide.hidden&&!batchPlans.has(item.id)){
-      $('result-img').src=previewOriginalUrl;$('result-img').hidden=false;
+      showPreviewImage('result-img',previewOriginalUrl,item.format);$('result-img').hidden=false;
       $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent='Original';
       $('preview-badge').textContent=item.format.toUpperCase()+' · Original';
       $('stage-caption').textContent=item.name;
@@ -1254,7 +1263,7 @@ async function renderPreview(){
       }
       if(token!==previewVersion||selectedId!==item.id||running){URL.revokeObjectURL(nextUrl);return;}
       const previousUrl=previewResultUrl;previewResultUrl=nextUrl;
-      const resultImage=$('result-img');resultImage.src=nextUrl;resultImage.hidden=false;
+      const resultImage=$('result-img');showPreviewImage('result-img',nextUrl,target);resultImage.hidden=false;
       if(previousUrl)URL.revokeObjectURL(previousUrl);
       $('metric-output').textContent=bytes(result.bytes.byteLength);
       const percent=Math.round((1-result.bytes.byteLength/item.size)*100);
@@ -1263,7 +1272,7 @@ async function renderPreview(){
       $('preview-status').textContent='Preview ready';
       const summary=target==='svg'&&item.format!=='svg'?summarizeTraceSvg(new TextDecoder().decode(result.bytes)):null;
       if(summary)$('preview-badge').textContent='SVG · '+summary.shapes+' '+(summary.shapes===1?'path':'paths')+(summary.gradients?' · '+summary.gradients+' '+(summary.gradients===1?'gradient':'gradients'):'');
-      else $('preview-badge').textContent=target.toUpperCase();
+      else $('preview-badge').textContent=target==='svg'?'SVG · vector preview':target.toUpperCase();
       $('stage-caption').textContent=item.format.toUpperCase()+' · '+result.width+' × '+result.height;
       if(editorPending && currentVectorEditor(item)){
         editorPending=false;
