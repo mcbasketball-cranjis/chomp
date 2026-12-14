@@ -5,7 +5,7 @@ const {documentSelection}=require('./document-selection.cjs');
 const {inspectDocument}=require('./document-hints.cjs');
 const {supported,videoSupported,saveUnique}=require('./files.cjs');
 const {VIDEO_LIMIT,processVideo}=require('./video.cjs');
-const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf}=require('./ffmpeg.cjs');
+const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf,createPreviewClip}=require('./ffmpeg.cjs');
 const {exclusionReason,scanFolder,prepareBatch,saveFolderImage,verifyFile,fingerprint,formatFor,contained}=require('./folders.cjs');
 const {registerMetadataHandlers}=require('./metadata-service.cjs');
 // One media session per application process. No renderer or editor dependencies.
@@ -29,7 +29,7 @@ async function videoEngine() {
   })();
   return videoEnginePromise;
 }
-let activeVideoJob = null;
+let activeVideoJob = null,previewBusy=false;
 
 async function register(paths, metadataOnly=false,extractPdf=false,library=false) {
   const selection=documentSelection(paths,{metadataOnly,extractPdf,library});metadataOnly=selection.metadataOnly;
@@ -116,6 +116,25 @@ function registerHandlers(handle){
     const data = new Uint8Array(await retryFileOperation(()=>fs.readFile(entry.path)));
     await retryFileOperation(()=>verifyFile(entry)); entry.readSnapshot = { ...entry.snapshot };
     return data;
+  });
+  handle('read-video-preview',async (id,clip=false)=>{
+    if(activeBatch||preparing||previewBusy)throw Error('Video preview is busy. Try again.');
+    const entry=inputs.get(id);if(!entry||entry.kind!=='video')throw Error('Please add this video again.');
+    previewBusy=true;
+    try{
+      await verifyFile(entry);
+      const mime={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',ogv:'video/ogg'};
+      let data,type,excerpt=false;
+      if(!clip&&mime[entry.format]&&entry.snapshot.size<=48*1024*1024){
+        data=new Uint8Array(await fs.readFile(entry.path));type=mime[entry.format];
+        if(data.byteLength>48*1024*1024)throw Error('Video changed. Add it again.');
+      }else{
+        data=await createPreviewClip(await videoEngine(),entry.path);type='video/webm';excerpt=true;
+      }
+      await verifyFile(entry);
+      if(inputs.get(id)!==entry)throw Error('Video was removed.');
+      return {data,type,excerpt};
+    }finally{previewBusy=false;}
   });
   registerMetadataHandlers(handle,{dialog,getWindow,operations,lookup:id=>inputs.get(id),verifyFile,isBusy:()=>!!(activeBatch||preparing)});
   handle('forget-images', ids => {
