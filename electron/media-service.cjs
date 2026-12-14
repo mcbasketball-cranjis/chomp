@@ -5,7 +5,7 @@ const {documentSelection}=require('./document-selection.cjs');
 const {inspectDocument}=require('./document-hints.cjs');
 const {supported,videoSupported,saveUnique}=require('./files.cjs');
 const {VIDEO_LIMIT,processVideo}=require('./video.cjs');
-const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf,createPreviewClip}=require('./ffmpeg.cjs');
+const {bundledPaths,detectFFmpeg,transcodeFFmpeg,durationOf,createPreviewClip,createVideoComparison}=require('./ffmpeg.cjs');
 const {exclusionReason,scanFolder,prepareBatch,saveFolderImage,verifyFile,fingerprint,formatFor,contained}=require('./folders.cjs');
 const {registerMetadataHandlers}=require('./metadata-service.cjs');
 // One media session per application process. No renderer or editor dependencies.
@@ -133,6 +133,18 @@ function registerHandlers(handle){
       await verifyFile(entry);
       if(inputs.get(id)!==entry)throw Error('Video was removed.');
       return {data,type,excerpt};
+    }finally{previewBusy=false;}
+  });
+  handle('compare-video-preview',async(id,settings)=>{
+    if(activeBatch||preparing||previewBusy)throw Error('Video preview is busy. Try again.');
+    const entry=inputs.get(id);if(!entry||entry.kind!=='video')throw Error('Please add this video again.');
+    previewBusy=true;
+    try{
+      await verifyFile(entry);
+      const result=await createVideoComparison(await videoEngine(),entry.path,{format:settings?.format,codec:settings?.codec,preset:settings?.preset});
+      await verifyFile(entry);
+      if(inputs.get(id)!==entry)throw Error('Video was removed.');
+      return result;
     }finally{previewBusy=false;}
   });
   registerMetadataHandlers(handle,{dialog,getWindow,operations,lookup:id=>inputs.get(id),verifyFile,isBusy:()=>!!(activeBatch||preparing)});
