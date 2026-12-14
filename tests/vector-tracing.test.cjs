@@ -285,5 +285,37 @@ test('transparent smooth multistop artwork uses one true gradient rather than co
  assert.match(svg,/<linearGradient id="chomp-gradient"/);assert.match(svg,/fill="url\(#chomp-gradient\)"/);assert.ok(!svg.includes('<image'));
  const doc=openVectorDocument(svg);assert.ok(doc.gradient);assert.ok(doc.shapes.every(s=>s.gradient));assert.match(serializeVectorDocument(doc),/<linearGradient/);
  const id=doc.shapes[0].id;modifyVectorShape(doc,id,{fill:'#ffffff'});assert.equal(doc.shapes[0].gradient,false);undoVectorEdit(doc);assert.equal(doc.shapes[0].gradient,true);
- assert.ok(!traceImageData(img,{traceOptions:{mode:'logo',colors:4}}).includes('<linearGradient'),'explicit palette request remains flat');
+ assert.ok(traceImageData(img,{traceOptions:{mode:'logo',colors:4}}).includes('<linearGradient'),'palette size must not disable gradient reconstruction');
+});
+
+test('opaque multistop gradients remain native vectors across every tracing mode and explicit palette limits',async()=>{
+ const {traceImageData}=await vector;
+ const img=image(120,80);
+ for(let y=0;y<80;y++)for(let x=0;x<120;x++){const f=Math.abs(x-59.5)/59.5;pixel(img,x,y,[Math.round(45+190*f),Math.round(30+80*f),Math.round(240-190*f),255]);}
+ for(const mode of ['auto','logo','artwork','lineart','photo']){
+   const svg=traceImageData(img,{traceOptions:{mode,colors:4},editable:true});
+   assert.match(svg,/<linearGradient/);assert.doesNotMatch(svg,/<image/);
+ }
+});
+test('radial paint is retained in editable SVG and survives geometry editing',async()=>{
+ const {traceImageData}=await vector,{openVectorDocument,serializeVectorDocument,modifyVectorShape}=await import('../src/vector-editor.js');
+ const img=image(128,128);
+ for(let y=0;y<128;y++)for(let x=0;x<128;x++){const r=Math.hypot(x-63.5,y-63.5),f=Math.min(1,r/53);if(r<54)pixel(img,x,y,[Math.round(250-190*f),Math.round(180-120*f),Math.round(50+180*f),255]);}
+ const svg=traceImageData(img,{traceOptions:{colors:3},editable:true});
+ assert.match(svg,/<radialGradient/);const doc=openVectorDocument(svg);
+ assert.equal(doc.gradient.type,'radial');assert.ok(doc.shapes.every(s=>s.gradient));
+ modifyVectorShape(doc,doc.shapes[0].id,{hidden:true});assert.doesNotMatch(serializeVectorDocument(doc),/<radialGradient/);
+});
+test('supported circles reconstruct four cubic spans rather than pixel stair steps',async()=>{
+ const {smoothColorContours}=await import('../src/smooth-contours.js');
+ const w=96,h=96,indices=new Int16Array(w*h).fill(-1);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(Math.hypot(x+.5-48,y+.5-48)<32)indices[y*w+x]=0;
+ const path=smoothColorContours(indices,w,h,0,1.15,.5);
+ assert.equal((path.match(/C/g)||[]).length,4);
+});
+test('coverage cleanup removes weak isolated artifacts but protects thin connected strokes',async()=>{
+ const {cleanTraceCoverage}=await import('../src/trace-segmentation.js');
+ const w=32,h=32,a=new Uint8Array(w*h);a[4*w+4]=160;a[8*w+8]=255;
+ for(let y=10;y<25;y++)a[y*w+20]=200;
+ const result=cleanTraceCoverage(a,w,h,50);assert.equal(result[4*w+4],0);assert.equal(result[8*w+8],255);assert.equal(result[15*w+20],200);assert.equal(a[4*w+4],160);
 });
