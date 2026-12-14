@@ -187,6 +187,27 @@ async function createPreviewClip(engine,source){
   if(!stdout.length||stdout.length>8*1024*1024)throw Error('Could not create a bounded video preview.');
   return new Uint8Array(stdout);
 }
-module.exports={previewClipArgs,createPreviewClip,CODEC_ENCODERS,OUTPUT_FORMATS,QUALITY,bundledPaths,detectEncoders,
+// Encode an actual short sample with the chosen export settings, then
+// create equally sized playback proxies for both sides. The proxies are
+// for visual comparison only; never substitute their bytes for export data.
+function comparisonEncodeArgs(source,target,settings,encoders){
+  const args=ffmpegArgs(source,target,settings,encoders);
+  args.splice(args.length-1,0,'-t','8','-fs','33554432');
+  return args;
+}
+async function createVideoComparison(engine,source,settings){
+  if(!engine)throw Error('The video engine is unavailable.');
+  validateVideoSettings(settings,new Set(engine.encoders));
+  const dir=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'chomp-video-preview-'));
+  try{
+    const target=path.join(dir,'sample.'+settings.format);
+    await runFile(engine.executable,comparisonEncodeArgs(source,target,settings,new Set(engine.encoders)),{timeout:60000,maxBuffer:1024*1024,windowsHide:true});
+    const stat=await fs.stat(target);
+    if(!stat.isFile()||!stat.size||stat.size>33554432)throw Error('Encoded sample exceeds the preview limit.');
+    const [original,encoded]=await Promise.all([createPreviewClip(engine,source),createPreviewClip(engine,target)]);
+    return {original,encoded,sampleBytes:stat.size,type:'video/webm',seconds:8};
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+}
+module.exports={comparisonEncodeArgs,createVideoComparison,previewClipArgs,createPreviewClip,CODEC_ENCODERS,OUTPUT_FORMATS,QUALITY,bundledPaths,detectEncoders,
   codecsForEncoders,supportedContainers,selectEncoder,validateVideoSettings,
   ffmpegArgs,progressFromFFmpeg,transcodeFFmpeg,durationOf,detectFFmpeg};
