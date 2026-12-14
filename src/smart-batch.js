@@ -68,6 +68,15 @@ export async function inspectImage(item,read){
 }
 // Advisory, reversible settings; never remove a background or change source
 // dimensions on the user's behalf. Used by quick actions and Smart reset.
+// Suggestions never change a job until the user applies them.
+export function recommendedImageFormat(item={}){
+ const group=item.batchGroup||initialGroup(item);
+ if(item.kind!=='image'||['svg','ico'].includes(item.format))return null;
+ if(group==='logo')return {format:'png',label:'PNG',reason:'Lossless edges and transparency'};
+ if(group==='photo')return {format:'webp',label:'WebP',reason:'Efficient photo compression'};
+ if(group==='graphic')return {format:'png',label:'PNG',reason:'Preserve colors and sharp edges'};
+ return {format:'webp',label:'WebP',reason:'Compact general-purpose image format'};
+}
 export function recommendedTraceValues(item={}){
  const group=item.batchGroup||initialGroup(item),edge=Math.max(item.sourceWidth||0,item.sourceHeight||0);
  const base={'trace-detail':'balanced','trace-mode':'auto','trace-colors':'0','trace-smoothing':'50','trace-corners':'50','trace-cleanup':'50','trace-resolution':'standard'};
@@ -173,7 +182,7 @@ export function mountBatchWorkspace({getItems,getPreserved,getPending,getExclusi
    const thumb=document.createElement('span');thumb.className='batch-thumb';
    if(i.batchThumbnail||i.url){const img=document.createElement('img');img.src=i.batchThumbnail||i.url;img.alt='';thumb.append(img);}else thumb.textContent=i.format.toUpperCase();
    const copy=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('span');
-   title.textContent=i.relative||i.name;title.title=title.textContent;const size=i.size<1048576?Math.max(1,Math.round(i.size/1024))+' KB':(i.size/1048576).toFixed(1)+' MB';detail.textContent=i.format.toUpperCase()+' · '+size+(i.sourceWidth&&i.sourceHeight?' · '+i.sourceWidth+' × '+i.sourceHeight:'');if(i.status==='done'||i.status==='error'){const state=document.createElement('span');state.className='batch-file-state';state.dataset.state=i.status;state.textContent=i.status==='done'?'Exported':'Failed · retry';detail.append(' · ',state);}copy.append(title,detail);const focus=document.createElement('button');focus.type='button';focus.disabled=isBusy();focus.className='batch-file-focus';focus.append(thumb,copy);focus.onclick=()=>i.kind==='metadata'?onPreview(i):onFocus(i);name.append(focus);name.title=(i.relative||i.name)+' · '+groupLabels[groupOf(i)];
+   title.textContent=i.relative||i.name;title.title=title.textContent;const size=i.size<1048576?Math.max(1,Math.round(i.size/1024))+' KB':(i.size/1048576).toFixed(1)+' MB';detail.textContent=i.format.toUpperCase()+' · '+size+(i.sourceWidth&&i.sourceHeight?' · '+i.sourceWidth+' × '+i.sourceHeight:'');if(i.status==='done'||i.status==='error'){const state=document.createElement('span');state.className='batch-file-state';state.dataset.state=i.status;state.textContent=i.status==='done'?'Exported':'Failed · retry';detail.append(' · ',state);}copy.append(title,detail);const focus=document.createElement('button');focus.type='button';focus.disabled=isBusy();focus.setAttribute('aria-label','Preview '+i.name);focus.className='batch-file-focus';focus.append(thumb,copy);focus.onclick=()=>i.kind==='metadata'?onPreview(i):onFocus(i);name.append(focus);name.addEventListener('click',e=>{if(e.target===name&&!isBusy())focus.click();});name.title=(i.relative||i.name)+' · '+groupLabels[groupOf(i)];
    const operation=document.createElement('select');operation.className='batch-operation';operation.setAttribute('aria-label','Operation for '+i.name);operation.disabled=isBusy()||i.kind==='metadata';
    operation.append(new Option(i.kind==='metadata'?'Metadata only':'Keep original','keep'));
    for(const a of actions.filter(a=>compatible(a,i)))operation.append(new Option(names[a],a));
