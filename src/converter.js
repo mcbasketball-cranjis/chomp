@@ -1065,7 +1065,7 @@ function currentVideoComparisonKey(){return JSON.stringify([selectedId,videoComp
 function resetVideoComparison(){
  videoComparisonToken++;videoComparisonKey=null;videoComparisonPending=false;
  for(const id of ['video-compare-original','video-compare-result']){
-   const video=$(id);video.pause();video.removeAttribute('src');video.load();
+   const video=$(id);video.onerror=null;video.pause();video.removeAttribute('src');video.load();
  }
  for(const url of videoComparisonUrls)URL.revokeObjectURL(url);videoComparisonUrls=[];
  $('video-comparison').hidden=true;$('video-compare-load').hidden=!api?.compareVideoPreview;$('video-compare-load').disabled=false;
@@ -1082,7 +1082,7 @@ async function loadVideoComparison(){
    $('video-source-player').pause();
    const players=[$('video-compare-original'),$('video-compare-result')];
    videoComparisonUrls=[result.original,result.encoded].map(data=>URL.createObjectURL(new Blob([data],{type:result.type})));
-   players.forEach((player,i)=>{player.src=videoComparisonUrls[i];});
+   players.forEach((player,i)=>{player.onerror=()=>{$('video-compare-note').textContent='Playback proxy unavailable. Try another codec; export remains available.';};player.src=videoComparisonUrls[i];});
    $('video-comparison').hidden=false;$('video-compare-load').hidden=true;
    $('video-compare-note').textContent=bytes(result.sampleBytes)+' encoded sample · up to 8 seconds · silent, scaled playback proxies · not a full-file size estimate';
  }catch(e){if(token===videoComparisonToken)$('video-compare-note').textContent=e.message||'Could not encode a comparison sample.';}
