@@ -310,7 +310,7 @@ test('supported circles reconstruct four cubic spans rather than pixel stair ste
  const {smoothColorContours}=await import('../src/smooth-contours.js');
  const w=96,h=96,indices=new Int16Array(w*h).fill(-1);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(Math.hypot(x+.5-48,y+.5-48)<32)indices[y*w+x]=0;
- const path=smoothColorContours(indices,w,h,1.15,.5);
+ const path=smoothColorContours(indices,w,h,0,1.15,.5);
  assert.equal((path.match(/C/g)||[]).length,4);
 });
 test('coverage cleanup removes weak isolated artifacts but protects thin connected strokes',async()=>{
