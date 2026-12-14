@@ -74,4 +74,18 @@ await documentRow.getByRole('button',{name:'Extract'}).click();
 await expect(batch.locator('.batch-file')).toHaveCount(1,{timeout:90000});
 await expect(batch.locator('.batch-file')).toContainText('artwork-page-001.svg');
 assert.deepEqual(await fs.readFile(path.join(documentFolder,'artwork.pdf')),fixture);
+await page.locator('.guide-utility [data-clear]').click();
+const previewVideo=path.join(work,'preview.webm');
+// A one-second, 64x48 VP8 WebM fixture. No native encoder is required to test playback.
+await fs.writeFile(previewVideo,Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJlEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggJP7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WILKpkM+epFhWcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgUC6gTCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WILKpkM+epFhVnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QKbngQCjwYEAAIBQAwCdASpAADAAAEcIhYWIhYSIAgICdaoD+AIHCNVnmY830gD+/00S//xYV/FhX8WFf/FhX/z8zu3F/OYAo5aBAMgA0QEAARAQABgAGFgv9AAIjAAAo5aBAZAA0QEAARAQABgAGFgv9AAIjAAAo5aBAlgA0QEAARAQABgAGFgv9AAIjAAAo5aBAyAA0QEAARAQABgAGFgv9AAIjAAAHFO7a5G7j7OBALeK94EB8YIBo/CBAw==','base64'));
+await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},previewVideo);
+await page.locator('.convert-guide [data-files]').click();
+await expect(batch.locator('.batch-file')).toContainText('preview.webm');
+await batch.locator('.batch-file-focus').click();
+await page.locator('#video-preview-load').click();
+await expect(page.locator('#video-source-player')).toBeVisible();
+await expect.poll(()=>page.locator('#video-source-player').evaluate(v=>v.readyState>=1?v.videoWidth:0)).toBe(64);
+await expect(page.locator('#video-preview-note')).toContainText('Original video');
+await page.locator('.guide-utility [data-clear]').click();
+await expect(page.locator('#video-source-player')).toBeHidden();
 assert.deepEqual(errors,[]);console.log('Mixed batch exported separate per-file settings and preserved unrelated files and originals.');}finally{await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await app.close().catch(()=>{});await fs.rm(work,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});
