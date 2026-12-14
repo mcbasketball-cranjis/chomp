@@ -24,7 +24,7 @@ import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './con
 import {mountIntentQuestions} from './convert-questions.js';
 import {createConvertWorkspace} from './convert-workspace.js';
 import {mountFocusedWorkspace} from './convert-focused-workspace.js';
-import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg,recommendedImageFormat,recommendedCompression} from './smart-batch.js';
+import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg,recommendedImageFormat,recommendedCompression,importedVector} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
@@ -1467,6 +1467,7 @@ async function add(result) {
       if (existing.url) { URL.revokeObjectURL(existing.url); urls.delete(existing.url); }
     } else if (existing) { duplicates++; if(guided)importExclusions.push({name:file.relative||file.name,reason:'Already in the queue'}); api.forgetImages([file.id]); continue; }
     const item = { ...file, status: 'ready',batchGroup:initialGroup(file) }; items.push(item); $('queue').append(row(item));
+    if(guided&&guide&&!guide.hidden&&importedVector(item)){const job=jobFromRecipe(quickRecipe('export-svg',item));batchPlans.set(item.id,job);inlineFocusId=item.id;inlineRecipe=null;}
   }
   if (firstFolder && isFolderBatch()) {
     document.querySelector('[name="folder-mode"][value="copy"]').checked = true;
@@ -1481,7 +1482,7 @@ async function add(result) {
   ensureToolSelection();
   notice([result.ignored ? `${result.ignored} individually added file(s) could not be processed.` : '', result.skipped ? `${result.skipped} symbolic links or special files skipped.` : '', duplicates ? `${duplicates} duplicate image(s) skipped.` : '', ...(result.warnings || []), !items.length && folderRoots.length ? 'No optimizable media found. Other folder contents are unchanged.' : ''].filter(Boolean).join(' '));
 }
-async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden)renderGuide(); if(guided)void analyzeBatch(); } }
+async function importFiles(load) { if (running || scanning) return; scanning = true; buttonState(); try { const result=await load();if(guided){for(const entry of result.exclusions||[])importExclusions.push(entry);for(const entry of result.preserved||[])preservedFiles.push(entry);guidedIgnored+=result.ignored||0;guidedSkipped+=result.skipped||0;}await add(result);if(guided)refreshImportReport(); } catch (e) { notice(e.message); } finally { scanning = false; buttonState(); if(selectedItem()) queuePreview(); if(guide&&!guide.hidden){renderGuide();refreshInlinePreview();} if(guided)void analyzeBatch(); } }
 async function pick() { if (!api) { notice('Open the desktop app to select media and output folders.'); return; } const library=!!(guided&&guide&&!guide.hidden);await importFiles(() => api.pickImages(!library&&workspaceMode==='metadata',!library&&$('pdf-import-toggle').checked,library)); }
 $('add').onclick=pick;$('add-sidebar').onclick=pick;$('drop').onclick=pick;
 document.addEventListener('keydown',e=>{
