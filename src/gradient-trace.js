@@ -1,47 +1,88 @@
-// Recover a common linear color gradient from opaque interiors of transparent
-// artwork. Require strong evidence; never replace complex illustrations/photos
-// with a guessed gradient. No raster embedding or external SVG resources.
+// Fit a continuous paint field before palette quantization. Geometry is inferred
+// from coverage, never from the individual color bands of a gradient.
 const hex=c=>'#'+c.map(x=>Math.max(0,Math.min(255,Math.round(x))).toString(16).padStart(2,'0')).join('');
-export function gradientArtwork(image){
- const {width:w,height:h,data:d}=image,n=w*h,step=Math.max(1,Math.floor(n/20000));
- const samples=[];let transparent=0,total=0,peak=0;
- for(let p=3;p<d.length;p+=4)peak=Math.max(peak,d[p]);
- if(peak<245)return null;
- for(let i=0;i<n;i+=step){total++;const p=i*4;if(d[p+3]<16)transparent++;if(d[p+3]<245)continue;
-  samples.push([((i%w)+.5)/w,((Math.floor(i/w))+.5)/h,d[p],d[p+1],d[p+2]]);
- }
- if(samples.length<100||transparent/total<.08)return null;
- const mean=[0,0,0,0,0];for(const a of samples)for(let j=0;j<5;j++)mean[j]+=a[j]/samples.length;
- let xx=0,xy=0,yy=0;const xc=[0,0,0],yc=[0,0,0],vari=[0,0,0];
- for(const a of samples){const x=a[0]-mean[0],y=a[1]-mean[1];xx+=x*x;xy+=x*y;yy+=y*y;for(let k=0;k<3;k++){const c=a[k+2]-mean[k+2];xc[k]+=x*c;yc[k]+=y*c;vari[k]+=c*c;}}
- const determinant=xx*yy-xy*xy;if(determinant<1e-9)return null;
- const slopes=xc.map((c,k)=>[(c*yy-yc[k]*xy)/determinant,(yc[k]*xx-c*xy)/determinant]);
- const strongest=slopes.sort((a,b)=>Math.hypot(...b)-Math.hypot(...a))[0],len=Math.hypot(...strongest);
- if(len<65)return null;
- // Candidate directions include axes: clipped multi-stop gradients can have
- // curved color-vs-position functions even when their spatial direction is linear.
- const directions=[[strongest[0]/len,strongest[1]/len],[1,0],[0,1]];let best=null;
- for(const [dx,dy] of directions){
-  let lo=Infinity,hi=-Infinity;for(const a of samples){const q=a[0]*dx+a[1]*dy;lo=Math.min(lo,q);hi=Math.max(hi,q);}
-  const span=hi-lo;if(span<.1)continue;
-  const bins=Array.from({length:24},()=>[0,0,0,0]);
-  for(const a of samples){const j=Math.min(23,Math.max(0,Math.round((a[0]*dx+a[1]*dy-lo)/span*23)));for(let k=0;k<3;k++)bins[j][k]+=a[k+2];bins[j][3]++;}
+const fmt=x=>Number(x.toFixed(4));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const rgbDistance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+
+function fit(samples,position,variation){
+  let lo=Infinity,hi=-Infinity;
+  const positions=samples.map(s=>{const q=position(s);lo=Math.min(lo,q);hi=Math.max(hi,q);return q;});
+  const span=hi-lo;if(span<3)return null;
+  const count=24,bins=Array.from({length:count},()=>[0,0,0,0]);
+  for(let i=0;i<samples.length;i++){const j=clamp(Math.round((positions[i]-lo)/span*(count-1)),0,count-1),b=bins[j],s=samples[i];for(let k=0;k<3;k++)b[k]+=s[k+2];b[3]++;}
   const colors=bins.map(b=>b[3]?b.slice(0,3).map(v=>v/b[3]):null);
-  for(let j=0;j<24;j++)if(!colors[j]){let l=j-1,r=j+1;while(l>=0&&!colors[l])l--;while(r<24&&!colors[r])r++;if(l<0&&r>=24)break;colors[j]=l<0?colors[r]:r>=24?colors[l]:colors[l].map((v,k)=>v+(colors[r][k]-v)*(j-l)/(r-l));}
-  let error=0,good=0;for(const a of samples){const u=Math.min(23,Math.max(0,(a[0]*dx+a[1]*dy-lo)/span*23)),j=Math.min(22,Math.floor(u)),f=u-j;let d2=0;for(let k=0;k<3;k++)d2+=(a[k+2]-colors[j][k]*(1-f)-colors[j+1][k]*f)**2;error+=d2;if(d2<25*25*3)good++;}
-  const rmse=Math.sqrt(error/(samples.length*3)),variation=Math.sqrt(vari.reduce((a,b)=>a+b,0)/(samples.length*3));
-  // Reject stepwise fills: large changes over a single bin are not smooth gradients.
-  const jump=Math.max(...colors.slice(1).map((c,j)=>Math.hypot(...c.map((v,k)=>v-colors[j][k]))));
-  if(rmse>Math.min(12,variation*.27)||good/samples.length<.97||variation<16||jump>95)continue;
-  if(!best||rmse<best.rmse)best={dx,dy,lo,hi,colors,rmse};
- }
- if(!best)return null;
- const {dx,dy,lo,hi,colors}=best,fmt=x=>Number(x.toFixed(4));
- // Convert normalized coordinate gradient into user-space SVG coordinates.
- const gx=dx/w,gy=dy/h,den=gx*gx+gy*gy;
- const x1=fmt(lo*gx/den),y1=fmt(lo*gy/den),x2=fmt(hi*gx/den),y2=fmt(hi*gy/den);
- const stops=colors.map((c,i)=>({offset:fmt(i/23),color:hex(c)}));
- const coverage=new Uint8Array(n);for(let i=0;i<n;i++)coverage[i]=d[i*4+3];
- return {gradient:{x1,y1,x2,y2,stops},coverage};
+  for(let j=0;j<count;j++)if(!colors[j]){let l=j-1,r=j+1;while(l>=0&&!colors[l])l--;while(r<count&&!colors[r])r++;colors[j]=l<0?colors[r]:r>=count?colors[l]:colors[l].map((v,k)=>v+(colors[r][k]-v)*(j-l)/(r-l));}
+  let error=0,good=0;
+  for(let i=0;i<samples.length;i++){const u=clamp((positions[i]-lo)/span*(count-1),0,count-1),j=Math.min(count-2,Math.floor(u)),f=u-j;let e=0;for(let k=0;k<3;k++)e+=(samples[i][k+2]-colors[j][k]*(1-f)-colors[j+1][k]*f)**2;error+=e;if(e<22*22*3)good++;}
+  const rmse=Math.sqrt(error/(samples.length*3));
+  const jumps=colors.slice(1).map((c,j)=>rgbDistance(c,colors[j]));
+  const total=jumps.reduce((a,b)=>a+b,0),largest=Math.max(...jumps);
+  // Reject hard color boundaries and constant/noisy fills. A true gradient
+  // must vary across space and explain almost all of the interior samples.
+  if(rmse>Math.min(11,variation*.30)||good/samples.length<.97||total<24||largest>Math.min(90,total*.34))return null;
+  return {lo,hi,colors,rmse};
 }
-export function gradientMarkup(g){return '<linearGradient id="chomp-gradient" gradientUnits="userSpaceOnUse" x1="'+g.x1+'" y1="'+g.y1+'" x2="'+g.x2+'" y2="'+g.y2+'">'+g.stops.map(s=>'<stop offset="'+s.offset+'" stop-color="'+s.color+'"/>').join('')+'</linearGradient>';}
+
+function fitField(image,mask=null){
+  const {width:w,height:h,data:d}=image,n=w*h,step=Math.max(1,Math.ceil(n/12000));
+  let peak=0;for(let i=0;i<n;i++)if(!mask||mask[i])peak=Math.max(peak,d[i*4+3]);
+  if(peak<32)return null;
+  const samples=[];let minX=w,minY=h,maxX=0,maxY=0;
+  for(let i=0;i<n;i+=step){const p=i*4;if((mask&&!mask[i])||d[p+3]<peak*.95)continue;const x=i%w+.5,y=Math.floor(i/w)+.5;samples.push([x,y,d[p],d[p+1],d[p+2]]);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+  if(samples.length<64)return null;
+  const means=[0,0,0];for(const s of samples)for(let k=0;k<3;k++)means[k]+=s[k+2]/samples.length;
+  const variation=Math.sqrt(samples.reduce((e,s)=>e+means.reduce((q,v,k)=>q+(s[k+2]-v)**2,0),0)/(samples.length*3));
+  if(variation<8)return null;
+  // Check local continuity so a sharp two-tone logo cannot pass just because
+  // a few interpolated gradient stops happen to approximate its colors.
+  let edges=0,hard=0,smooth=0;
+  for(let i=0;i<n;i+=step){if((mask&&!mask[i])||d[i*4+3]<peak*.95)continue;
+    for(const j of [i%w+1<w?i+1:-1,i+w<n?i+w:-1]){if(j<0||(mask&&!mask[j])||d[j*4+3]<peak*.95)continue;
+      const a=i*4,b=j*4,delta=Math.hypot(d[a]-d[b],d[a+1]-d[b+1],d[a+2]-d[b+2]);edges++;if(delta>45)hard++;if(delta>0.9&&delta<35)smooth++;}
+  }
+  if(!edges||hard/edges>.035||smooth/edges<.06)return null;
+  let best=null;
+  const consider=(f,geometry)=>{if(f&&(!best||f.rmse<best.rmse-.15))best={...f,...geometry};};
+  // Sweep directions in actual pixel coordinates, including reversed and
+  // symmetric multistop gradients whose global regression slope is zero.
+  for(let a=0;a<180;a+=15){const dx=Math.cos(a*Math.PI/180),dy=Math.sin(a*Math.PI/180);consider(fit(samples,s=>s[0]*dx+s[1]*dy,variation),{type:'linear',dx,dy,angle:a});}
+  if(best?.type==='linear'){const angle=best.angle;for(let a=angle-12;a<=angle+12;a+=3){const dx=Math.cos(a*Math.PI/180),dy=Math.sin(a*Math.PI/180);consider(fit(samples,s=>s[0]*dx+s[1]*dy,variation),{type:'linear',dx,dy,angle:a});}}
+  // Radial candidates cover centered and offset lights. Only prefer a radial
+  // field if it predicts the source better than the linear alternatives.
+  const bw=maxX-minX,bh=maxY-minY;
+  for(const fx of [0,.25,.5,.75,1])for(const fy of [0,.25,.5,.75,1]){
+    const cx=minX+bw*fx,cy=minY+bh*fy;consider(fit(samples,s=>Math.hypot(s[0]-cx,s[1]-cy),variation),{type:'radial',cx,cy});
+  }
+  if(best?.type==='radial'){const {cx,cy}=best;for(const dx of [-.10,-.05,0,.05,.10])for(const dy of [-.10,-.05,0,.05,.10]){const x=cx+dx*bw,y=cy+dy*bh;consider(fit(samples,s=>Math.hypot(s[0]-x,s[1]-y),variation),{type:'radial',cx:x,cy:y});}}
+  if(!best)return null;
+  let stops=best.colors.map((c,i)=>({offset:fmt(i/(best.colors.length-1)),color:hex(c)}));
+  let gradient;
+  if(best.type==='radial'){
+    // SVG radial coordinates start at the center, including any unsampled hole.
+    stops=stops.map(s=>({...s,offset:fmt((best.lo+s.offset*(best.hi-best.lo))/best.hi)}));
+    if(stops[0].offset>0)stops.unshift({offset:0,color:stops[0].color});
+    gradient={type:'radial',cx:fmt(best.cx),cy:fmt(best.cy),r:fmt(best.hi),stops};
+  }else{const {dx,dy,lo,hi}=best;gradient={type:'linear',x1:fmt(lo*dx),y1:fmt(lo*dy),x2:fmt(hi*dx),y2:fmt(hi*dy),stops};}
+  const coverage=new Uint8Array(n);
+  for(let i=0;i<n;i++)if(!mask||mask[i])coverage[i]=Math.round(d[i*4+3]*255/peak);
+  return {gradient,coverage,opacity:peak/255};
+}
+
+export function gradientArtwork(image){
+  const full=fitField(image);if(full)return full;
+  // A gradient logo can have an opaque, uniform matte (e.g. a JPEG). Try
+  // the foreground independently, but only with agreeing border samples.
+  const {width:w,height:h,data:d}=image,n=w*h,corner=[0,w-1,(h-1)*w,n-1];
+  const matte=corner.slice(0,1).map(i=>Array.from(d.slice(i*4,i*4+3)))[0];
+  if(!corner.every(i=>d[i*4+3]>=245&&rgbDistance(d.subarray(i*4,i*4+3),matte)<18))return null;
+  const mask=new Uint8Array(n);let background=0,foreground=0;
+  for(let i=0;i<n;i++){const p=i*4;if(d[p+3]<245)return null;if(rgbDistance(d.subarray(p,p+3),matte)>25){mask[i]=1;foreground++;}else background++;}
+  if(background<n*.15||foreground<64)return null;
+  const result=fitField(image,mask);
+  return result?{...result,background:hex(matte)}:null;
+}
+export function gradientMarkup(g,id='chomp-gradient'){
+  const radial=g.type==='radial',tag=radial?'radialGradient':'linearGradient',keys=radial?['cx','cy','r']:['x1','y1','x2','y2'];
+  return '<'+tag+' id="'+id+'" gradientUnits="userSpaceOnUse" '+keys.map(k=>k+'="'+g[k]+'"').join(' ')+'>'+g.stops.map(s=>'<stop offset="'+s.offset+'" stop-color="'+s.color+'"/>').join('')+'</'+tag+'>';
+}
