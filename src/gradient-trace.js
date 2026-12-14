@@ -18,6 +18,13 @@ function fit(samples,position,variation){
   const rmse=Math.sqrt(error/(samples.length*3));
   const jumps=colors.slice(1).map((c,j)=>rgbDistance(c,colors[j]));
   const total=jumps.reduce((a,b)=>a+b,0),largest=Math.max(...jumps);
+  // Interpolated empty bins cannot establish a gradient. Two distant flat
+  // inks otherwise look like one smooth transition across unsampled space.
+  let observedTravel=0,observedChanges=0;
+  for(let j=0;j<jumps.length;j++)if(bins[j][3]&&bins[j+1][3]){
+    observedTravel+=jumps[j];if(jumps[j]>2)observedChanges++;
+  }
+  if(observedChanges<4||observedTravel<total*.65)return null;
   // Reject hard color boundaries and constant/noisy fills. A true gradient
   // must vary across space and explain almost all of the interior samples.
   if(rmse>Math.min(11,variation*.30)||good/samples.length<.97||total<24||largest>Math.min(90,total*.34))return null;
