@@ -57,12 +57,34 @@ export async function inspectImage(item,read){
  try{
   const raw=await read(item.id);
   bitmap=await createImageBitmap(new Blob([raw]));
+  item.sourceWidth=bitmap.width;item.sourceHeight=bitmap.height;
   const scale=Math.min(1,128/Math.max(bitmap.width,bitmap.height)),w=Math.max(1,Math.round(bitmap.width*scale)),h=Math.max(1,Math.round(bitmap.height*scale));
   const c=document.createElement('canvas');c.width=w;c.height=h;
   const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,w,h);
   item.batchThumbnail=c.toDataURL('image/png');
   return classifyPixels(ctx.getImageData(0,0,w,h).data,item.relative||item.name,w,h);
  }catch{return 'unknown';}finally{sample?.close();bitmap?.close();}
+}
+// Advisory, reversible settings; never remove a background or change source
+// dimensions on the user's behalf. Used by quick actions and Smart reset.
+export function recommendedTraceValues(item={}){
+ const group=item.batchGroup||initialGroup(item),edge=Math.max(item.sourceWidth||0,item.sourceHeight||0);
+ const base={'trace-detail':'balanced','trace-mode':'auto','trace-colors':'0','trace-smoothing':'50','trace-corners':'50','trace-cleanup':'50','trace-resolution':'standard'};
+ if(group==='logo')return {...base,'trace-mode':'logo','trace-detail':'detailed','trace-corners':'70','trace-cleanup':'65','trace-resolution':edge>=1200?'high':'standard'};
+ if(group==='photo')return {...base,'trace-mode':'photo','trace-smoothing':'65','trace-corners':'35','trace-cleanup':'65'};
+ if(group==='graphic')return {...base,'trace-mode':'artwork','trace-corners':'60'};
+ return base;
+}
+export function traceRecommendationLabel(item={}){
+ const group=item.batchGroup||initialGroup(item);
+ return ({logo:'Logo or lettering · crisp outlines',photo:'Photograph · simplified vector illustration',graphic:'Artwork · smooth curves and preserved colors',vector:'Existing vector · no tracing needed'})[group]||'Automatic · adapts to the artwork';
+}
+export function summarizeTraceSvg(svg){
+ if(typeof svg!=='string'||svg.length>12_000_000)return null;
+ const shapes=(svg.match(/<path\s/g)||[]).length;
+ const gradients=(svg.match(/<(?:linearGradient|radialGradient)\s/g)||[]).length;
+ const regions=(svg.match(/\bd="[^"]*"/g)||[]).reduce((n,d)=>n+(d.match(/M/g)||[]).length,0);
+ return {shapes,gradients,regions};
 }
 export function quickRecipe(action,item){
  const video=item.kind==='video', web=action==='web', vector=action==='vector';
@@ -71,7 +93,7 @@ export function quickRecipe(action,item){
  return {id:'batch-'+action,name:{web:'Optimize for web',vector:'Vectorize',video:'Compress video',optimize:'Reduce file size'}[action],workspace:video?'video':vector?'vectorize':web?'convert':'compress',media:{images:!video,videos:video},bgMode:'edges',values:{
   format,quality:'80',resize:web&&!video,'resize-mode':'edge','max-size':'1920','target-width':'1080','target-height':'1080',
   'limit-size':false,'max-bytes':'500','size-unit':'1024','remove-bg':false,'bg-tolerance':'28','bg-color-source':'auto','bg-color':'#ffffff',
-  'trace-detail':'balanced','trace-mode':vector&&item.batchGroup==='logo'?'logo':'auto','trace-colors':'0','trace-smoothing':'50','trace-corners':'50','trace-cleanup':'50','trace-resolution':'standard',
+  ...recommendedTraceValues(vector?item:{}),
   'pdf-import-toggle':false,'video-preset':'balanced','video-format':web?'webm':'mp4','video-codec':web?'vp9':'h264'
  }};
 }
