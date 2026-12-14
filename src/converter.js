@@ -844,7 +844,7 @@ function renderShapeOverlay(){
   svg.setAttribute('viewBox','0 0 '+doc.boxWidth+' '+doc.boxHeight);
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   svg.setAttribute('aria-label','Select a vector shape to change its color or remove it');
-  if(doc.gradient){const defs=document.createElementNS(SVG_NS,'defs'),g=document.createElementNS(SVG_NS,'linearGradient');g.setAttribute('id','chomp-gradient');g.setAttribute('gradientUnits','userSpaceOnUse');for(const k of ['x1','y1','x2','y2'])g.setAttribute(k,String(doc.gradient[k]));for(const entry of doc.gradient.stops){const stop=document.createElementNS(SVG_NS,'stop');stop.setAttribute('offset',String(entry.offset));stop.setAttribute('stop-color',entry.color);g.append(stop);}defs.append(g);svg.append(defs);}
+  if(doc.gradient){const defs=document.createElementNS(SVG_NS,'defs'),g=document.createElementNS(SVG_NS,doc.gradient.type==='radial'?'radialGradient':'linearGradient');g.setAttribute('id','chomp-gradient');g.setAttribute('gradientUnits','userSpaceOnUse');for(const k of (doc.gradient.type==='radial'?['cx','cy','r']:['x1','y1','x2','y2']))g.setAttribute(k,String(doc.gradient[k]));for(const entry of doc.gradient.stops){const stop=document.createElementNS(SVG_NS,'stop');stop.setAttribute('offset',String(entry.offset));stop.setAttribute('stop-color',entry.color);g.append(stop);}defs.append(g);svg.append(defs);}
   for(const shape of doc.shapes){
     if(shape.hidden)continue;
     const path=document.createElementNS(SVG_NS,'path');
