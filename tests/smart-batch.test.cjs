@@ -78,3 +78,13 @@ test('format recommendations distinguish flat artwork and photography without ch
  assert.equal(recommendedImageFormat({kind:'video',format:'mp4'}),null);
  assert.equal(quickRecipe('optimize',logo).values.format,'original');
 });
+
+test('compression advice protects detail, distinguishes already compressed photos and warns about alpha',async()=>{
+ const {recommendedCompression}=await import('../src/smart-batch.js');
+ const logo={kind:'image',format:'png',batchGroup:'logo',sourceHasAlpha:true};
+ assert.equal(recommendedCompression(logo,'png'),null);
+ assert.deepEqual(recommendedCompression(logo,'jpg'),{quality:92,reason:'Preserve fine lettering and sharp edges',alphaWarning:true});
+ assert.equal(recommendedCompression({kind:'image',format:'jpg',batchGroup:'photo',size:100000,sourceWidth:2000,sourceHeight:1500},'webp').quality,90);
+ assert.equal(recommendedCompression({kind:'image',format:'jpg',batchGroup:'photo'},'webp').quality,82);
+ assert.equal(recommendedCompression({kind:'video',format:'mp4'},'webp'),null);
+});
