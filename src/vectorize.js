@@ -1,4 +1,4 @@
-import { analyzeTrace, lineArtLayer, quantizeArtwork } from './trace-segmentation.js';
+import { analyzeTrace, lineArtLayer, quantizeArtwork, cleanTraceCoverage } from './trace-segmentation.js';
 import { smoothColorContours, smoothCoverageContours } from './smooth-contours.js';
 import { flatLogoLayers } from './logo-trace.js';
 import { normalizeTraceOptions, contourSettings } from './trace-options.js';
@@ -154,7 +154,7 @@ export function traceImageData(image, options = {}) {
   // Always attempt gradient recovery before allocating a quantized palette.
   const g=gradientArtwork(image);
   if(g){
-    const path=smoothCoverageContours(g.coverage,width,height,Math.min(.9,geometry.coverageTolerance),geometry.coverageMinArea,.35,geometry.corners,editable);
+    const path=smoothCoverageContours(cleanTraceCoverage(g.coverage,width,height,advanced.cleanup),width,height,Math.min(.9,geometry.coverageTolerance),geometry.coverageMinArea,.35,geometry.corners,editable);
     if(path&&path.length){
       const regions=editable?path:[path];
       if(regions.length+(g.background?1:0)<=4096){
@@ -189,7 +189,7 @@ export function traceImageData(image, options = {}) {
     // Geometric, transparent and photographic artwork keep the existing tracer.
     const coverage=line?.coverage||logo?.coverage?.[c];
     const path = coverage
-      ? smoothCoverageContours(coverage, width, height,
+      ? smoothCoverageContours(cleanTraceCoverage(coverage,width,height,advanced.cleanup), width, height,
           smallSource?Math.min(geometry.coverageTolerance,.52*geometry.toleranceFactor):geometry.coverageTolerance,
           smallSource?geometry.coverageMinArea*.45:geometry.coverageMinArea,
           options.detail === 'detailed' ? (smallSource?.36:.24) : Infinity, geometry.corners, editable)
