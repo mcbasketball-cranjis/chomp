@@ -35,7 +35,7 @@ export function intentRecipe(intent,a){
 }
 export function reviewIntent(a,i){
  const parts=[];if(a.images&&a.format==='svg')parts.push('Raster tracing: '+(a.traceMode||'auto')+' · '+(a.traceDetail||'balanced')+'; existing SVG geometry retained');
- if(a.images)parts.push((i.raster+i.vectors)+' image/vector file(s) → '+(a.format==='original'?'original format':a.format.toUpperCase())+(a.resize?' · max '+a.resize+' px':' · original dimensions')+' · quality '+a.quality+'%');
+ if(a.images)parts.push((i.raster+i.vectors)+' image/vector file(s) → '+(a.format==='original'?'original format':a.format.toUpperCase())+(a.resize?' · max '+a.resize+' px':' · original dimensions')+(['png','svg','ico'].includes(a.format)?'':' · quality '+a.quality+'%'));
  if(a.videos)parts.push(i.videos+' video(s) → '+a.videoFormat.toUpperCase()+' / '+a.videoCodec+' / '+a.videoPreset);
  const excluded=(!a.images?i.raster+i.vectors:0)+(!a.videos?i.videos:0)+i.metadata+i.pending;if(excluded)parts.push(excluded+' queued file(s) not processed by this workflow');
  if(i.preserved)parts.push(i.preserved+' other file(s) remain unchanged in a complete folder copy.');
