@@ -24,7 +24,7 @@ import {describeBatch, suggestedIntents, intentRecipe, reviewIntent} from './con
 import {mountIntentQuestions} from './convert-questions.js';
 import {createConvertWorkspace} from './convert-workspace.js';
 import {mountFocusedWorkspace} from './convert-focused-workspace.js';
-import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg} from './smart-batch.js';
+import {mountBatchWorkspace,initialGroup,inspectImage,quickRecipe,jobFromRecipe,canStage,recommendedTraceValues,traceRecommendationLabel,summarizeTraceSvg,recommendedImageFormat} from './smart-batch.js';
 export function mountConverter({desktop=window.desktop,createEditor,brand='Chomp',preview=false,guided=false}={}){
   mountConverterShell({brand,includeEditor:!!createEditor});
 
@@ -45,7 +45,7 @@ async function analyzeBatch(){
 function stageQuick(action,selection){
  if(running||scanning)return;
  let n=0;for(const i of selection){const recipe=quickRecipe(action,i);if(!recipe)continue;recipe.values.quality=String(converterDefaultQuality);const job=jobFromRecipe(recipe);if(canStage(i,job)){batchPlans.set(i.id,job);i.status='ready';n++;}}
- if(n&&guide&&!guide.hidden)refreshInlinePreview();
+ if(n&&guide&&!guide.hidden){if(selection.length===1)focusInline(selection[0],true);else refreshInlinePreview();}
  notice(n?n+' file(s) assigned. Review the plan before exporting.':'No compatible files selected.');
 }
 function configureBatch(selection){
@@ -130,6 +130,9 @@ function syncInlineJob(item,job){
  }
  q('[data-job-quality]').hidden=['png','ico','svg'].includes(target);
  q('[data-job-quality-value]').textContent=(v.quality||80)+'%';
+ const recommendation=image?recommendedImageFormat(item):null;
+ const recommendationButton=q('[data-format-recommendation]');recommendationButton.hidden=!recommendation||recommendation.format===target;
+ if(recommendation){recommendationButton.dataset.format=recommendation.format;q('[data-format-recommendation-title]').textContent=recommendation.label+' recommended';q('[data-format-recommendation-reason]').textContent=recommendation.reason;}
  const custom=v.resize&&v['resize-mode']!=='edge';
  q('[data-job-size]').hidden=!v.resize||custom;q('[data-job-size-note]').hidden=!custom;
 }
@@ -252,6 +255,7 @@ function mountGuide(){
  syncConvertSettingsIndicator();
  convertWorkspace.q('[data-clear]').onclick=clearBatch;
  const jobPanel=convertWorkspace.q('[data-inline-job]');for(const field of jobPanel.querySelectorAll('[data-job-field]'))field.addEventListener('change',()=>updateInlineJob(field));
+ convertWorkspace.q('[data-format-recommendation]').onclick=()=>{const field=jobPanel.querySelector('[data-job-field="format"]');field.value=convertWorkspace.q('[data-format-recommendation]').dataset.format;updateInlineJob(field);};
  const qualitySlider=jobPanel.querySelector('[data-job-field="quality"]');qualitySlider.addEventListener('input',()=>convertWorkspace.q('[data-job-quality-value]').textContent=qualitySlider.value+'%');
  const tracePanel=convertWorkspace.q('[data-inline-trace]');for(const b of tracePanel.querySelectorAll('[data-inline-detail]'))b.onclick=()=>updateInlineTrace({'trace-detail':b.dataset.inlineDetail});
  for(const field of tracePanel.querySelectorAll('[data-inline-trace-field]')){const update=()=>updateInlineTrace({[field.dataset.inlineTraceField]:field.value});field.addEventListener(field.type==='range'?'input':'change',update);}
@@ -1051,7 +1055,7 @@ function updateProvenanceBanner(item=selectedItem()){
 let videoPreviewUrl=null,videoPreviewId=null,videoPreviewToken=0;
 function resetVideoPreview(){
   videoPreviewToken++;videoPreviewId=null;
-  const player=$('video-source-player');player.pause();player.removeAttribute('src');player.load();player.hidden=true;
+  const player=$('video-source-player');player.onerror=null;player.pause();player.removeAttribute('src');player.load();player.hidden=true;
   if(videoPreviewUrl)URL.revokeObjectURL(videoPreviewUrl);videoPreviewUrl=null;
   $('video-preview-load').hidden=false;$('video-preview-load').disabled=false;$('video-preview-load').textContent='Preview video';$('video-preview-note').textContent='';
 }
@@ -1063,7 +1067,7 @@ async function loadVideoPreview(clip=false){
     const result=await api.readVideoPreview(item.id,clip);if(token!==videoPreviewToken||selectedId!==item.id)return;
     if(videoPreviewUrl)URL.revokeObjectURL(videoPreviewUrl);videoPreviewUrl=URL.createObjectURL(new Blob([result.data],{type:result.type}));videoPreviewId=item.id;
     player.hidden=false;player.src=videoPreviewUrl;button.hidden=true;note.textContent=result.excerpt?'Silent preview · first 8 seconds of original':'Original video · not the encoded output';
-    player.onerror=()=>{if(token!==videoPreviewToken)return;player.onerror=null;player.hidden=true;button.hidden=false;button.disabled=false;if(!result.excerpt){button.textContent='Try compatible preview';button.dataset.clip='true';note.textContent='Original codec cannot be played here.';}else note.textContent='Preview unavailable. Export is still available.';};
+    player.onerror=()=>{if(token!==videoPreviewToken)return;player.onerror=null;videoPreviewId=null;player.hidden=true;button.hidden=false;button.disabled=false;if(!result.excerpt){button.textContent='Try compatible preview';button.dataset.clip='true';note.textContent='Original codec cannot be played here.';}else note.textContent='Preview unavailable. Export is still available.';};
   }catch(e){if(token===videoPreviewToken){button.hidden=false;note.textContent=e.message||'Preview unavailable. Export is still available.';}}finally{if(token===videoPreviewToken)button.disabled=false;}
 }
 $('video-preview-load').onclick=()=>loadVideoPreview($('video-preview-load').dataset.clip==='true');
@@ -1096,7 +1100,7 @@ function queuePreview(){
     $('video-preview-load').hidden=videoPreviewId===item.id||!api.readVideoPreview;
     $('video-preview-name').textContent=item.name;
     $('video-preview-info').textContent=item.format.toUpperCase()+' · '+bytes(item.size)+' → '+$('video-format').value.toUpperCase()+' / '+$('video-codec').value.toUpperCase();
-    $('preview-status').textContent='Ready';
+    $('preview-stage').classList.remove('preview-updating');$('preview-status').textContent='Ready';
     $('preview-badge').textContent='VIDEO · '+item.format.toUpperCase();
     $('stage-caption').textContent='Video · '+bytes(item.size);;
     $('metric-output').textContent=item.outputSize ? bytes(item.outputSize) : '—';
