@@ -68,3 +68,13 @@ test('partial workflows resolve fresh defaults instead of inheriting previous op
  assert.equal(job.settings.quality,80);assert.equal(job.settings.maxSize,null);assert.equal(job.settings.maxBytes,null);
  assert.equal(job.video.format,'mp4');assert.equal(job.recipe.values['bg-tolerance'],'28');
 });
+
+test('format recommendations distinguish flat artwork and photography without changing jobs',async()=>{
+ const {recommendedImageFormat,quickRecipe}=await import('../src/smart-batch.js');
+ const logo={kind:'image',format:'jpg',batchGroup:'logo'},photo={kind:'image',format:'jpg',batchGroup:'photo'};
+ assert.equal(recommendedImageFormat(logo).format,'png');
+ assert.equal(recommendedImageFormat(photo).format,'webp');
+ assert.equal(recommendedImageFormat({kind:'image',format:'svg'}),null);
+ assert.equal(recommendedImageFormat({kind:'video',format:'mp4'}),null);
+ assert.equal(quickRecipe('optimize',logo).values.format,'original');
+});
