@@ -73,3 +73,15 @@ test('local preview clip has strict protocol, duration, size and encoder limits'
  assert.equal(args.at(-1),'pipe:1');assert.ok(args.includes('-an'));
  assert.throws(()=>previewClipArgs('source','--help'),/Unsupported/);
 });
+
+test('comparison encodes real export settings with a bounded sample and validated output',()=>{
+ const {comparisonEncodeArgs}=require('../electron/ffmpeg.cjs');
+ const encoders=new Set(['libvpx-vp9']);
+ const args=comparisonEncodeArgs('source.mov','sample.webm',{format:'webm',codec:'vp9',preset:'balanced'},encoders);
+ assert.equal(args[args.indexOf('-c:v')+1],'libvpx-vp9');
+ assert.equal(args[args.indexOf('-t')+1],'8');
+ assert.equal(args[args.indexOf('-fs')+1],'33554432');
+ assert.equal(args.at(-1),'sample.webm');
+ assert.ok(args.includes('0:a:0?'));
+ assert.throws(()=>comparisonEncodeArgs('source','sample',{format:'mp4',codec:'vp9',preset:'balanced'},encoders),/valid codec/);
+});
