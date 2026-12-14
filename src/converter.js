@@ -1053,8 +1053,49 @@ function updateProvenanceBanner(item=selectedItem()){
   $('provenance-detail').textContent=parts.join(' · ')+(result.complete?'':' · Partial scan')+' — raster exports generally omit source metadata.';
 }
 let videoPreviewUrl=null,videoPreviewId=null,videoPreviewToken=0;
+let videoComparisonUrls=[],videoComparisonKey=null,videoComparisonToken=0,videoComparisonPending=false;
+function videoComparisonSettings(){return {format:$('video-format').value,codec:$('video-codec').value,preset:$('video-preset').value};}
+function currentVideoComparisonKey(){return JSON.stringify([selectedId,videoComparisonSettings()]);}
+function resetVideoComparison(){
+ videoComparisonToken++;videoComparisonKey=null;videoComparisonPending=false;
+ for(const id of ['video-compare-original','video-compare-result']){
+   const video=$(id);video.pause();video.removeAttribute('src');video.load();
+ }
+ for(const url of videoComparisonUrls)URL.revokeObjectURL(url);videoComparisonUrls=[];
+ $('video-comparison').hidden=true;$('video-compare-load').hidden=!api?.compareVideoPreview;$('video-compare-load').disabled=false;
+ $('video-compare-note').textContent='';$('video-compare-play').textContent='Play both';
+}
+async function loadVideoComparison(){
+ const item=selectedItem();if(!item||item.kind!=='video'||running||scanning||videoComparisonPending||!api?.compareVideoPreview)return;
+ const settings=videoComparisonSettings(),key=currentVideoComparisonKey();
+ resetVideoComparison();videoComparisonKey=key;videoComparisonPending=true;const token=++videoComparisonToken;
+ $('video-compare-load').disabled=true;$('video-compare-note').textContent='Encoding an up-to-eight-second sample…';
+ try{
+   const result=await api.compareVideoPreview(item.id,settings);
+   if(token!==videoComparisonToken||key!==currentVideoComparisonKey())return;
+   $('video-source-player').pause();
+   const players=[$('video-compare-original'),$('video-compare-result')];
+   videoComparisonUrls=[result.original,result.encoded].map(data=>URL.createObjectURL(new Blob([data],{type:result.type})));
+   players.forEach((player,i)=>{player.src=videoComparisonUrls[i];});
+   $('video-comparison').hidden=false;$('video-compare-load').hidden=true;
+   $('video-compare-note').textContent=bytes(result.sampleBytes)+' encoded sample · up to 8 seconds · silent, scaled playback proxies · not a full-file size estimate';
+ }catch(e){if(token===videoComparisonToken)$('video-compare-note').textContent=e.message||'Could not encode a comparison sample.';}
+ finally{if(token===videoComparisonToken){videoComparisonPending=false;$('video-compare-load').disabled=false;}}
+}
+$('video-compare-load').onclick=loadVideoComparison;
+$('video-compare-close').onclick=resetVideoComparison;
+$('video-compare-play').onclick=async()=>{
+ const a=$('video-compare-original'),b=$('video-compare-result');
+ if(!a.paused||!b.paused){a.pause();b.pause();$('video-compare-play').textContent='Play both';return;}
+ if(a.readyState<2||b.readyState<2)return;
+ const start=Math.min(a.currentTime,b.currentTime);
+ a.currentTime=b.currentTime=Number.isFinite(start)?start:0;
+ try{await Promise.all([a.play(),b.play()]);$('video-compare-play').textContent='Pause both';}
+ catch{a.pause();b.pause();$('video-compare-play').textContent='Play both';}
+};
+for(const id of ['video-compare-original','video-compare-result'])$(id).addEventListener('ended',()=>{$('video-compare-original').pause();$('video-compare-result').pause();$('video-compare-play').textContent='Play both';});
 function resetVideoPreview(){
-  videoPreviewToken++;videoPreviewId=null;
+  resetVideoComparison();videoPreviewToken++;videoPreviewId=null;
   const player=$('video-source-player');player.onerror=null;player.pause();player.removeAttribute('src');player.load();player.hidden=true;
   if(videoPreviewUrl)URL.revokeObjectURL(videoPreviewUrl);videoPreviewUrl=null;
   $('video-preview-load').hidden=false;$('video-preview-load').disabled=false;$('video-preview-load').textContent='Preview video';$('video-preview-note').textContent='';
@@ -1097,6 +1138,8 @@ function queuePreview(){
     stopPreview();releasePreviewUrls();
     $('original-img').hidden=true;$('result-img').hidden=true;
     $('video-preview').hidden=false;
+    if(videoComparisonKey&&videoComparisonKey!==currentVideoComparisonKey())resetVideoComparison();
+    $('video-compare-load').hidden=!api.compareVideoPreview||!$('video-comparison').hidden;
     $('video-preview-load').hidden=videoPreviewId===item.id||!api.readVideoPreview;
     $('video-preview-name').textContent=item.name;
     $('video-preview-info').textContent=item.format.toUpperCase()+' · '+bytes(item.size)+' → '+$('video-format').value.toUpperCase()+' / '+$('video-codec').value.toUpperCase();
@@ -1843,7 +1886,7 @@ $('compress').onclick = async () => {
     notice('Video files cannot be replaced in place. Choose Duplicate folder or Media only.');
     return;
   }
-  $('video-source-player').pause();closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
+  $('video-source-player').pause();resetVideoComparison();closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
   $('compress').hidden = true; $('cancel').hidden = false; $('cancel').disabled = false; $('cancel').textContent = 'Stop'; $('progress-wrap').hidden = false;
   document.querySelectorAll('.remove').forEach(el => el.disabled = true);
   const pending = folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done'); let completed = 0, failed = 0, original = 0, compressed = 0, batch = null, startupError = null;
