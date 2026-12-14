@@ -2,7 +2,7 @@ import { analyzeTrace, lineArtLayer, quantizeArtwork, cleanTraceCoverage } from 
 import { smoothColorContours, smoothCoverageContours } from './smooth-contours.js';
 import { flatLogoLayers } from './logo-trace.js';
 import { normalizeTraceOptions, contourSettings } from './trace-options.js';
-import {gradientArtwork,gradientMarkup} from './gradient-trace.js';
+import {gradientArtwork,gradientMarkup,gradientRegions} from './gradient-trace.js';
 
 /**
  * Dependency-free, local raster tracing for logos and illustrations.
@@ -168,6 +168,19 @@ export function traceImageData(image, options = {}) {
       }
     }
   }
+  const regional=gradientRegions(image);
+  const regionalPaths=[];
+  if(regional){
+    for(const layer of regional.layers){
+      const path=smoothCoverageContours(cleanTraceCoverage(layer.coverage,width,height,advanced.cleanup),width,height,Math.min(.9,geometry.coverageTolerance),geometry.coverageMinArea,.35,geometry.corners,editable);
+      if(path&&path.length)regionalPaths.push({layer,paths:editable?path:[path]});
+    }
+    // Never discard paint if any accepted region cannot be represented.
+    if(regionalPaths.length===regional.layers.length){
+      image=regional.remainder;
+      svg+='<defs>'+regionalPaths.map((p,i)=>gradientMarkup(p.layer.gradient,'chomp-gradient-'+i)).join('')+'</defs>';
+    }else regionalPaths.length=0;
+  }
   const analysis=analyzeTrace(image);
   const line=advanced.mode==='lineart'?lineArtLayer(image,options.threshold):null;
   const logo = ['artwork','lineart','photo'].includes(advanced.mode) ? null : flatLogoLayers(image, options.detail, options.matteColor, {
@@ -207,6 +220,14 @@ export function traceImageData(image, options = {}) {
       }
     } else svg += '<path fill="' + hex + '"' + opacity + ' fill-rule="evenodd" d="' + path + '"/>';
     if (svg.length > 12_000_000) throw new Error('Too many vector paths. Try Simple tracing or resize your image.');
+  }
+  for(let i=0;i<regionalPaths.length;i++){
+    const {layer,paths}=regionalPaths[i],opacity=layer.opacity<1?' fill-opacity="'+layer.opacity.toFixed(3)+'"':'';
+    for(const region of paths){
+      if(editable&&shapeNumber>=4096)throw new Error('Too many vector shapes to edit. Reduce tracing detail.');
+      svg+='<path '+(editable?'data-chomp-shape="s'+shapeNumber+++'" ':'')+'fill="url(#chomp-gradient-'+i+')"'+opacity+' fill-rule="evenodd" d="'+region+'"/>';
+      if(svg.length>12_000_000)throw new Error('Too many vector paths. Reduce tracing detail.');
+    }
   }
   return svg + '</svg>';
 }
