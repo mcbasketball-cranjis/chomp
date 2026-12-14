@@ -113,7 +113,7 @@ document.querySelector('#app').innerHTML = `
               <select id="video-format"><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="mov">MOV</option><option value="webm">WebM</option><option value="gif">GIF</option></select>
             </section>
             <section id="trace-controls" class="settings-section">
-              <label class="field-label" for="trace-detail">Tracing detail</label>
+              <div class="trace-recommendation focused-trace-recommendation"><span class="trace-recommendation-icon" aria-hidden="true">${icon('spark')}</span><div><strong id="focused-trace-recommendation">Automatic tracing</strong><small>Gradients are preserved automatically</small></div></div><label class="field-label" for="trace-detail">Tracing detail</label>
               <select id="trace-detail" class="visually-hidden"><option value="simple">Simple</option><option value="balanced" selected>Balanced</option><option value="detailed">Detailed</option></select>
               <div class="presets trace-presets" aria-label="Tracing detail"><button type="button" data-trace="simple">Simple</button><button type="button" class="selected" data-trace="balanced">Balanced</button><button type="button" data-trace="detailed">Detailed</button></div>
               <details id="trace-advanced" class="trace-advanced">
@@ -121,7 +121,7 @@ document.querySelector('#app').innerHTML = `
                 <div class="advanced-fields">
                   <label class="field-label" for="trace-mode">Artwork type</label>
                   <select id="trace-mode"><option value="auto">Auto detect</option><option value="logo">Logo &amp; text</option><option value="artwork">Illustration &amp; icons</option><option value="lineart">Line art &amp; scans</option><option value="photo">Photo / posterized art</option></select>
-                  <label class="field-label" for="trace-colors">Colors</label>
+                  <label class="field-label" for="trace-colors">Solid colors</label>
                   <select id="trace-colors"><option value="0">Auto</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="12">12</option><option value="16">16</option><option value="24">24</option><option value="32">32</option></select>
                   <div class="label-row"><label class="field-label" for="trace-smoothing">Curve smoothing</label><output id="trace-smoothing-value">50</output></div>
                   <input type="range" id="trace-smoothing" min="0" max="100" value="50">
@@ -134,7 +134,7 @@ document.querySelector('#app').innerHTML = `
                   <div class="range-labels"><span>Keep small details</span><span>Remove specks</span></div>
                   <label class="field-label" for="trace-resolution">Tracing resolution</label>
                   <select id="trace-resolution"><option value="standard">Standard</option><option value="high">High fidelity (slower)</option></select>
-                  <button type="button" id="trace-reset" class="text-button trace-reset">Reset advanced settings</button>
+                  <button type="button" id="trace-reset" class="text-button trace-reset">Restore recommended settings</button>
                 </div>
               </details>
               
