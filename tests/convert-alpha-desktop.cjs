@@ -121,7 +121,11 @@ await app.evaluate(({dialog},{heic,heicOut})=>{dialog.showOpenDialog=async()=>({
 await page.locator('.convert-guide [data-files]').click();
 const heicRow=batch.locator('.batch-file').filter({hasText:'grid.heif'});
 await expect(heicRow).toBeVisible();await heicRow.locator('input[type=checkbox]').check();await batch.locator('[data-action=web]').click();await batch.locator('[data-review]').click();
-await page.locator('#compress').click();await expect(page.locator('#summary')).toContainText('1 saved',{timeout:90000});
+await expect(page.locator('#format')).toHaveValue('webp');
+await page.locator('#compress').click();
+// A previous job's summary may remain visible while the next decoder/exporter is still working.
+await expect.poll(async()=>{const bytes=await fs.readFile(heicOut).catch(()=>null);return bytes?.toString('ascii',8,12);},{timeout:90000,message:'Wait for this HEIF job to produce its own WebP'}).toBe('WEBP');
+await expect(page.locator('#summary')).toContainText('1 saved',{timeout:90000});
 const heicOutputBytes=[...await fs.readFile(heicOut)];assert.deepEqual(await page.evaluate(async b=>{const i=await createImageBitmap(new Blob([new Uint8Array(b)]));const size=[i.width,i.height];i.close();return size;},heicOutputBytes),[1520,500]);
 assert.deepEqual(await fs.readFile(heic),heicOriginal);await page.getByRole('button',{name:'← Batch',exact:true}).click();await page.locator('.guide-utility [data-clear]').click();
 const previewVideo=path.join(work,'preview.webm');
