@@ -80,7 +80,7 @@ function openBatchPreview(item,recipe,fallback='compress'){
   selectItem(item);
   if(recipe)applyRecipe(recipe);else setWorkspace(fallback);
  }finally{loadingPreviewRecipe=false;}
- const target=$('format').value==='original'?item.format:$('format').value;
+ const target=$('format').value==='original'?defaultOutput(item):$('format').value;
  if(target==='svg')$('result-view').click();else if(item.kind==='image')$('compare-view').click();
  queuePreview();buttonState();
 }
@@ -119,7 +119,7 @@ function syncInlineJob(item,job){
  panel.hidden=!job||(!video&&!image);if(panel.hidden)return;
  q('[data-job-title]').textContent=job.recipe.name;
  q('[data-job-image]').hidden=!image;q('[data-job-video]').hidden=!video;
- const v=job.recipe.values,target=v.format==='original'?item.format:v.format;
+ const v=job.recipe.values,target=v.format==='original'?defaultOutput(item):v.format;
  q('[data-job-summary]').textContent=video?item.format.toUpperCase()+' → '+job.video.format.toUpperCase():item.format.toUpperCase()+' → '+target.toUpperCase();
  const supported=VIDEO_COMPAT[job.video.format]||[];
  const codec=panel.querySelector('[data-job-field="video-codec"]');
@@ -372,7 +372,8 @@ function limitPan(){
   previewX=Math.max(-maxX,Math.min(maxX,previewX));
   previewY=Math.max(-maxY,Math.min(maxY,previewY));
 }
-const MIME={jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',avif:'image/avif',ico:'image/x-icon'};
+const defaultOutput=item=>['heic','heif'].includes(item?.format)?'png':item?.format;
+const MIME={heic:'image/png',heif:'image/png',jpg:'image/jpeg',png:'image/png',svg:'image/svg+xml',webp:'image/webp',avif:'image/avif',ico:'image/x-icon'};
 const workspaceCopy={compress:['Compress','Compression'],convert:['Convert','Conversion'],vectorize:['Vectorize','Vectorization'],metadata:['Metadata','Metadata editor'],video:['Video','Video compression']};
 const preferredFormats={compress:'webp',convert:'png',vectorize:'svg',metadata:'png',video:'webp'};
 // The input formats are intentionally shared, including SVG. These lists only
@@ -1167,7 +1168,7 @@ function queuePreview(){
     return;
   }
   $('video-preview').hidden=true;
-  const target=$('format').value==='original'?item.format:$('format').value;
+  const target=$('format').value==='original'?defaultOutput(item):$('format').value;
   if(target==='svg'&&item.vectorEditor && item.vectorEditor.signature!==vectorSignature()&&editorActive){
     closeVectorEditor();
     notice('Tracing settings changed. The previous edited trace is retained until a new edit is made.');
@@ -1181,15 +1182,17 @@ function queuePreview(){
 async function renderPreview(){
   const item=selectedItem(),token=++previewVersion;
   if(!item||!api||running)return;
-  if(item.kind==='metadata'&&workspaceMode!=='metadata'){$('original-img').hidden=true;$('result-img').hidden=true;$('preview-status').textContent='Open the Metadata workspace for this HEIC/HEIF file.';return;}
+
   const limit=workspaceMode==='metadata'?64*1024*1024:32*1024*1024;
   if(item.size>limit){$('preview-status').textContent=workspaceMode==='metadata'?'Metadata inspection limit: 64 MB':'Large image · export supported';return;}
   try{
     const data=await api.readImage(item.id);
     if(token!==previewVersion||selectedId!==item.id||running)return;
-    item.metadataInspection=inspectMetadata(data);if(metadataEligible(item)){item.cameraMetadata=readCameraMetadata(data);item.metadataRead=true;}updateProvenanceBanner(item);renderMetadataEditor(item);
+    const sourceMetadata=['heic','heif'].includes(item.format)?(workspaceMode==='metadata'?await api.readImage(item.id,true):null):data;
+    if(token!==previewVersion||selectedId!==item.id||running)return;
+    if(sourceMetadata){item.metadataInspection=inspectMetadata(sourceMetadata);if(metadataEligible(item)){item.cameraMetadata=readCameraMetadata(sourceMetadata);item.metadataRead=true;}}updateProvenanceBanner(item);renderMetadataEditor(item);
     if(previewOriginalUrl)URL.revokeObjectURL(previewOriginalUrl);previewOriginalUrl=null;
-    if(item.kind==='metadata'){$('original-img').hidden=true;$('result-img').hidden=true;$('preview-status').textContent='Metadata loaded · HEIC preview unavailable';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original file unchanged · metadata only';buttonState();return;}
+
     previewOriginalUrl=URL.createObjectURL(new Blob([data],{type:MIME[item.format]||'application/octet-stream'}));
     showPreviewImage('original-img',previewOriginalUrl,item.format);$('original-img').hidden=false;
     if(workspaceMode==='metadata'){$('preview-stage').classList.remove('preview-updating');showPreviewImage('result-img',previewOriginalUrl,item.format);$('result-img').hidden=false;$('preview-status').textContent=metadataEligible(item)?'Metadata loaded':'Format not supported';$('preview-badge').textContent=item.format.toUpperCase()+' · Original';$('stage-caption').textContent='Original image · no pixel changes';buttonState();return;}
@@ -1201,7 +1204,7 @@ async function renderPreview(){
       $('metric-output').textContent='—';$('metric-savings').textContent='—';
       $('result-view').click();buttonState();return;
     }
-    const target=$('format').value==='original'?item.format:$('format').value;
+    const target=$('format').value==='original'?defaultOutput(item):$('format').value;
     const signature=vectorSignature();
     let tracingForEditor=target==='svg' &&
       (editorPending || !!currentVectorEditor(item));
@@ -1349,7 +1352,7 @@ function updatePreviewSplit(){
 const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 function notice(message) { $('notice').textContent = message; }
 function buttonState() {
-  const containsVideo=planReview||!!activeRecipe||items.some(item=>!item.rootId||item.kind==='video'||item.format==='ico');
+  const containsVideo=planReview||!!activeRecipe||items.some(item=>!item.rootId||item.kind==='video'||['ico','heic','heif'].includes(item.format));
   if(containsVideo && mode()==='replace')
     document.querySelector('[name="folder-mode"][value="copy"]').checked=true;
   const replacing = mode() === 'replace';
@@ -1864,7 +1867,7 @@ $('format').onchange = () => {
   $('resize-section').hidden=svgPassthrough||workspaceMode==='video';
   $('background-section').hidden = workspaceMode==='video' || opaque || svgPassthrough;
   $('preview-after-label').textContent=format==='svg'?'VECTOR':'RESULT';
-  $('preview-badge').textContent=format==='svg'?'SVG · transparent':format==='original'?'Original format':format.toUpperCase()+(format==='jpg'?' · opaque':' · transparency');
+  $('preview-badge').textContent=format==='original'&&images.some(i=>['heic','heif'].includes(i.format))?'HEIC input → PNG':format==='svg'?'SVG · transparent':format==='original'?'Original format':format.toUpperCase()+(format==='jpg'?' · opaque':' · transparency');
   $('remove-bg').disabled = opaque || svgPassthrough;
   if ($('remove-bg').disabled && $('remove-bg').checked) { $('remove-bg').checked = false; $('remove-bg').onchange(); }
   $('format-hint').textContent = svgPassthrough ? 'Original SVG paths preserved.' :
@@ -1905,15 +1908,15 @@ $('compress').onclick = async () => {
     updateVideoChoices();updateVideoControls();
     if(!videoEngineReady){notice('Video compression is unavailable. Try restarting Chomp.');return;}
   }
-  if(requestedMode==='replace' && items.some(item=>!item.rootId || item.kind==='video'||item.format==='ico')){
-    notice('Video files cannot be replaced in place. Choose Duplicate folder or Media only.');
+  if(requestedMode==='replace' && items.some(item=>!item.rootId || item.kind==='video'||['ico','heic','heif'].includes(item.format))){
+    notice('Video, icon, and HEIC files cannot be replaced in place. Choose Duplicate folder or Media only.');
     return;
   }
   const pending = folderRoots.length || eligible.every(i => i.status === 'done') ? [...eligible] : eligible.filter(i => i.status !== 'done');
   const outputMode=requestedMode==='images'&&pending.length===1?'files':requestedMode;
   const single=pending.length===1&&outputMode==='files'?pending[0]:null;
   const singleJob=single&&planReview?batchPlans.get(single.id):null;
-  const singleFormat=single?(single.kind==='video'?(singleJob?.video.format||$('video-format').value):((singleJob?.settings||settings).format==='original'?single.format:(singleJob?.settings||settings).format)):null;
+  const singleFormat=single?(single.kind==='video'?(singleJob?.video.format||$('video-format').value):((singleJob?.settings||settings).format==='original'?defaultOutput(single):(singleJob?.settings||settings).format)):null;
   $('video-source-player').pause();resetVideoComparison();closeVectorEditor();stopPreview();running=true;stopped=false;buttonState();notice('');$('summary').hidden=true;$('preview-status').textContent='Exporting…';
   $('compress').hidden = true; $('cancel').hidden = false; $('cancel').disabled = false; $('cancel').textContent = 'Stop'; $('progress-wrap').hidden = false;
   document.querySelectorAll('.remove').forEach(el => el.disabled = true);
@@ -1947,8 +1950,8 @@ $('compress').onclick = async () => {
           currentVideoProgress=null;
         } else {
         const data = await api.readImage(item.id);
-        const inputSize = data.byteLength;
-        const format = itemSettings.format === 'original' ? item.format : itemSettings.format;
+        const inputSize = item.size;
+        const format = itemSettings.format === 'original' ? defaultOutput(item) : itemSettings.format;
         const cache=item.vectorEditor;
         let result;
         if(cache && cache.signature===(job?.signature||vectorSignature()) && format==='svg'){

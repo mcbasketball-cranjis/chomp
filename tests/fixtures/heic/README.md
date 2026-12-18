@@ -1,0 +1,1 @@
+Synthetic nonpersonal HEVC fixtures. pattern.heic is Apple ImageIO/sips encoding of an FFmpeg testsrc2 pattern (770 × 510). grid.heif uses two copies of the coded item in an ISO HEIF primary grid (1540 × 510 coded; 1520 × 500 display). Checking dimensions catches rendering a single tile or skipping the display crop. No camera photos or third-party media.

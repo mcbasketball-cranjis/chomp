@@ -19,7 +19,6 @@ function exclusionReason(file,stat,{metadataOnly=false,folder=false}={}) {
   if (!stat.isFile()) return 'Special file (not a regular file)';
   if (supported.test(file)) return 'Image exceeds the 512 MB size limit';
   if (videoSupported.test(file)) return 'Video exceeds the '+Math.round(VIDEO_LIMIT/1024/1024)+' MB size limit';
-  if (/\.(heic|heif)$/i.test(file)) return metadataOnly?'HEIC/HEIF exceeds the 64 MB metadata limit':'HEIC/HEIF is available for metadata editing only';
   return 'Unsupported file format';
 }
 async function scanFolder(source) {

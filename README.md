@@ -41,7 +41,7 @@ Individual image exports use `name-compressed.ext`. Duplicate names receive a nu
 
 ## Folder quick compress
 
-Dropping a folder scans all subfolders for JPEG, PNG, WebP, AVIF, and SVG images. Non-image files are excluded from compression. Choose one mode:
+Dropping a folder scans all subfolders for JPEG, PNG, HEIC/HEIF, WebP, AVIF, and SVG images. Non-image files are excluded from compression. Choose one mode:
 
 - **Duplicate folder**: create `folder-compressed` in the chosen output location, copy the full folder structure and all regular files, and replace successfully compressed images in that copy. Non-image contents stay byte-for-byte unchanged. Failed images keep their original copies. Source files are unchanged.
 - **Images only**: create a new output folder containing only successfully compressed images, with the same relative subfolder paths.
@@ -57,7 +57,8 @@ Failed files can be retried. **Stop after this image** saves the current file an
 
 ## Formats and limits
 
-- Inputs: still JPEG, PNG, WebP, AVIF, and SVG; up to 512 MB per image. Raster decoding is limited to 160 megapixels.
+- Inputs: still JPEG, PNG, HEIC/HEIF, WebP, AVIF, and SVG; up to 512 MB per image. Raster decoding is limited to 160 megapixels.
+- HEIC/HEIF: the primary HEVC-coded still is decoded locally, including cropped tile grids, using the bundled codec (64 megapixel limit). HEIC is input-only; PNG is the fallback for “Keep original format”. Exported pixels are SDR, not a copy of Live Photo motion, HDR gain maps, depth or metadata.
 - Outputs: JPEG (MozJPEG), WebP, PNG (OxiPNG), AVIF (libavif), and SVG (editable vector paths).
 - JPEG replaces transparency with white. PNG and SVG support transparent output; their quality control is disabled.
 - Images are converted to 8-bit sRGB. Orientation is applied and metadata is removed.

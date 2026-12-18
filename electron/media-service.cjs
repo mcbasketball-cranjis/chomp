@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {createDocumentImporter,retryFileOperation}=require('./document-import.cjs');
+const {isHeic,decodeHeic}=require('./heic.cjs');
 const {documentSelection}=require('./document-selection.cjs');
 const {inspectDocument}=require('./document-hints.cjs');
 const {supported,videoSupported,saveUnique,safeStem,exportFilename,saveExact}=require('./files.cjs');
@@ -30,6 +31,15 @@ async function videoEngine() {
   return videoEnginePromise;
 }
 let activeVideoJob = null,previewBusy=false;
+// A preview, classifier and export may request the same still concurrently.
+let heicTail=Promise.resolve(), heicCache=null;
+const decoding=new Map();
+function readHeic(entry){
+  if(heicCache?.entry===entry)return Promise.resolve(heicCache.png);
+  if(decoding.has(entry))return decoding.get(entry);
+  const task=heicTail.then(async()=>{const png=await decodeHeic(entry.path,await videoEngine());heicCache=png.length<=32*1024*1024?{entry,png}:null;return png;});
+  heicTail=task.then(()=>{},()=>{});decoding.set(entry,task);return task.finally(()=>decoding.delete(entry));
+}
 
 async function register(paths, metadataOnly=false,extractPdf=false,library=false) {
   const selection=documentSelection(paths,{metadataOnly,extractPdf,library});metadataOnly=selection.metadataOnly;
@@ -74,8 +84,6 @@ async function register(paths, metadataOnly=false,extractPdf=false,library=false
           addEntry({path:generatedPath,relative:path.basename(generatedPath),snapshot:fingerprint(info),video:false,documentKey:canonical+'::'+path.basename(generatedPath)});result.at(-1).documentSource=path.extname(file).toLowerCase().slice(1);result.at(-1).documentName=path.basename(file);if(/\.(pdf|ai)$/i.test(file)&&/-page-\d{3}\.(svg|png)$/i.test(generatedPath))result.at(-1).pageArtwork=true;
         }
         if(!outputs.length){warnings.push(path.basename(file)+': no visible page artwork or embedded pictures found.');exclusions.push({name:path.basename(file),reason:'No visible page artwork or embedded pictures found'});}
-      } else if((metadataOnly||library) && stat.isFile() && /\.(heic|heif)$/i.test(file) && stat.size<=64*1024*1024){
-        addEntry({path:await fs.realpath(file),relative:path.basename(file),snapshot:fingerprint(stat),metadataOnly:true});
       } else if (stat.isFile() && ((supported.test(file) && stat.size <= 512 * 1024 * 1024) ||
         (videoSupported.test(file) && stat.size <= VIDEO_LIMIT))) {
         addEntry({ path: await fs.realpath(file), relative: path.basename(file), snapshot: fingerprint(stat), video: videoSupported.test(file) });
@@ -87,7 +95,7 @@ async function register(paths, metadataOnly=false,extractPdf=false,library=false
 
 function registerHandlers(handle){
   handle('pick-images', async (metadataOnly,extractPdf,library) => {
-    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif',...(metadataOnly===true||library===true?['heic','heif']:[]),'svg',...(metadataOnly===true&&library!==true?[]:['ico','eps','pdf','ai']),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
+    const pick = await dialog.showOpenDialog(getWindow(), { title: 'Add media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['jpg','jpeg','png','webp','avif','heic','heif','svg',...(metadataOnly===true&&library!==true?[]:['ico','eps','pdf','ai']),'mp4','m4v','mov','mkv','webm','avi','mpg','mpeg','m2v','ts','mts','m2ts','3gp','3g2','ogv','flv','wmv','asf','vob','mxf','gif'] }] });
     return register(pick.canceled ? [] : pick.filePaths,metadataOnly===true,extractPdf===true,library===true);
   });
   handle('pick-folders', async () => {
@@ -109,11 +117,12 @@ function registerHandlers(handle){
     for(const id of selected){const entry=folderDocuments.get(id);if(entry&&result.files.some(f=>f.key?.startsWith(entry.path+'::'))){folderDocuments.delete(id);result.resolvedPending.push(id);}}
     return result;
   });
-  handle('read-image', async id => {
+  handle('read-image', async (id, originalMetadata=false) => {
     if (!inputs.has(id) || !['image','metadata'].includes(inputs.get(id).kind)) throw new Error('Please add this image again.');
     const entry = inputs.get(id);
     await retryFileOperation(()=>verifyFile(entry));
-    const data = new Uint8Array(await retryFileOperation(()=>fs.readFile(entry.path)));
+    if(originalMetadata && entry.snapshot.size>64*1024*1024)throw Error('Metadata inspection limit: 64 MB');
+    const data = new Uint8Array(isHeic(entry.path)&&!originalMetadata ? await readHeic(entry) : await retryFileOperation(()=>fs.readFile(entry.path)));
     await retryFileOperation(()=>verifyFile(entry)); entry.readSnapshot = { ...entry.snapshot };
     return data;
   });
@@ -154,7 +163,7 @@ function registerHandlers(handle){
     // Removing a media item excludes it from processing, not from the folder copy.
     // Folder manifests remain until the batch is explicitly cleared.
   });
-  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); inputs.clear(); roots.clear(); pendingDocuments.clear(); folderDocuments.clear(); await documentImporter.clear(); });
+  handle('clear-inputs', async () => { if (activeBatch || preparing || documentImporter.busy) throw new Error('Finish the current batch first.'); heicCache=null;inputs.clear(); roots.clear(); pendingDocuments.clear(); folderDocuments.clear(); await documentImporter.clear(); });
   handle('begin-batch', async ({ ids, mode, maxBytes, maxBytesById, chooseDestination=false, singleFormat=null }) => {
     if (activeBatch || preparing) throw new Error('A batch is already running.');
     if (!Array.isArray(ids) || !ids.length || ids.some(id => !inputs.has(id)||inputs.get(id).kind==='metadata')) throw new Error('Invalid image selection.');
@@ -169,7 +178,7 @@ function registerHandlers(handle){
         if(n!==null)perFileLimits.set(id,n);
       }
     }
-    if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || (inputs.get(id).kind === 'video'||inputs.get(id).format==='ico'))) throw new Error('In-place video and icon compression is disabled to protect the source. Use Duplicate folder or Media only.');
+    if (mode === 'replace' && ids.some(id => !inputs.get(id).rootId || (inputs.get(id).kind === 'video'||(inputs.get(id).format==='ico'||isHeic(inputs.get(id).path))))) throw new Error('In-place video, icon and HEIC compression is disabled to protect the source. Use Duplicate folder or Media only.');
     if (mode !== 'replace' && !chooseDestination && !outputFolder) throw new Error('Choose an output folder first.');
     preparing = true; cancelPreparation = false;
     try {
