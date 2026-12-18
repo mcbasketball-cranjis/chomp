@@ -119,7 +119,7 @@ export function quickRecipe(action,item){
  if(!['optimize','web','vector','video','convert','export-svg'].includes(action))return null;
  if(action==='export-svg'&&!importedVector(item))return null;
  if(item.kind==='metadata'||(video&&(vector||convert))||(!video&&action==='video'))return null;
- const format=vector||action==='export-svg'?'svg':convert?(item.format==='png'?'webp':'png'):web&&!video?'webp':'original';
+ const format=vector||action==='export-svg'?'svg':convert?(item.format==='png'?'webp':'png'):web&&!video?'webp':(['heic','heif'].includes(item.format)?'png':'original');
  return {id:'batch-'+action,name:{'export-svg':'Export SVG',web:'Optimize for web',vector:'Vectorize',video:'Compress video',optimize:'Reduce file size',convert:'Convert format'}[action],workspace:video?'video':vector||action==='export-svg'?'vectorize':web||convert?'convert':'compress',media:{images:!video,videos:video},bgMode:'edges',values:{
   format,quality:'80',resize:web&&!video,'resize-mode':'edge','max-size':'1920','target-width':'1080','target-height':'1080',
   'limit-size':false,'max-bytes':'500','size-unit':'1024','remove-bg':false,'bg-tolerance':'28','bg-color-source':'auto','bg-color':'#ffffff',
@@ -143,7 +143,7 @@ export function canStage(item,job){
  if(item.kind==='metadata')return false;
  if(item.kind==='video')return job.recipe.media.videos;
  if(!job.recipe.media.images)return false;
- const target=job.settings.format==='original'?item.format:job.settings.format;
+ const target=job.settings.format==='original'?(['heic','heif'].includes(item.format)?'png':item.format):job.settings.format;
  if(target==='jpg'&&job.settings.removeBackground)throw Error('JPEG cannot preserve transparency. Choose another output format.');
  return true;
 }

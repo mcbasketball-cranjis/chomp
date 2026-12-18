@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('desktop', {
   extractPendingPdfs:ids=>ipcRenderer.invoke('extract-pending-pdfs',ids),
   compareVideoPreview:(id,settings)=>ipcRenderer.invoke('compare-video-preview',id,settings),
   readVideoPreview:(id,clip=false)=>ipcRenderer.invoke('read-video-preview',id,clip===true),
-  readImage: id => ipcRenderer.invoke('read-image', id),
+  readImage: (id,originalMetadata=false) => ipcRenderer.invoke('read-image', id,originalMetadata===true),
   openMetadataSidecar: id => ipcRenderer.invoke('open-metadata-sidecar',id),
   saveMetadataEmbedded: payload => ipcRenderer.invoke('save-metadata-embedded',payload),
   saveMetadataSidecar: payload => ipcRenderer.invoke('save-metadata-sidecar',payload),

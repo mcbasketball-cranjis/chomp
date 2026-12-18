@@ -12,7 +12,7 @@ export function createConvertWorkspace(){
  </div>
  <section class="guide-drop">
   <div class="launch-art" aria-hidden="true"><span class="launch-tile launch-tile-back">${icon('video')}</span><span class="launch-tile launch-tile-mid">${icon('image')}</span><span class="launch-tile launch-tile-front">${icon('folder')}</span></div>
-  <div class="drop-copy"><strong data-drop-label>Drop files or entire folders</strong><span>Images, vector artwork, video and documents.</span></div>
+  <div class="drop-copy"><strong data-drop-label>Drop files or entire folders</strong><span>Photos including HEIC, vector artwork, video and documents.</span></div>
   <div class="drop-actions"><label data-folder-output hidden class="batch-folder-output">${icon('folder')}<select aria-label="Folder output" data-folder-output-mode><option value="copy">Keep entire folder</option><option value="images">Media only · keep structure</option></select></label><button type="button" class="button primary" data-files>${icon('plus')}<span>Choose files</span></button><button type="button" class="button secondary" data-folders>${icon('folder')}<span>Choose folders</span></button></div>
  </section>
  <aside class="launch-shortcuts" data-launch-shortcuts hidden>

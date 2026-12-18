@@ -115,6 +115,15 @@ assert.doesNotMatch(exportedSvg,/<image\b/);
 assert.deepEqual(await fs.readFile(illustrator),fixture);
 await page.getByRole('button',{name:'← Batch',exact:true}).click();
 await page.locator('.guide-utility [data-clear]').click();
+// Real HEVC primary tile grid via Choose files, through the actual renderer encoder and native Save As.
+const heic=path.join(root,'tests','fixtures','heic','grid.heif'),heicOriginal=await fs.readFile(heic),heicOut=path.join(work,'phone-photo.webp');
+await app.evaluate(({dialog},{heic,heicOut})=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[heic]});dialog.showSaveDialog=async()=>({canceled:false,filePath:heicOut});},{heic,heicOut});
+await page.locator('.convert-guide [data-files]').click();
+const heicRow=batch.locator('.batch-file').filter({hasText:'grid.heif'});
+await expect(heicRow).toBeVisible();await heicRow.locator('input[type=checkbox]').check();await batch.locator('[data-action=web]').click();await batch.locator('[data-review]').click();
+await page.locator('#compress').click();await expect(page.locator('#summary')).toContainText('1 saved',{timeout:90000});
+const heicOutputBytes=[...await fs.readFile(heicOut)];assert.deepEqual(await page.evaluate(async b=>{const i=await createImageBitmap(new Blob([new Uint8Array(b)]));const size=[i.width,i.height];i.close();return size;},heicOutputBytes),[1520,500]);
+assert.deepEqual(await fs.readFile(heic),heicOriginal);await page.getByRole('button',{name:'← Batch',exact:true}).click();await page.locator('.guide-utility [data-clear]').click();
 const previewVideo=path.join(work,'preview.webm');
 // A one-second, 64x48 VP8 WebM fixture. No native encoder is required to test playback.
 await fs.writeFile(previewVideo,Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJlEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggJP7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIlQoRIoPLpgmcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgUC6gTCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIlQoRIoPLpglnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QKbngQCjwYEAAIBQAwCdASpAADAAAEcIhYWIhYSIAgICdaoD+AIHCNVnmY830gD+/00S//xYV/FhX8WFf/FhX/z8zu3F/OYAo5aBAMgA0QEABRCsABgAGFgv9AAIjAAAo5aBAZAA0QEABRCsABgAGFgv9AAIjAAAo5aBAlgA0QEABRCsABgAGFgv9AAIjAAAo5aBAyAA0QEABRCsABgAGFgv9AAIjAAAHFO7a5G7j7OBALeK94EB8YIBo/CBAw==','base64'));
